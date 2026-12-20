@@ -12,11 +12,30 @@ better or worse, and where the docs are*.
   line; `patch` is our own content/CLI counter. `1.5.x` targets Bun 1.5.*.
 - **Composable**: skills link to each other with `requires` / `see-also`; the
   CLI auto-installs `requires` dependencies.
-- **Published on GitHub Packages** as `@dimaeff/bun-agent-skills` (the CLI binary stays `bun-agent-skills`).
+- **Installable from GitHub as-is** via `npx skills@latest add DimaEff/bun-agent-skills`, and published to GitHub Packages as `@dimaeff/bun-agent-skills` for the bundled CLI (binary `bun-agent-skills`).
 - **Zero runtime dependencies, Bun-native**: the CLI and generator run on Bun
   built-ins, are type-checked with `bun check` and tested with `bun test`.
 
 ## Install
+
+### Via the `skills` CLI (GitHub, no registry setup)
+
+The repo uses the standard `skills/<name>/SKILL.md` layout, so it works with
+[`vercel-labs/skills`](https://github.com/vercel-labs/skills) directly from
+GitHub — no tokens or `.npmrc`:
+
+```sh
+npx skills@latest add DimaEff/bun-agent-skills                      # interactive picker
+npx skills@latest add DimaEff/bun-agent-skills --skill bun-code -a claude-code
+npx skills@latest add DimaEff/bun-agent-skills --skill '*'          # all 26 skills
+```
+
+`skills` requires Node >= 22.20; on older Node (or for a Bun-native run) use
+`bunx --bun skills@latest add DimaEff/bun-agent-skills …`. Note that the
+`skills` CLI installs each skill independently and does not follow `requires`
+links — install the dependencies too (or use the CLI below, which does).
+
+### Via this package's CLI (packs, `requires` auto-install)
 
 Published to **GitHub Packages** as `@dimaeff/bun-agent-skills`. GitHub's npm
 registry requires authentication even for public packages, so first add a
