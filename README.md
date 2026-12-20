@@ -25,15 +25,39 @@ The repo uses the standard `skills/<name>/SKILL.md` layout, so it works with
 GitHub — no tokens or `.npmrc`:
 
 ```sh
-npx skills@latest add DimaEff/bun-agent-skills                      # interactive picker
+# interactive picker / single skill
+npx skills@latest add DimaEff/bun-agent-skills
 npx skills@latest add DimaEff/bun-agent-skills --skill bun-code -a claude-code
-npx skills@latest add DimaEff/bun-agent-skills --skill '*'          # all 26 skills
+
+# all 26 skills
+npx skills@latest add DimaEff/bun-agent-skills --skill '*' -a claude-code
+
+# backend pack (10 skills)
+npx skills@latest add DimaEff/bun-agent-skills -a claude-code \
+  -s bun-code bun-config bun-http bun-sqlite bun-sql bun-redis bun-s3 bun-backend bun-test bun-backend-test
+
+# frontend pack (6 skills)
+npx skills@latest add DimaEff/bun-agent-skills -a claude-code \
+  -s bun-code bun-config bun-frontend bun-build bun-test bun-frontend-test
+
+# SSR only (bun-ssr + its requires: bun-http, bun-build)
+npx skills@latest add DimaEff/bun-agent-skills -a claude-code \
+  -s bun-ssr bun-http bun-build
+
+# fullstack pack = backend + frontend + bun-ssr (17 skills)
+npx skills@latest add DimaEff/bun-agent-skills -a claude-code \
+  -s bun-code bun-config bun-http bun-sqlite bun-sql bun-redis bun-s3 bun-backend bun-test bun-backend-test \
+     bun-frontend bun-build bun-frontend-test bun-ssr
 ```
+
+`-s/--skill` accepts space-separated names and glob patterns (`'bun-*-test'`),
+and `-a` accepts other agent IDs (`codex`, `cursor`, `opencode`, `'*'` …).
 
 `skills` requires Node >= 22.20; on older Node (or for a Bun-native run) use
 `bunx --bun skills@latest add DimaEff/bun-agent-skills …`. Note that the
 `skills` CLI installs each skill independently and does not follow `requires`
-links — install the dependencies too (or use the CLI below, which does).
+links — the lists above already include the required dependencies (or use the
+CLI below, which resolves them automatically).
 
 ### Via this package's CLI (packs, `requires` auto-install)
 
@@ -51,10 +75,18 @@ Actions) to your `~/.npmrc` or project `.npmrc`:
 # interactive picker: choose a pack, tweak skills, pick target + scope
 bunx @dimaeff/bun-agent-skills
 
-# or non-interactive
-bunx @dimaeff/bun-agent-skills add --pack backend --yes
+# packs (non-interactive)
+bunx @dimaeff/bun-agent-skills add --pack backend --yes      # 10 skills
+bunx @dimaeff/bun-agent-skills add --pack frontend --yes     # 6 skills
+bunx @dimaeff/bun-agent-skills add --pack fullstack --yes    # backend + frontend + bun-ssr (17 skills)
+bunx @dimaeff/bun-agent-skills add --pack all -a claude      # all 26, Claude Code only
+
+# SSR only: there is no "ssr" pack — install bun-ssr by name;
+# its requires (bun-http, bun-build) are pulled in automatically
+bunx @dimaeff/bun-agent-skills add bun-ssr --yes
+
+# custom picks / global install
 bunx @dimaeff/bun-agent-skills add bun-http bun-sql bun-test
-bunx @dimaeff/bun-agent-skills add --pack all -a claude      # Claude Code only
 bunx @dimaeff/bun-agent-skills add bun-ffi -g                # global (~/.claude/skills, ~/.agents/skills)
 ```
 
