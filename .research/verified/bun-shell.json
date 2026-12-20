@@ -1,0 +1,588 @@
+{
+  "skill": "bun-shell",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 64,
+    "confirmed": 58,
+    "fixed": 6,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-shell:Bun.$",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellOutput",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellError",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.text",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.json",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.lines",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.blob",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.bytes",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.quiet",
+      "verdict": "confirmed",
+      "notes": "Confirmed: per-command .quiet()/.quiet(isQuiet) exists; global $.quiet is undefined in 1.5.0 (only ShellPromise.quiet), as the worse field states.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.nothrow",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.throws",
+      "verdict": "fixed",
+      "notes": "Corrected worse: claimed 'types-only feature in 1.5 docs page'. Per-command .throws(boolean) is in shell.d.ts and works at runtime (prototype method; overrides global $.throws default both ways in probe). Docs prose only shows $.throws(); it is not types-only.",
+      "corrected": {
+        "id": "bun-shell:ShellPromise.throws",
+        "api": "$\"...\".throws(shouldThrow: boolean): this",
+        "what": "Per-command toggle for throwing on non-zero exit (default true); throws(false) is equivalent to nothrow().",
+        "replaces": [
+          "shell option toggling in exec wrappers"
+        ],
+        "better": "Overrides a global $.throws(false) default for a single command (probe: exit 3 resolved with throws(false)).",
+        "worse": "Redundant with .nothrow() unless you need the boolean form; docs show $.throws() on $ only (per-command .throws works at runtime).",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/shell#error-handling",
+        "tags": [
+          "shell",
+          "error"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "types",
+            "note": "shell.d.ts: throws(shouldThrow: boolean): this"
+          },
+          {
+            "type": "runtime",
+            "note": "(await $`exit 3`.throws(false)).exitCode === 3; .throws(true) threw ShellError exitCode 4"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/shell#error-handling",
+            "note": "docs prose shows $.throws(boolean) on $ only; per-command .throws is in shell.d.ts and works at runtime"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-shell:$.nothrow",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:$.env",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.env",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:$.cwd",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:ShellPromise.cwd",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:$.escape",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:$.braces",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:raw-interpolation",
+      "verdict": "confirmed",
+      "notes": "Confirmed: ${{ raw: string }} interpolation skips escaping; no $.raw() function exists (typeof $.raw === 'undefined').",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:builtin-commands",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:shell-security",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:bun-exec",
+      "verdict": "confirmed",
+      "notes": "Confirmed: `bun exec` works at runtime and `bun --help` prints `Usage: bun exec <script>`; no bun.sh docs page or 1.5 blog mention found ('bun exec' absent from fetched shell/child-process/runtime/other docs and blog). docsUrl points at the live shell docs page (closest section).",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:bun-sh-files",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:redirection",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:js-redirect-output",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:js-redirect-input",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:piping",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:command-substitution",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:env-vars",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:globs",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Bun.spawn",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Bun.spawnSync",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.stdio",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.stdin",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.stdout-stderr",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Subprocess",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Subprocess.exited",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Subprocess.kill",
+      "verdict": "fixed",
+      "notes": "Corrected what: claimed 'killed flags kill() was called', but bun-types documents killed as 'Whether the process has exited' and the runtime probe shows killed false before exit / true after exit (even without kill()). kill() semantics otherwise confirmed.",
+      "corrected": {
+        "id": "bun-shell:Subprocess.kill",
+        "api": "proc.kill(exitCode?: number | NodeJS.Signals) + proc.killed + proc.signalCode",
+        "what": "Send a signal (15 or \"SIGTERM\") to the child; killed is true once exited, signalCode records the signal.",
+        "replaces": [
+          "child_process kill"
+        ],
+        "better": "Accepts numeric or named signals; when signaled, exitCode becomes null and signalCode is set (probe: SIGTERM).",
+        "worse": "Does not wait for exit; await proc.exited to observe termination. Parameter is named exitCode in types but sends a signal.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/child-process#exit-handling",
+        "tags": [
+          "process",
+          "kill",
+          "signal"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/child-process#exit-handling"
+          },
+          {
+            "type": "types",
+            "note": "bun.d.ts: kill(exitCode?: number | NodeJS.Signals): void; readonly killed: boolean; signalCode: NodeJS.Signals | number | null"
+          },
+          {
+            "type": "runtime",
+            "note": "Killed child: exitCode null, signalCode 'SIGTERM', killed true; killed was false before exit and true after exit (also without kill())"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-shell:Subprocess.ref",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.ipc",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Subprocess.send",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.timeout",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.signal",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.maxBuffer",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SyncSubprocess",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Subprocess.resourceUsage",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.cwd-env",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.detached",
+      "verdict": "confirmed",
+      "notes": "Confirmed: detached exists in bun-types/runtime; absent from the docs OptionsObject table (grep: detached 0 occurrences).",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.uid-gid",
+      "verdict": "confirmed",
+      "notes": "Confirmed: uid/gid exist in bun-types/runtime; absent from the docs OptionsObject table.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.lazy",
+      "verdict": "confirmed",
+      "notes": "Confirmed: lazy exists in bun-types/runtime; it is absent from the docs OptionsObject table (grep: lazy 0 occurrences), so 'not in docs Reference table' is accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:SpawnOptions.argv0",
+      "verdict": "fixed",
+      "notes": "Corrected worse: claimed 'types-only (not in docs Reference table)', but docs child-process #reference OptionsObject includes argv0?: string; runtime probe confirmed argv[0] semantics and that the executable is unchanged.",
+      "corrected": {
+        "id": "bun-shell:SpawnOptions.argv0",
+        "api": "argv0?: string (default cmds[0])",
+        "what": "Set the argv[0] executable name the child sees; use to wrap another application or simulate a symlink.",
+        "replaces": [
+          "child_process argv0"
+        ],
+        "better": "Matches Node; probe: child shell saw $0 as the custom name (custom-name).",
+        "worse": "Display/name only - it does not change which binary Bun executes; listed in the docs Reference table (not types-only).",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+        "tags": [
+          "process",
+          "argv0"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "types",
+            "note": "bun.d.ts: argv0?: string (default cmds[0])"
+          },
+          {
+            "type": "runtime",
+            "note": "Spawn probe with argv0 'custom-name': child echoed $0 as custom-name"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/child-process#reference",
+            "note": "docs OptionsObject table includes argv0?: string"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-shell:SpawnOptions.windowsHide",
+      "verdict": "fixed",
+      "notes": "Corrected worse: claimed 'Types-only in docs (Reference omits them)', but the live child-process #reference OptionsObject table includes windowsHide and windowsVerbatimArguments. Runtime/types otherwise confirmed.",
+      "corrected": {
+        "id": "bun-shell:SpawnOptions.windowsHide",
+        "api": "windowsHide?: boolean / windowsVerbatimArguments?: boolean",
+        "what": "Windows-only: hide the child's console window, and disable quoting/escaping of arguments for the child command line.",
+        "replaces": [
+          "child_process windowsHide/windowsVerbatimArguments"
+        ],
+        "better": "Same flags as Node for Windows parity.",
+        "worse": "No effect on POSIX; verbatim arguments make you responsible for quoting correctly; both flags are in the docs Reference table.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+        "tags": [
+          "process",
+          "windows"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "types",
+            "note": "bun.d.ts: windowsHide?: boolean; windowsVerbatimArguments?: boolean"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/child-process#reference",
+            "note": "docs OptionsObject table includes windowsHide?: boolean and windowsVerbatimArguments?: boolean"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-shell:SpawnOptions.cgroup",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Subprocess.stdio",
+      "verdict": "confirmed",
+      "notes": "Confirmed: proc.stdio and stdio 'socket-fd' exist at runtime/types; socket-fd is not described in the docs OptionsObject table (grep: 0).",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Bun.which",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Bun.Terminal",
+      "verdict": "fixed",
+      "notes": "Corrected api: options is required, not optional. bun-types declares constructor(options: TerminalOptions) and runtime throws 'Terminal constructor requires an options object' when called with no arguments. Docs/behavior otherwise confirmed.",
+      "corrected": {
+        "id": "bun-shell:Bun.Terminal",
+        "api": "new Bun.Terminal(options: TerminalOptions)",
+        "what": "Create a PTY (openpty on Linux/macOS, ConPTY on Windows); AsyncDisposable; reusable across Bun.spawn calls or as terminal.",
+        "replaces": [
+          "node-pty",
+          "pty.js",
+          "script command"
+        ],
+        "better": "Built into Bun with no native module; reusable terminal and structured terminal option on Bun.spawn.",
+        "worse": "Windows differences: no termios, ConPTY re-encodes output, close can delay on Windows before 11 24H2.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-pty-support",
+        "tags": [
+          "terminal",
+          "pty",
+          "tty"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/child-process#terminal-pty-support"
+          },
+          {
+            "type": "types",
+            "note": "bun.d.ts: class Terminal implements AsyncDisposable; constructor(options: TerminalOptions) - options required, runtime throws 'Terminal constructor requires an options object' with no args"
+          },
+          {
+            "type": "runtime",
+            "note": "typeof Bun.Terminal === 'function'; new Bun.Terminal({cols,rows}) worked with await using"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-shell:SpawnOptions.terminal",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:TerminalOptions",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Terminal.write",
+      "verdict": "fixed",
+      "notes": "Corrected worse: claimed write 'may accept fewer bytes than requested (respect the return value / wait for drain)'. bun-types says all bytes are accepted, return is the byte length, buffered data flushes and drain fires; probe write(100000 bytes) returned 100000. Docs/behavior otherwise confirmed.",
+      "corrected": {
+        "id": "bun-shell:Terminal.write",
+        "api": "terminal.write(data: string | BufferSource): number",
+        "what": "Write input to the terminal; returns bytes accepted, buffering when full and firing drain when ready for more.",
+        "replaces": [
+          "pty.write",
+          "process.stdin.write on pty"
+        ],
+        "better": "Accepts string or binary BufferSource synchronously and returns accepted byte count (probe: \"echo $TERM\\r\" returned 11).",
+        "worse": "Accepts every byte (return is data.byteLength); excess is buffered and drain fires when flushed - do not re-send; output via data callback.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-methods",
+        "tags": [
+          "terminal",
+          "pty",
+          "input"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/child-process#terminal-methods"
+          },
+          {
+            "type": "types",
+            "note": "bun.d.ts: write(data: string | BufferSource): number"
+          },
+          {
+            "type": "runtime",
+            "note": "terminal.write('echo $TERM\\r') returned 11; child output arrived via data callback"
+          },
+          {
+            "type": "types",
+            "note": "bun.d.ts: All bytes are accepted; excess is buffered and drain fires when flushed; returns byte length of data; write(100000 bytes) returned 100000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-shell:Terminal.resize",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Terminal.setRawMode",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Terminal.flags",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Terminal.ref",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-shell:Terminal.close",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "notes[4] is inaccurate: the live docs Reference OptionsObject table DOES include windowsHide, windowsVerbatimArguments and argv0 (also cgroup and terminal). Only detached, uid, gid, lazy, onDisconnect and stdio \"socket-fd\" are omitted from the docs table; fix the note to list only those (entries SpawnOptions.windowsHide and SpawnOptions.argv0 were fixed for the same error)."
+  ]
+}

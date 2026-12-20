@@ -1,0 +1,869 @@
+{
+  "skill": "bun-config",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 119,
+    "confirmed": 114,
+    "fixed": 5,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-config:bunfig.toml",
+      "verdict": "confirmed",
+      "notes": "Docs #global-vs-local: $HOME/.bunfig.toml or $XDG_CONFIG_HOME/.bunfig.toml (absolute XDG path wins), only package manager commands read the global file, local overrides global, CLI flags override both.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:--config",
+      "verdict": "confirmed",
+      "notes": "Docs #global-vs-local and linter docs: bun --config=<path> loads that file; with lint, everything but plugins is relative to cwd.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:preload",
+      "verdict": "confirmed",
+      "notes": "Docs #preload: top-level array of scripts/plugins executed before running a file or script.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:jsx",
+      "verdict": "confirmed",
+      "notes": "Docs #jsx: jsx, jsxFactory, jsxFragment, jsxImportSource; overrides tsconfig compilerOptions; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:smol",
+      "verdict": "confirmed",
+      "notes": "Docs #smol: smol = true enables smol mode; bun --smol probe shows process.execArgv gets --smol.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:logLevel",
+      "verdict": "confirmed",
+      "notes": "Docs #loglevel: 'debug' | 'warn' | 'error'.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:define",
+      "verdict": "confirmed",
+      "notes": "Docs #define: [define] table of replacements, e.g. \"process.env.bagel\" = \"'lox'\".",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:loader",
+      "verdict": "confirmed",
+      "notes": "Docs #loader: [loader] maps extension to loader (e.g. '.bagel' = 'tsx').",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:telemetry",
+      "verdict": "confirmed",
+      "notes": "Docs #telemetry: telemetry = false disables crash-report/telemetry uploading; DO_NOT_TRACK env var also documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:env",
+      "verdict": "confirmed",
+      "notes": "Docs #env: top-level env = false disables automatic .env loading; [env] file = false documented alternative.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:console.depth",
+      "verdict": "confirmed",
+      "notes": "Docs #console-depth: [console] depth controls console.log formatting depth.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:debug.editor",
+      "verdict": "confirmed",
+      "notes": "bunfig docs do not have a [debug] section; the key is documented on the openInEditor utils page ('bunfig.toml [debug] editor = \"code\" override') — docsUrl points at #bun-openineditor, which is the correct live section.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:serve.port",
+      "verdict": "confirmed",
+      "notes": "Docs #serve-port: [serve] port; PORT/BUN_PORT env override also documented (see PORT entry).",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:serve.static.plugins",
+      "verdict": "confirmed",
+      "notes": "Docs bundler/fullstack + bunfig #serve-static: [serve.static] plugins = paths relative to bunfig; runtime [serve.static] keys probes confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:serve.static.env",
+      "verdict": "confirmed",
+      "notes": "Entry matches 1.5.0 runtime, but live bundler/fullstack#inline-environment-variables claims Bun replaces both process.env.* and import.meta.env.*. Probe: Bun.build({env:'PUBLIC_*'}) inlines process.env.PUBLIC_X to \"pub1\" and leaves import.meta.env.PUBLIC_X untouched; the dev server rewrites import.meta.env.PUBLIC_X to hmr.importMeta.env.PUBLIC_X, and the HMR client's importMeta getter has only {url, main, require, hot} (no env). Default disable and PUBLIC_*/inline values confirmed in docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:serve.static.sourcemap",
+      "verdict": "confirmed",
+      "notes": "Docs bundler/fullstack#sourcemaps: [serve.static] sourcemap 'linked'|'inline'|'external' or false; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:serve.static.cssTarget",
+      "verdict": "confirmed",
+      "notes": "1.5 blog: --css-target flag, Bun.build cssTarget, 'For HTML imports in Bun.serve(), set cssTarget in the...' and docs bundler/fullstack#css-targets live; since 1.5.0 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:serve.static.allowedHosts",
+      "verdict": "confirmed",
+      "notes": "1.5 blog (dev server development.allowedHosts) and docs bundler/fullstack#allowed-hosts: leading dot trusts subdomains, defaults localhost/*.localhost/IPs/hostname, true disables protection; since 1.5.0 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:.env loading",
+      "verdict": "confirmed",
+      "notes": "Probed Bun 1.5.0: NODE_ENV unset loads .env/.env.development/.env.development.local while leaving NODE_ENV unset (1.5 behavior noted in worse); NODE_ENV=test skips .env.local; order matches docs environment-variables#setting-environment-variables.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:.env syntax",
+      "verdict": "confirmed",
+      "notes": "Docs environment-variables#quotation-marks: single/double/backtick quotes, $VAR expansion and \\$ escape confirmed by runtime probe.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:--env-file",
+      "verdict": "confirmed",
+      "notes": "Docs #manually-specifying-env-files: repeatable flag, overrides defaults, relative path resolved from cwd after --cwd; 1.5 blog: reads pipes/FIFOs//dev/stdin and works with every package manager command; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:--no-env-file",
+      "verdict": "confirmed",
+      "notes": "Docs #disabling-automatic-env-loading: --no-env-file disables automatic loading while --env-file still loads; introduced 1.4.0 per 1.4 blog.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:node-mode .env",
+      "verdict": "confirmed",
+      "notes": "Docs #disabling-automatic-env-loading: invoked as node (--bun, bunx --bun, node symlink) Bun disables automatic .env loading, honors --env-file; 1.4.0 blog confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:NO_COLOR",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: NO_COLOR=1 disables ANSI color output; FORCE_COLOR takes precedence.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:FORCE_COLOR",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: FORCE_COLOR=1 forces ANSI color output even when NO_COLOR is set.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:DO_NOT_TRACK",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: DO_NOT_TRACK=1 disables crash report upload and telemetry.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_OPTIONS",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: BUN_OPTIONS prepends CLI args to any Bun execution (example --hot).",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_CONFIG_VERBOSE_FETCH",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: BUN_CONFIG_VERBOSE_FETCH=curl or 1 logs request URL/method/headers.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_RUNTIME_TRANSPILER_CACHE_PATH",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun and #runtime-transpiler-caching: >4 KB transpiled files cached, '' or '0' disables, unset uses platform cache dir.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_CONFIG_MAX_HTTP_REQUESTS",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: fetch defaults 256, bun install defaults 64, --network-concurrency overrides.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_CONFIG_HTTP_IDLE_TIMEOUT",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: seconds without progress before timeout, default 300, 0 disables.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:NODE_TLS_REJECT_UNAUTHORIZED",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: NODE_TLS_REJECT_UNAUTHORIZED=0 disables SSL certificate validation.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:SSL_CERT_FILE/SSL_CERT_DIR",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: SSL_CERT_FILE/SSL_CERT_DIR + NODE_USE_SYSTEM_CA=1 and --use-openssl-ca/--use-system-ca precedence; matches entry.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS",
+      "verdict": "fixed",
+      "notes": "Fixed since pre-1.5 -> 1.5.0: the variable controls the new 1.5 Happy Eyeballs connect behavior (bun-v1.5: 'If a hostname has several addresses, Bun used to connect to four of them at once. Now it tries the next one after 250 ms... To go back, set BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0'); docs #configuring-bun text matches.",
+      "corrected": {
+        "id": "bun-config:BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS",
+        "api": "BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=<ms>",
+        "what": "Milliseconds Bun waits for one address of a hostname before also connecting to the next; default 250.",
+        "replaces": [],
+        "better": "Tunes dual-stack connection races and broken-IPv6 fallback; `0` connects the first four addresses at once.",
+        "worse": "Process-wide; very small values open extra connections for every host.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+        "tags": [
+          "env",
+          "network",
+          "dns"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5",
+            "note": "Happy Eyeballs: tries the next address after 250 ms; 'To go back, set BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-config:BUN_CONFIG_WS_CLOSE_TIMEOUT",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: seconds WebSocket client waits after Close frame, default 30, 0 disables.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_CONFIG_NO_CLEAR_TERMINAL_ON_RELOAD",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: BUN_CONFIG_NO_CLEAR_TERMINAL_ON_RELOAD=true keeps console across bun --watch reloads.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:TMPDIR",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: temp dir for bundling intermediates; defaults /tmp (Linux) / /private/tmp (macOS); Windows TMPDIR/TMP/TEMP rules documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_INSTALL_WINDOWS_RENAME_RETRY_MS",
+      "verdict": "confirmed",
+      "notes": "Docs #configuring-bun: Windows-only rename retry duration, default 5000 ms.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:PORT",
+      "verdict": "confirmed",
+      "notes": "Docs #serve-port: PORT or BUN_PORT configures Bun.serve default port; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.root",
+      "verdict": "confirmed",
+      "notes": "Docs #test-root: [test] root directory for test discovery; runtime bun test probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.preload",
+      "verdict": "confirmed",
+      "notes": "Docs #test-preload: [test] preload array; runtime bun test probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.environment",
+      "verdict": "confirmed",
+      "notes": "1.5 blog: bun test runs Vitest suites with bunfig [test] environment = 'happy-dom'; docs #test-environment list node/jsdom/happy-dom; --environment override; 1.5.0 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.globals",
+      "verdict": "confirmed",
+      "notes": "1.5 blog: bunfig [test] globals = 'vitest'; docs #test-globals default 'bun', --globals override; runtime Vitest-mode probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.reactCompiler",
+      "verdict": "confirmed",
+      "notes": "1.5 blog: --react-compiler runs components through React Compiler in tests; docs #test-reactcompiler true/array/table and excludes; experimental noted.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.pathIgnorePatterns",
+      "verdict": "confirmed",
+      "notes": "Docs #test-pathignorepatterns live; pre-1.5 confirmed from docs history/1.2-1.4 blogs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.smol",
+      "verdict": "confirmed",
+      "notes": "Docs #test-smol: [test] smol = true runs tests in smol mode.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.coverage",
+      "verdict": "confirmed",
+      "notes": "Docs #test-coverage: [test] coverage = true; equivalent to --coverage.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.coverageThreshold",
+      "verdict": "confirmed",
+      "notes": "Docs #test-coveragethreshold: number or {lines, functions} table; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.coverageSkipTestFiles",
+      "verdict": "confirmed",
+      "notes": "Docs #test-coverageskiptestfiles: excludes test files from coverage.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.coverageIgnoreSourcemaps",
+      "verdict": "confirmed",
+      "notes": "Docs #test-coverageignoresourcemaps: ignore sourcemaps when mapping coverage.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.coveragePathIgnorePatterns",
+      "verdict": "confirmed",
+      "notes": "Docs #test-coveragepathignorepatterns: glob array excluded from coverage.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.coverageReporter",
+      "verdict": "confirmed",
+      "notes": "Docs #test-coveragereporter: array of reporters (text, lcov); runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.coverageDir",
+      "verdict": "confirmed",
+      "notes": "Docs #test-coveragedir: output directory for coverage, default 'coverage'.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.randomize",
+      "verdict": "confirmed",
+      "notes": "Docs #test-randomize: randomizes test order; seed pairs with it.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.seed",
+      "verdict": "confirmed",
+      "notes": "Docs #test-seed: seed for randomize; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.rerunEach",
+      "verdict": "confirmed",
+      "notes": "Docs #test-reruneach: repeat each test N times.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.retry",
+      "verdict": "confirmed",
+      "notes": "Docs #test-retry: retry failing tests N times.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.clearMocks",
+      "verdict": "confirmed",
+      "notes": "1.5 blog/docs #test-clearmocks: clears mock calls/results before each test; default false, or true for tests using test from vitest; --clear-mocks flag.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.mockReset",
+      "verdict": "confirmed",
+      "notes": "Docs #test-clearmocks: mockReset, restoreMocks, unstubEnvs, unstubGlobals 'work the same way' (vi.resetAllMocks()/restoreAllMocks()/unstubAllEnvs()/unstubAllGlobals()) before each test, 'Default false'. Entry matches despite the ambiguous docs wording; runtime confirm via vitest-mode probe.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.concurrentTestGlob",
+      "verdict": "confirmed",
+      "notes": "Docs #test-concurrenttestglob: glob for files run concurrently, --concurrent override.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.onlyFailures",
+      "verdict": "confirmed",
+      "notes": "Docs #test-onlyfailures: default false, equivalent to --only-failures; 1.4 blog confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.reporter.dots",
+      "verdict": "confirmed",
+      "notes": "Docs #test-reporter-dots: dots reporter default false; pre-1.5 (absent from 1.5 blog additions).",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.reporter.junit",
+      "verdict": "confirmed",
+      "notes": "Docs #test-reporter-junit: junit = path; JUnit reporting existed pre-1.5 (1.2 blog).",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:test.reporter.junitSuites",
+      "verdict": "fixed",
+      "notes": "Fixed since pre-1.5 -> 1.5.0: --reporter-junit-suites=flat and junitSuites are announced only in the 1.5 blog; docs #test-reporter-junitsuites confirm the key, 'nested' default and --reporter-junit-suites equivalence.",
+      "corrected": {
+        "id": "bun-config:test.reporter.junitSuites",
+        "api": "[test.reporter] junitSuites = \"nested\" | \"flat\"",
+        "what": "How JUnit reports describe blocks: `nested` (default) gives each block a nested `<testsuite>`, `flat` prefixes test names instead.",
+        "replaces": [],
+        "better": "Match CI parsers that prefer flat test names or nested suites.",
+        "worse": "Only affects JUnit output; `--reporter-junit-suites` overrides; default nested.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-reporter-junitsuites",
+        "tags": [
+          "bunfig",
+          "test",
+          "reporter",
+          "ci"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/bunfig#test-reporter-junitsuites"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5",
+            "note": "JUnit reports include retries; --reporter-junit-suites=flat flattens nested suites"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-config:lint",
+      "verdict": "confirmed",
+      "notes": "1.5 blog + docs #linter: [lint], nearest bunfig with [lint] upward, bun lint --init, unknown key exits code 2; runtime `bun lint` present in 1.5.0-canary.1.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.rules",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-rules + 1.5 blog: [lint.rules] severity or [level, options], wildcards only 'off', unknown rules exit 2; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.plugins",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-plugins: paths relative to bunfig or package names; `bun --config lint` keeps plugin paths relative to bunfig; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.categories",
+      "verdict": "fixed",
+      "notes": "Fixed worse: docs #lint-categories say framework/test-runner plugin rules are enabled by a category only if package.json lists the package in dependencies, devDependencies, or peerDependencies (closest package.json per file, walking up to the Git root in monorepos) — not just dependencies.",
+      "corrected": {
+        "id": "bun-config:lint.categories",
+        "api": "[lint.categories] suspicious = \"warn\"",
+        "what": "Enable or disable whole categories: correctness, suspicious, pedantic, perf, style, restriction, nursery, and all.",
+        "replaces": [],
+        "better": "Turn on broad groups of rules quickly; `[lint.rules]` wins over a category.",
+        "worse": "Framework/test plugins enable by category only if package.json (nearest) lists them in dependencies, devDependencies, or peerDependencies.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-categories",
+        "tags": [
+          "bunfig",
+          "lint",
+          "rules"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/bunfig#lint-categories"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-config:lint.overrides",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-overrides: files required, excludeFiles/rules/globals/settings optional, Bun.Glob patterns, later overrides win; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.ignorePatterns",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-ignorepatterns: gitignore-like patterns, node_modules/.gitignore skipped, negation supported; ESLint-adjacent semantics documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.settings",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-settings: shared settings table (e.g. [lint.settings.react] version), separate from globals/rules.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.typeAware",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-typeaware + 1.5 blog: typeAware + tsconfig key, default false, type-checking overhead; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.typeCheck",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-typecheck: type errors like bun check, turns on no lint rules; 1.5 docs verified.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.globals",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-globals: readonly/writable/off declarations for no-undef; per-file globals in overrides.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint.maxWarnings",
+      "verdict": "confirmed",
+      "notes": "Docs #lint-maxwarnings: exit code 1 when warnings exceed count, 0 fails on any warning; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:lint flags-as-keys",
+      "verdict": "confirmed",
+      "notes": "Docs bunfig #all-keys: default-capable CLI flags map to camelCase keys (threads, fixType, ignorePath, ...), CLI wins, unknown keys exit 2; runtime `bun lint --help --all` probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt",
+      "verdict": "confirmed",
+      "notes": "1.4.4 blog: bun fmt introduced (v1.4.4); docs #formatter live; runtime `bun fmt` exists in 1.5.0-canary.1.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt.style",
+      "verdict": "confirmed",
+      "notes": "1.4.4 blog/docs #style-options: printWidth, tabWidth, useTabs, semi, singleQuote, trailingComma etc.; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt.sortImports",
+      "verdict": "confirmed",
+      "notes": "Docs #format-sortimports: sortImports bool/object with groups/order; 1.4.4 blog lists sortImports; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt.sortTailwindcss",
+      "verdict": "confirmed",
+      "notes": "Docs #format-sorttailwindcss: stylesheet/config/functions options; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt.sortPackageJson",
+      "verdict": "confirmed",
+      "notes": "Docs #format-sortpackagejson: sortPackageJson bool/{sortScripts}; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt.jsdoc",
+      "verdict": "confirmed",
+      "notes": "Docs #format-jsdoc: jsdoc bool/options (capitalizeDescriptions, lineWrappingStyle); pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt.svelte",
+      "verdict": "confirmed",
+      "notes": "Docs #format-svelte: svelte bool/options (sortOrder, allowShorthand); pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt.ignorePatterns",
+      "verdict": "confirmed",
+      "notes": "Docs #format-ignorepatterns: ignorePatterns globs relative to bunfig; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt.overrides",
+      "verdict": "confirmed",
+      "notes": "Docs #format-overrides: [[fmt.overrides]] files + options; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:fmt flags-as-keys",
+      "verdict": "confirmed",
+      "notes": "Docs bunfig #every-other-flag: camelCase CLI flags map to [fmt] keys (editorconfig, ignorePath, threads, ...); runtime `bun fmt --help --all` probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.optional",
+      "verdict": "confirmed",
+      "notes": "Docs #install-optional: [install] optional/dev/peer booleans; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.production",
+      "verdict": "confirmed",
+      "notes": "Docs #install-production: production = true freezes lockfile (add/remove/update fail); runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.exact",
+      "verdict": "confirmed",
+      "notes": "Docs #install-exact: exact = true saves exact versions; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.ignoreScripts",
+      "verdict": "confirmed",
+      "notes": "Docs #install-ignorescripts: skip lifecycle scripts; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.concurrentScripts",
+      "verdict": "confirmed",
+      "notes": "Docs #install-concurrentscripts: concurrency limit for lifecycle scripts; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.saveTextLockfile",
+      "verdict": "confirmed",
+      "notes": "Docs #install-savetextlockfile: write bun.lock text lockfile; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.auto",
+      "verdict": "confirmed",
+      "notes": "Docs #install-auto: 'auto' | 'force' | 'disable' | 'fallback'; runtime auto-install probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.prefer",
+      "verdict": "confirmed",
+      "notes": "Docs #install-prefer: 'online' | 'offline' | 'latest'; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.offline",
+      "verdict": "confirmed",
+      "notes": "Docs #install-offline: cache-only install; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.frozenLockfile",
+      "verdict": "confirmed",
+      "notes": "Docs #install-frozenlockfile: fail if lockfile would change; CLI --frozen-lockfile equivalent confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.dryRun",
+      "verdict": "confirmed",
+      "notes": "Docs #install-dryrun: report without writing node_modules; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.globalDir",
+      "verdict": "confirmed",
+      "notes": "Docs #install-globaldir: globalDir/globalBinDir plus BUN_INSTALL_GLOBAL_DIR/BUN_INSTALL_GLOBAL_BIN env vars; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.registry",
+      "verdict": "confirmed",
+      "notes": "Docs #install-registry: registry string or {url, token}; runtime/probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.linkWorkspacePackages",
+      "verdict": "confirmed",
+      "notes": "Docs #install-linkworkspacepackages: link workspace packages; pre-1.5 confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.scopes",
+      "verdict": "confirmed",
+      "notes": "Docs #install-scopes: [install.scopes] string or {username, password, url} or {token}; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.ca",
+      "verdict": "confirmed",
+      "notes": "Docs #install-ca-and-install-cafile: [install] ca and cafile; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.cache",
+      "verdict": "confirmed",
+      "notes": "Docs #install-cache: dir, disable, disableManifest keys; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.lockfile",
+      "verdict": "confirmed",
+      "notes": "Docs #install-lockfile: [install.lockfile] save and print keys (note: [install].save does not exist); runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.linker",
+      "verdict": "confirmed",
+      "notes": "Docs #install-linker: 'hoisted' | 'isolated'; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.globalStore",
+      "verdict": "confirmed",
+      "notes": "Docs #install-globalstore: globalStore = true (BUN_INSTALL_GLOBAL_STORE); runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.hoist",
+      "verdict": "confirmed",
+      "notes": "Docs #install-publichoistpattern: publicHoistPattern, hoistPattern, hoist; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.logLevel",
+      "verdict": "confirmed",
+      "notes": "Docs #install-loglevel: 'debug' | 'warn' | 'error'; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.security.scanner",
+      "verdict": "confirmed",
+      "notes": "Docs #install-security-scanner: [install.security] scanner package or file path; auto-install disabled when set; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:install.minimumReleaseAge",
+      "verdict": "fixed",
+      "notes": "Fixed better: duration units landed in 1.4.4, not 1.5 (bun-v1.4.4: 'minimumReleaseAge supports units and per-version exclusions'); minimumReleaseAge itself is older, so since stays pre-1.5. Docs #install-minimumreleaseage match default null and seconds semantics.",
+      "corrected": {
+        "id": "bun-config:install.minimumReleaseAge",
+        "api": "[install] minimumReleaseAge = 259200",
+        "what": "Minimum age in seconds for npm package versions; filters versions published more recently; default `null` (disabled).",
+        "replaces": [],
+        "better": "Since 1.4.4: accepts duration units like `3d`; delays newly published malware and compromised releases.",
+        "worse": "Disabled by default; applies to all npm package versions not exempted by `minimumReleaseAgeExcludes`.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-minimumreleaseage",
+        "tags": [
+          "bunfig",
+          "install",
+          "security",
+          "supply-chain"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/bunfig#install-minimumreleaseage"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-install"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.4.4",
+            "note": "minimumReleaseAge supports units ('3d', '90m', '12 hours', '2 weeks') and per-version exclusions"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-config:install.minimumReleaseAgeExcludes",
+      "verdict": "fixed",
+      "notes": "Fixed better: minimumReleaseAgeExcludes was introduced in 1.4.4, not 1.5 (bun-v1.4.4 blog; the 1.5 blog repeats it under changes since 1.4.0). since stays pre-1.5. Docs #install-minimumreleaseageexcludes confirm name@version and name@1.0.0 || 1.0.1 OR lists and that the CLI flag replaces the list.",
+      "corrected": {
+        "id": "bun-config:install.minimumReleaseAgeExcludes",
+        "api": "[install] minimumReleaseAgeExcludes = [\"pkg\", \"pkg@1.2.3\"]",
+        "what": "Packages or exact versions exempt from `minimumReleaseAge`; default `[]`; CLI flag replaces the list.",
+        "replaces": [],
+        "better": "Since 1.4.4: exclude one version (`typescript@5.4.5`) or an OR list while still age-checking other releases.",
+        "worse": "Unversioned names exempt every version; `--minimum-release-age-excludes` replaces the config list entirely.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-minimumreleaseageexcludes",
+        "tags": [
+          "bunfig",
+          "install",
+          "security",
+          "supply-chain"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/bunfig#install-minimumreleaseageexcludes"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-install"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.4.4",
+            "note": "minimumReleaseAgeExcludes = ['@types/bun', 'typescript@5.9.3']; name@version excludes a single release; --minimum-release-age-excludes flag"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-config:BUN_INSTALL_CACHE_DIR",
+      "verdict": "confirmed",
+      "notes": "Docs pm/global-cache: BUN_INSTALL_CACHE_DIR sets the package cache directory; relative path resolves from project root; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:BUN_INSTALL",
+      "verdict": "confirmed",
+      "notes": "Docs installation: BUN_INSTALL=\"$HOME/.bun\" is the install dir convention added to PATH in shell config; not read as runtime config — entry describes it as a shell PATH convention, which matches.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:[run]",
+      "verdict": "confirmed",
+      "notes": "Docs #bun-run: [run] applies to bun run and bun <file/script>; bun run only loads local bunfig (ignores global .bunfig.toml) — verified.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:run.shell",
+      "verdict": "confirmed",
+      "notes": "Docs #run-shell-use-the-system-shell-or-bun-s-shell: 'system' default except Windows where 'bun' is default; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:run.bun",
+      "verdict": "confirmed",
+      "notes": "Docs #run-bun-auto-alias-node-to-bun: prepends $PATH with node symlink to bun; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:run.silent",
+      "verdict": "confirmed",
+      "notes": "Docs #run-silent-suppress-reporting-the-command-being-run: $bun run $cmd output suppressed; runtime probe confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:run.elide-lines",
+      "verdict": "confirmed",
+      "notes": "TTY probe (script -q pseudo-terminal): `bun run --filter` output truncated to last N lines with '[N lines elided]'; non-TTY (piped) output is NOT truncated — non-TTY shows all lines, TTY truncates; key is hyphenated and pairs with --filter. Entry matches the TTY behavior; a probe without a TTY can look like it does nothing.",
+      "corrected": null
+    },
+    {
+      "id": "bun-config:run.noOrphans",
+      "verdict": "confirmed",
+      "notes": "1.4 blog: 'A new --no-orphans flag (and [run] noOrphans = true)'; docs #run-noorphans live; runtime probe confirmed.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "related: all 5 links are `see-also`; SCHEMA requires mixing `requires` and `see-also` — mark bun-test, bun-tools and bun-package-manager (and/or bun-run) as `requires` (this catalog supplies the config those commands consume) and keep bun-frontend as see-also.",
+    "ownership overlap (SCHEMA-level): `[serve.static]` plugins/env are assigned to both #15 bun-frontend and #20 bun-config, and allowedHosts/cssTarget touch bun-ssr/bun-build; catalog keeps the config keys here — ensure bun-frontend does not duplicate `[serve.static]` entries (pointer only) to avoid the same fact in two skills.",
+    "guidance item 4 is verified (`bun test` sets NODE_ENV=test, loads .env.test, skips .env.local — probed), and item 7 (production = true freezes lockfile; lint/fmt typos exit 2) matches docs/probes.",
+    "docs discrepancy to watch, not a catalog error: bundler/fullstack#inline-environment-variables claims Bun replaces both process.env.* and import.meta.env.* for [serve.static] env, but 1.5.0 only inlines process.env.* (see bun-config:serve.static.env note); keep the entry's runtime-accurate wording.",
+    "references: `env` and `install-run` both mention env knobs in their `when` text; BUN_INSTALL/BUN_INSTALL_CACHE_DIR sit under install-run while the `env` when-line says 'cache ... knobs' — clarify the env `when` text so cache refers only to BUN_RUNTIME_TRANSPILER_CACHE_PATH."
+  ]
+}

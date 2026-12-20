@@ -1,0 +1,679 @@
+{
+  "skill": "bun-run",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 66,
+    "confirmed": 57,
+    "fixed": 9,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-run:bun-run-script",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:bun-run-shortcut",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:bun-run-list",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:pre-post-scripts",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--bun",
+      "verdict": "confirmed",
+      "notes": "Confirmed: node-shebang node_modules/.bin CLI printed runtime=node by default and runtime=bun with --bun; `node -e` in scripts and `bun --bun node -e` also forced Bun.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--shell",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--silent",
+      "verdict": "confirmed",
+      "notes": "Confirmed: `bun --silent run hello` and `bun run --silent hello` suppressed echoed '$ command' lines; `bun run hello --silent` passed --silent to the script instead.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--if-present",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--filter",
+      "verdict": "fixed",
+      "notes": "Corrected worse: the old claim 'probe did not observe documented --elide-lines output truncation with --filter' was based on a non-TTY probe. A TTY run does truncate ('[7 lines elided]'); piped/CI output is untruncated. Filter patterns (globs, ./path, {dir}, dep relations), --if-present, and parallel/sequential pairing confirmed.",
+      "corrected": {
+        "id": "bun-run:--filter",
+        "api": "bun run --filter <pattern> <script> / -F",
+        "what": "Run a script only in workspace packages matched by package name, path glob, directory, or dependency relation.",
+        "replaces": [
+          "pnpm --filter",
+          "lerna run --scope"
+        ],
+        "better": "Rich patterns: name globs, path globs, {dir}, dependency relations; pairs with --parallel/--sequential.",
+        "worse": "Requires a workspace setup; --elide-lines truncates only on a TTY (piped/CI output is full); flags after the script go to it.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/filter#running-scripts-with-filter",
+        "tags": [
+          "cli",
+          "workspaces",
+          "monorepo"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/filter#running-scripts-with-filter"
+          },
+          {
+            "type": "runtime",
+            "note": "bun run --filter 'pkg-*' script matched workspace packages by name glob"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:--workspaces",
+      "verdict": "fixed",
+      "notes": "Corrected api/what/better/worse. Probes: `bun run --workspaces build` exited 1 ('Missing 'build' script at .../packages/c') when a package lacked the script; `--workspaces --if-present build` exited 0 and ran only packages having it; no naming support observed (`--workspaces build pkg-a` and `--workspaces pkg-a build` still errored on the missing package) and `--filter` did not narrow --workspaces. Docs pm/filter confirm --if-present for skipping missing scripts.",
+      "corrected": {
+        "id": "bun-run:--workspaces",
+        "api": "bun run --workspaces <script>",
+        "what": "Run a script in every workspace package; any package lacking the script errors exit 1 unless --if-present.",
+        "replaces": [
+          "pnpm -r run",
+          "npm run --workspaces"
+        ],
+        "better": "Runs a script across a monorepo in one command; pair --if-present to skip packages that lack the script.",
+        "worse": "Packages lacking the script abort the run ('Missing <script> script' exit 1) unless --if-present; cannot pick packages by name.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/filter#running-scripts-in-workspaces",
+        "tags": [
+          "cli",
+          "workspaces",
+          "monorepo"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/filter#running-scripts-in-workspaces"
+          },
+          {
+            "type": "runtime",
+            "note": "bun run --workspaces build with packages a,b having build and c lacking it: exit 1 \"Missing 'build' script at .../packages/c\"; --workspaces --if-present build: exit 0 ran pkg-b then pkg-a; --workspaces build pkg-a and --workspaces pkg-a build still errored on c; --workspaces --filter pkg-a build did not narrow"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:--parallel",
+      "verdict": "confirmed",
+      "notes": "Confirmed: flag exists and runs filtered/workspace scripts concurrently with prefixed output. better cites the 1.5 blog claim that bun test --parallel yields one profile file per worker - true per blog but tangential to bun run --parallel.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--sequential",
+      "verdict": "fixed",
+      "notes": "Corrected what/better/worse. Probe: pkg-a depends on pkg-b (workspace:*); `bun run --sequential --filter '*' dep` fully ran pkg-a (A-START/A-END) before pkg-b, while plain `bun run --filter '*' dep` respected dependency order (b fully then a). So --sequential runs one at a time but did not honor dependency order in 1.5.0; docs' Dependency Order section describes non-sequential --filter behavior.",
+      "corrected": {
+        "id": "bun-run:--sequential",
+        "api": "--sequential",
+        "what": "Run workspace or filtered scripts one at a time with prefixed output.",
+        "replaces": [
+          "npm-run-all -s",
+          "sequential package loops"
+        ],
+        "better": "Non-interleaved, deterministic output one package at a time; unlike default --filter runs, probe did not keep dependency order.",
+        "worse": "Slower than --parallel since each package waits; probe ran pkg-a before its dependency pkg-b - order not guaranteed.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/filter#parallel-and-sequential-mode",
+        "tags": [
+          "cli",
+          "workspaces",
+          "sequential"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/filter#parallel-and-sequential-mode"
+          },
+          {
+            "type": "runtime",
+            "note": "pkg-a depends on pkg-b; --sequential --filter '*' dep ran pkg-a fully (A-START/A-END) before pkg-b, while plain --filter '*' dep ran pkg-b fully then pkg-a"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:--no-exit-on-error",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--elide-lines",
+      "verdict": "fixed",
+      "notes": "Corrected what/better/worse. Probes: non-TTY (captured/piped) runs printed all 10 lines with --elide-lines=3 regardless of placement; under a TTY (`script -q /dev/null`) it printed '[7 lines elided]' and the last 3 lines. So elision is TTY-only, not CI/pipe-friendly; flag after script name goes to the script.",
+      "corrected": {
+        "id": "bun-run:--elide-lines",
+        "api": "bun run --elide-lines=<n> --filter <pattern> <script>",
+        "what": "Truncate each filtered script's output to its last N lines (default 0 = all); works only when stdout is a TTY.",
+        "replaces": [
+          "| head",
+          "| tail wrappers",
+          "head/tail around workspace output"
+        ],
+        "better": "On a terminal, shows only the last N lines per package plus '[M lines elided]' without per-package redirection.",
+        "worse": "TTY only: piped/CI output prints every line untruncated; placed after the script name the flag goes to the script.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime#workspace-management",
+        "tags": [
+          "cli",
+          "workspaces",
+          "output"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime#workspace-management"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#changes-in-the-cli",
+            "note": "1.5 blog: bun run --filter prints all output; pass --elide-lines to shorten"
+          },
+          {
+            "type": "runtime",
+            "note": "Non-TTY probe --elide-lines=3 --filter '*' printed all 10 lines; under a TTY (script -q /dev/null) printed '[7 lines elided]' plus the last 3 lines; placed after the script name the flag goes to the script"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:bun-file",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:resolution-order",
+      "verdict": "fixed",
+      "notes": "Corrected what: removed '(bun run only)' for local package bins. Probe: with node_modules/.bin/nodecli removed, both `bun nodecli` and `bun run nodecli` failed 'Script not found'; after restoring, BOTH ran node_modules/.bin/nodecli. So naked `bun <name>` also resolves local bins, contradicting the docs section's '(bun run only)' parenthetical. Script-vs-file and built-in precedence (bun test / bun run test) confirmed.",
+      "corrected": {
+        "id": "bun-run:resolution-order",
+        "api": "bun <name> / bun run <name> resolution",
+        "what": "Order: script -> source file -> local node_modules/.bin (bun <name> too) -> system command; built-ins win.",
+        "replaces": [
+          "npm exec / npx resolution guessing"
+        ],
+        "better": "One command covers scripts, local binaries, and executables; ./paths or allowed extensions always run as files.",
+        "worse": "Collisions are subtle: bun hello prefers the script over ./hello.ts and bun test runs the built-in, so use bun run <script> explicitly.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime#resolution-order",
+        "tags": [
+          "cli",
+          "resolution",
+          "scripts"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime#resolution-order"
+          },
+          {
+            "type": "runtime",
+            "note": "Probe: same-named script+file resolved to script with bun run; bun hello ran the script"
+          },
+          {
+            "type": "runtime",
+            "note": "Removed node_modules/.bin/nodecli: both bun nodecli and bun run nodecli failed 'Script not found'; restored: both ran node_modules/.bin/nodecli. bun test ran built-in test runner; bun run test ran the script"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:stdin",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:-e",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:-p",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:shebang",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--preload",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --preload/-r/--require/--import ran before entrypoint and with -e; awaited top-level preload work blocked main; non-awaited background work logged after main (1.5 semantics).",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--conditions",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--env-file",
+      "verdict": "confirmed",
+      "notes": "Confirmed: explicit --env-file loads alongside automatic .env; =/space forms, multiple files (later wins), nonexistent files ignored, /dev/stdin pipe and process substitution worked; relative path resolves after --cwd.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--no-env-file",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --no-env-file disabled automatic .env loading while an explicit --env-file still loaded in probe.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:auto-install",
+      "verdict": "confirmed",
+      "notes": "Confirmed: importing left-pad with no node_modules auto-installed from cache (left-pad@1.3.0 cached); with an empty node_modules dir default mode failed 'Cannot find package'; --no-install fails fast; docs confirm scanner/limitations.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:auto-install-version-specifiers",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--install",
+      "verdict": "confirmed",
+      "notes": "Confirmed: -i and --install=fallback auto-installed a missing cached package in a project with empty node_modules; =force also resolved; invalid value error lists auto/fallback/force/disable (disable is in CLI message but not docs).",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--no-install",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--prefer-offline",
+      "verdict": "confirmed",
+      "notes": "Confirmed: accepted and resolved cached left-pad; docs auto-install confirm 'install.prefer = offline' semantics.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--prefer-latest",
+      "verdict": "confirmed",
+      "notes": "Confirmed: accepted; docs flag table lists it ('always checking npm'); auto-install docs confirm 24h cached latest default.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--preserve-symlinks",
+      "verdict": "confirmed",
+      "notes": "Confirmed: symlinked package import.meta.dir stayed under node_modules (symlink path) with the flag vs real path without; --preserve-symlinks-main accepted.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--extension-order",
+      "verdict": "fixed",
+      "notes": "Corrected api/what/better/worse. Probes: --extension-order accepted in all forms (`.js,.ts`, `js,ts`, `=`) but never changed resolution - runtime import, entrypoint ./base and `bun build --extension-order .js,.ts` all picked base.ts over base.js. --main-fields worked with a single value (=module, =custom) and repeated flags, but comma lists (=custom,module / =module,main) failed to resolve ('Cannot find package'). Docs flag table/default (.tsx,.ts,.jsx,.cts,.cjs,.js,.mjs,.mts,.json,.node) and --help default (.tsx,.ts,.jsx,.js,.json) disagree.",
+      "corrected": {
+        "id": "bun-run:--extension-order",
+        "api": "--extension-order <list> / --main-fields <field>",
+        "what": "Override extension precedence (docs default .tsx,.ts,.jsx,...) and which package.json main fields resolve.",
+        "replaces": [
+          "webpack resolve.extensions/mainFields",
+          "node --experimental-* resolution hacks"
+        ],
+        "better": "Match legacy bundler layouts via main fields without tsconfig edits; probe: --main-fields=module/custom picked the matching entry.",
+        "worse": "1.5.0 probe: --extension-order (.js,.ts) changed nothing (always .ts over .js); comma lists failed for --main-fields; repeat it.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime#dependency-module-resolution",
+        "tags": [
+          "cli",
+          "resolution",
+          "modules"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime#dependency-module-resolution"
+          },
+          {
+            "type": "runtime",
+            "note": "--extension-order .js,.ts (also js,ts and = forms) never changed resolution: runtime import, ./base entrypoint and bun build all picked base.ts over base.js. --main-fields=module/custom worked; --main-fields=custom,module and =module,main failed; repeating --main-fields worked"
+          },
+          {
+            "type": "types",
+            "note": "bun --help: --extension-order 'Defaults to: .tsx,.ts,.jsx,.js,.json'; docs table lists .tsx,.ts,.jsx,.cts,.cjs,.js,.mjs,.mts,.json,.node"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:--tsconfig-override",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--cwd",
+      "verdict": "confirmed",
+      "notes": "Confirmed: absolute --cwd changed process.cwd and resolved scripts/files; ambiguous `bun --cwd publish install` errored with hints to use --cwd=publish; relative --cwd failed ENOENT (docs require absolute path).",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--watch",
+      "verdict": "confirmed",
+      "notes": "Confirmed: file edit restarted process: kill signal handled, dep change reflected; --watch/--hot TLA kept running.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--watch-kill-signal",
+      "verdict": "confirmed",
+      "notes": "Confirmed: default SIGTERM handler ran before restart; --watch-kill-signal SIGINT delivered SIGINT (probe sig.log).",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--no-clear-screen",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--hot",
+      "verdict": "confirmed",
+      "notes": "Confirmed: soft reload same pid, globalThis persisted, edited dep picked up.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--check",
+      "verdict": "fixed",
+      "notes": "Corrected better: said '1.5 blog added --check for run, test and build', but the v1.5 blog section is tagged v1.4.3 ('--check for bun run, bun test and bun build v 1.4.3'). since: 1.4.3 and the rest confirmed: probe `bun --check ./valid.ts` exit 0, type-error file exit 1 without running, needs @types/bun for console/Bun globals.",
+      "corrected": {
+        "id": "bun-run:--check",
+        "api": "bun run --check <file> / bun test --check / bun build --check",
+        "what": "Type check the file and its imports first: on a type error Bun prints diagnostics and exits 1 without executing.",
+        "replaces": [
+          "tsc --noEmit && node",
+          "ts-node type-check wrapper"
+        ],
+        "better": "Works with --watch (waits for the next change after an error) and across bun run/test/build; the 1.5 blog lists it as v1.4.3.",
+        "worse": "Needs @types/bun (or type defs) installed: probe without them failed on console/Bun globals; type error still skips the run.",
+        "since": "1.4.3",
+        "docsUrl": "https://bun.sh/docs/runtime#check",
+        "tags": [
+          "cli",
+          "typescript",
+          "check"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime#check"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#check-for-bun-run-bun-test-and-bun-build",
+            "note": "1.4.3: --check type checks before running/testing/building"
+          },
+          {
+            "type": "runtime",
+            "note": "ok2.ts passed exit 0; a type error exited 1 without running; missing @types/bun produced TS2584 guidance"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:--runExternalCode",
+      "verdict": "fixed",
+      "notes": "Corrected since: pre-1.5 -> 1.5.0. The v1.5 blog section 'bun check targets TypeScript 7.1' is tagged v1.5.0 and documents content mappers checked with --runExternalCode. Docs URL/anchor and other fields confirmed.",
+      "corrected": {
+        "id": "bun-run:--runExternalCode",
+        "api": "--check --runExternalCode",
+        "what": "With --check, run node_modules programs listed by tsconfig contentMappers to check .vue/.svelte files (bun check).",
+        "replaces": [
+          "vue-tsc / svelte-check separate commands"
+        ],
+        "better": "Extends bun check's type checking to non-TS file types via TS 7 content mappers (bun check).",
+        "worse": "Executes third-party mapper programs from node_modules during checking - only enable for trusted projects.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/runtime/check#vue-svelte-astro-and-other-file-types",
+        "tags": [
+          "cli",
+          "typescript",
+          "check"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/check#vue-svelte-astro-and-other-file-types"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#bun-check-targets-typescript-7-1",
+            "note": "v1.5.0 section: bun check content mappers can check .vue/.svelte if you set one up and pass --runExternalCode"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:--aot",
+      "verdict": "confirmed",
+      "notes": "Confirmed: `bun --aot ./ok.ts` ran (exit 0); type-error file failed exit 1; --aot-allow-code-from-disk without --aot exits 1 'requires --aot'. Blog confirms 1.5 addition.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--aot-allow-code-from-disk",
+      "verdict": "confirmed",
+      "notes": "Confirmed: requires --aot (exit 1 without it); with --aot ran ok. Blog confirms import() disk-loading caveat for --aot.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--smol",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--inspect",
+      "verdict": "confirmed",
+      "notes": "Confirmed: banner printed with ws://localhost:6499/<uuid> (or custom =4000 / ws://127.0.0.1:6499/prefix); docs debugger anchors live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--inspect-wait",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--inspect-brk",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--cpu-prof",
+      "verdict": "confirmed",
+      "notes": "Confirmed: wrote CPU.<timestamp>.<pid>.0.001.cpuprofile; --cpu-prof-dir/--prof-name/--prof-interval accepted; --cpu-prof-md wrote a .md profile; not in bun.sh flag tables (help only, plus blog for bun test).",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--heap-prof",
+      "verdict": "confirmed",
+      "notes": "Confirmed: wrote .heapprofile with dir/name/interval; --heap-prof-md wrote .md and warns when combined with --heap-prof; help-only in docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--console-depth",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--interactive",
+      "verdict": "confirmed",
+      "notes": "Confirmed: banner 'Welcome to Bun v1.5.0 (Node.js-compatible REPL, node:repl v26.12.1)'; piped `1+2` printed 3; -e evaluated raw JS under --interactive (TS annotation failed).",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--define",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--drop",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--loader",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--title",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--expose-gc",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--unhandled-rejections",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--no-addons",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --no-addons is pre-1.5 and --no-ffi-cc was added in 1.5.0 (v1.5 blog: '--no-ffi-cc: disables cc() from bun:ffi #40592'); the entry's what/better already state this, so since: pre-1.5 (for the primary flag) is acceptable.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:jsx-flags",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--no-macros",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--ignore-dce-annotations",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--deprecation-flags",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--zero-fill-buffers",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:--no-orphans",
+      "verdict": "fixed",
+      "notes": "Corrected worse: claimed 'kills descendants on any exit'. Probes with a child `sleep 30`: normal exit without flag child ALIVE, with --no-orphans child DEAD; parent shell died with --no-orphans -> bun DEAD and child DEAD; bun itself SIGTERMed with --no-orphans -> child ALIVE. Help text/nowhere-in-docs confirmed.",
+      "corrected": {
+        "id": "bun-run:--no-orphans",
+        "api": "--no-orphans",
+        "what": "Exit when the parent process dies, and on exit kill every descendant process (from bun --help).",
+        "replaces": [
+          "tini/dumb-init in containers",
+          "manual process-group cleanup"
+        ],
+        "better": "Prevents leaked child processes and orphaned workers in containers and CI wrappers.",
+        "worse": "Kills descendants on normal exit and parent death (probe); a child survived when bun was SIGTERMed; help-only in 1.5 (not in docs).",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+        "tags": [
+          "cli",
+          "process",
+          "cleanup"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "runtime",
+            "note": "bun --help and bun run --help: '--no-orphans  Exit when the parent process dies, and on exit kill every descendant.'; probe: child sleep 30 killed on normal exit and on parent-shell death (bun+child dead), but child survived when bun itself was SIGTERMed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-run:unsettled-top-level-await-exit-13",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:exit-codes",
+      "verdict": "confirmed",
+      "notes": "Confirmed: exit 7 -> 7, throw -> 1, premain failure -> 3, missing ./nope.ts -> 1, TLA -> 13 all reproduced. worse's 'missing script under --parallel exited 127' reproduced: `bun run --parallel nosuchscript` (no filter/workspaces) ran the name as a command via /bin/bash: command not found and exited 127; with --filter it is 'Script not found' exit 1.",
+      "corrected": null
+    },
+    {
+      "id": "bun-run:flag-placement",
+      "verdict": "confirmed",
+      "notes": "Re-verified against live docs anchor and 1.5.0 runtime/help probes; claims (signature/behavior/replaces/better/worse/since/docsUrl) check out as written.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "guidance[2] still says 'local package bin (bun run only)': drop '(bun run only)'. Probe showed naked `bun nodecli` also resolves node_modules/.bin/nodecli, contradicting the docs section's parenthetical; suggest: 'package.json script -> source file -> local node_modules/.bin (bun <name> and bun run both) -> system command; built-in bun commands win over same-named scripts'.",
+    "notes[4] (--elide-lines) is outdated: replace 'a 1.5.0 runtime probe with --filter did not truncate output' with 'truncation only happens when stdout is a TTY (prints [N lines elided] + last N lines); piped/CI output is not truncated'.",
+    "notes: add that `--extension-order` had no observable effect in 1.5.0 (runtime import, entrypoint and bun build still preferred .ts over .js) while `--main-fields` works with one field per flag (repeat the flag; comma lists failed)."
+  ]
+}

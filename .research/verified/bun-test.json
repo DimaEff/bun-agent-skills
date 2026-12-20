@@ -1,0 +1,1467 @@
+{
+  "skill": "bun-test",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 170,
+    "confirmed": 155,
+    "fixed": 15,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-test:test",
+      "verdict": "confirmed",
+      "notes": "Verified on Bun 1.5.0: test/it register and run; timeout arg, { retry, repeats } options accepted; docs writing-tests#basic-usage live; types match.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:describe",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#grouping-tests live; scoped hooks, nested suites, describe.each/for, conditional and shuffle modifiers confirmed in docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test.each",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#test-each-and-describe-each live; probe confirmed array rows spread into args and object rows pass one arg; bun-types generics match.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:format-specifiers",
+      "verdict": "fixed",
+      "notes": "Fixed what/api: %$ was described as the raw value and $name was missing. Docs Format Specifiers: %# is the index of the test case, %$ the number (index + 1), $name/$user.name print properties of an object row, $# its index; %p/%s/%d/%i/%f/%j/%o/%O/%% match the docs table.",
+      "corrected": {
+        "id": "bun-test:format-specifiers",
+        "api": "%p %s %d %i %f %j %o %O %# %$ $name %% in each/for titles",
+        "what": "Inject row values into test names; %# index, %$ 1-based case number, $name object property; %p pretty-prints.",
+        "replaces": [
+          "printf-style test title formatters (Vitest/Jest)"
+        ],
+        "better": "Available in test.each, describe.each, test.for and describe.for titles.",
+        "worse": "Formatting differs from Vitest for %o/%p titles in some edge cases.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/writing-tests#format-specifiers",
+        "tags": [
+          "api",
+          "parametrized",
+          "titles"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/writing-tests#format-specifiers"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:test.for",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#test-for-and-describe-for live; bun-v1.5 lists test.for/describe.for with partial application and object rows; types match.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test.skip",
+      "verdict": "fixed",
+      "notes": "Fixed api/what: the entry advertised test.skip(condition, name, fn), but Bun 1.5.0 rejects a non-string first argument with TypeError (ERR_INVALID_ARG_TYPE: first argument must be a named class, named function, number, or string), and docs show only test.skip(name, fn). Conditional skipping is test.skipIf(condition)(name, fn), which probe confirmed runs/does not run as expected.",
+      "corrected": {
+        "id": "bun-test:test.skip",
+        "api": "test.skip(name, fn)",
+        "what": "Mark a test as skipped; Bun reports it as skipped and does not run it; use test.skipIf for conditions.",
+        "replaces": [
+          "jest/test.skip",
+          "vitest/test.skip",
+          "node:test skip option"
+        ],
+        "better": "Skip state is reported separately from failures; works with modifiers and describe.skip.",
+        "worse": "Skipped tests still execute top-level describe callbacks to collect their tests.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/writing-tests#test-skip",
+        "tags": [
+          "api",
+          "modifiers"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/writing-tests#test-skip"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test probe: skipped test reported skip without running"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:test.todo",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#test-todo live; probe: test.todo(\"name\") without callback reports todo; docs table: plain test(name) without callback errors in bun:test, is todo in vitest (worse wording matches table).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test.only",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#test-only live (shows `bun test --only`); describe.only supported; --only verified present in `bun test --help`.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test.if",
+      "verdict": "fixed",
+      "notes": "Fixed api to the curried form documented and typed (bun-types: if(condition: boolean): Test<T>; docs example test.if(cond)(name, fn)). A 3-arg probe test.if(true, name, fn) registered 0 tests; the curried call registered and ran the test. runIf alias confirmed.",
+      "corrected": {
+        "id": "bun-test:test.if",
+        "api": "test.if(condition)(name, fn) / test.runIf(condition)(name, fn)",
+        "what": "Conditionally run a test only when the condition is truthy; runIf is an alias.",
+        "replaces": [
+          "jest/test.skipIf inverse",
+          "vitest/test.runIf",
+          "node:test conditional options"
+        ],
+        "better": "Keeps platform-specific tests visible as skipped instead of excluding the file.",
+        "worse": "Condition is evaluated when the test is registered, not at run time.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/writing-tests#test-if",
+        "tags": [
+          "api",
+          "modifiers"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/writing-tests#test-if"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:test.skipIf",
+      "verdict": "fixed",
+      "notes": "Fixed api to curried test.skipIf(condition)(name, fn); docs example and bun-types (skipIf(condition): Test<T>) use the two-step form; a 3-arg call registered 0 tests in probe.",
+      "corrected": {
+        "id": "bun-test:test.skipIf",
+        "api": "test.skipIf(condition)(name, fn)",
+        "what": "Skip a test when the condition is truthy.",
+        "replaces": [
+          "jest/test.skipIf",
+          "vitest/test.skipIf"
+        ],
+        "better": "Useful for OS/CI/env guards without duplicating test bodies.",
+        "worse": "Only accepts a truthy condition, not a callback.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/writing-tests#test-skipif",
+        "tags": [
+          "api",
+          "modifiers"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/writing-tests#test-skipif"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:test.todoIf",
+      "verdict": "fixed",
+      "notes": "Fixed api to curried test.todoIf(condition)(name, fn); docs example is test.todoIf(macOS)(\"...\", fn) and bun-types expose todoIf(condition): Test<T>; a 3-arg form registered 0 tests in probe.",
+      "corrected": {
+        "id": "bun-test:test.todoIf",
+        "api": "test.todoIf(condition)(name, fn)",
+        "what": "Mark a test as todo when the condition is truthy; otherwise run it.",
+        "replaces": [
+          "jest/test.todoIf",
+          "vitest/test.todoIf"
+        ],
+        "better": "Keeps known-failing-on-some-platforms tests visible as todo.",
+        "worse": "The todo/run decision is made at registration time.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/writing-tests#test-todoif",
+        "tags": [
+          "api",
+          "modifiers"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/writing-tests#test-todoif"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:test.failing",
+      "verdict": "fixed",
+      "notes": "Fixed what: probe showed test.failing passes on any thrown/rejected error from the test callback (plain Error, assertion error, async rejection), fails when the body succeeds, and fails with 'marked as failing but it passed' for an uncaught timer error. Docs: test.failing only counts an error from the test callback; test.fails counts failures anywhere (hooks, timeout, expect.assertions). worse was accurate.",
+      "corrected": {
+        "id": "bun-test:test.failing",
+        "api": "test.failing(name, fn) / test.fails(name, fn)",
+        "what": "Expect a test to fail: passes if the callback throws or rejects; fails if it succeeds or throws outside it.",
+        "replaces": [
+          "vitest/test.fails",
+          "jest/test.failing"
+        ],
+        "better": "Encodes known bugs as passing tests until fixed.",
+        "worse": "Since 1.5 an uncaught exception no longer makes test.failing pass; fails is the Vitest alias.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/writing-tests#test-failing",
+        "tags": [
+          "api",
+          "modifiers"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/writing-tests#test-failing"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5",
+            "note": "bun-v1.5 changes-in-bun-test: test.failing no longer passes on uncaught exceptions"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:modifier-precedence",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#combining-modifiers live: modifiers chain in any order, repeats have no effect, skip > todo > failing; probe confirmed chained skipIf modifiers run/skip.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:describe.conditional",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#conditional-tests-for-describe-blocks live; bun-types: describe.if(condition: boolean): Describe<T> curried (same skipIf/todoIf). api is informal but not wrong.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:describe.shuffle",
+      "verdict": "confirmed",
+      "notes": "docs test#shuffle-one-block-with-describe-shuffle and #randomize-test-execution-order live; anchor #shuffle-one-block-with-describe-shuffle exists.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test.concurrent",
+      "verdict": "confirmed",
+      "notes": "docs test#test-concurrent live; runtime probe confirmed concurrent tests overlap while awaiting; --concurrent switches all tests and test.serial opts out.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test.serial",
+      "verdict": "confirmed",
+      "notes": "docs test#test-serial live; test.sequential alias; serial tests run alone after the concurrent group per docs/probe.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:retry",
+      "verdict": "fixed",
+      "notes": "Fixed: removed nonexistent test.retry(N)(name, fn) from api (test.retry is undefined at runtime and absent from bun-types; docs use only the retry option). Probes confirmed test(name, fn, { retry: N }) and test(name, { retry: N }, fn) both run retries, and --retry=N is in `bun test --help`.",
+      "corrected": {
+        "id": "bun-test:retry",
+        "api": "test(name, fn, { retry: N }) / --retry=N",
+        "what": "Retry failed tests up to N additional times; per-test options override the CLI --retry count.",
+        "replaces": [
+          "jest-retry",
+          "vitest retry option",
+          "flaky test rerun plugins"
+        ],
+        "better": "Built-in flaky-test retries with JUnit flakyFailure reporting; works with --rerun-each for stress runs.",
+        "worse": "Retries hide real flakiness; slower failures multiply runtime.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/writing-tests#test-retry",
+        "tags": [
+          "api",
+          "retries",
+          "flaky"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/writing-tests#test-retry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:repeats",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#test-repeats live: { repeats: N } runs N+1 times, cannot combine with retry; probe accepted option shape; --rerun-each documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:timeouts",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#timeouts live: default 5000ms, per-test timeout arg/{ timeout }, setDefaultTimeout, 0/Infinity disable; runtime probe accepted timeout arg.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:zombie-killer",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#zombie-process-killer live: stale test processes are killed by default (BUN_TEST_ZOMBIE_KILLER); no contradicting runtime findings.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test.extend",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#fixtures live; bun-types define test.extend fixtures; probes confirmed fixture setup/use/teardown and typed fixture injection.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fixture-scopes",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#fixtures options table: { auto: true }, { scope: \"file\" }, test.override; teardown in reverse order after afterEach per docs line confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:aroundEach",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#wrapping-tests live; bun-types: aroundEach(fn(runTest, context, suite), options?); probe confirmed wrapping an async test and running pre/post work.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:aroundAll",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#wrapping-tests live; bun-types: aroundAll(fn(runSuite, context, suite), options?); probe confirmed wrapping a suite.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test-context",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#test-context live; bun-types TestContext exposes task, expect, skip, onTestFinished, onTestFailed, signal, annotate; matches api/what.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:onTestFinished",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#ontestfinished live; runtime/types: onTestFinished is a named export; onTestFailed is only a test-context method (notes[5] confirmed against bun-types test.d.ts and vitest.d.ts).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:beforeAll-afterAll",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#per-scope-setup-and-teardown live: beforeAll/afterAll plus test.beforeAll/test.afterAll scoped variants, timeout param; types match.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:beforeEach-afterEach",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#per-test-setup-and-teardown live: beforeEach/afterEach plus test.beforeEach/test.afterEach; imported hooks take done callback, extended-test hooks receive fixtures.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:hook-order-errors",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#nested-hooks live: nested hook order (outer before, inner before, inner after, outer after) and hook failure behavior match probes/docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:global-setup",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#global-setup-and-teardown live: global setup via --preload before test files; probe confirmed --preload runs preload module and errors on a missing path; --preload is documented though absent from `bun test --help`.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:globals-setup",
+      "verdict": "confirmed",
+      "notes": "docs configuration#preload-scripts live: preload accepts string or array in bunfig [test] and --preload on CLI; duplicates bun-test:global-setup concept (see metaIssues).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:import-vitest",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#importing-from-vitest live: \"vitest\" is a built-in module; probe inside bun test confirmed ESM import { test, expect } from \"vitest\" works (CJS require resolves npm vitest).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-semantics",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#importing-from-vitest table live: vitest mode differs on done/context callback, each title formatting, hook order, clearMocks, test(name) without callback; bun-v1.5#imports-from-vitest-behave-like-vitest confirms.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test-failing-vitest",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#importing-from-vitest and test-failing live: test.fails passes if any part fails (callback, hooks, timeout, expect.assertions), unlike test.failing; probe confirmed fails semantics.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:toBe-toEqual",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#matchers and #basic-matchers live; probe confirmed toBe/toEqual/toStrictEqual work and toBe uses Object.is semantics.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:truthiness-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toBeTruthy/toBeFalsy/toBeNull/toBeUndefined/toBeDefined present and working; docs basic-matchers live; bun-types declare them.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:type-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toBeTypeOf/toBeString/toBeNumber/toBeBoolean/toBeFunction and related type matchers present; docs matchers page live; bun-types declare them.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:numeric-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toBeFinite/toBeInteger/toBeEven/toBeOdd/toBePositive/toBeNegative present; docs matchers page live; bun-types declare them.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:collection-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toBeEmpty/toBeEmptyObject/toBeOneOf/toBeArrayOfSize present; docs matchers page live; bun-types declare them.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:comparison-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toBeGreaterThan/OrEqual, toBeLessThan/OrEqual, toBeWithin present; toBeWithin start is inclusive and end exclusive (probe); docs matchers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:containment-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toContain/toContainEqual/toContainKey(s)/toContainValue(s)/toContainAnyKeys/Values/toContainAllKeys/Values present; docs matchers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:string-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toMatch/toStartWith/toEndWith/toEqualIgnoringWhitespace/toInclude/toIncludeRepeated present; docs matchers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:object-matchers",
+      "verdict": "fixed",
+      "notes": "Fixed api: removed stray toEqualIgnoringWhitespace (a string matcher, already listed in bun-test:string-matchers and present at runtime). toHaveProperty and toMatchObject runtime behavior and docs anchor verified.",
+      "corrected": {
+        "id": "bun-test:object-matchers",
+        "api": "toHaveProperty(path, value?) / toMatchObject(obj)",
+        "what": "Property-path checks with dotted/bracket paths plus partial deep object matching.",
+        "replaces": [
+          "jest toHaveProperty",
+          "vitest toMatchObject"
+        ],
+        "better": "toHaveProperty supports nested dotted paths and optional expected value; toMatchObject checks a subset.",
+        "worse": "Vitest imports treat .not.toMatchObject on non-objects differently; dotted key semantics follow Bun.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/writing-tests#matchers",
+        "tags": [
+          "matcher",
+          "objects"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/writing-tests#matchers"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:toThrow",
+      "verdict": "confirmed",
+      "notes": "Probe: toThrow works synchronously and toThrowError alias exists; 1.5 makes async toThrow return a promise to await (bun-v1.5#async-assertions-need-await); docs matchers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:resolves-rejects",
+      "verdict": "confirmed",
+      "notes": "Probe: expect(...).resolves/.rejects exist; 1.5 async assertions return promises that must be awaited (bun-v1.5#async-assertions-need-await); docs writing-tests#promises live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:asymmetric-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.any/anything/arrayContaining/objectContaining/stringContaining/stringMatching/closeTo present; docs writing-tests#matchers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-call-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toHaveBeenCalled/toHaveBeenCalledTimes/toHaveBeenCalledOnce/toHaveBeenCalledWith/toHaveBeenLastCalledWith/toHaveBeenNthCalledWith/toHaveBeenCalledExactlyOnceWith present; toHaveBeenCalledOnceWith undefined as stated.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-result-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toHaveReturned/toHaveReturnedTimes/toHaveReturnedWith/toHaveLastReturnedWith/toHaveNthReturnedWith present; docs matchers live; toReturn* aliases typed only in vitest.d.ts (notes[4]).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-ordering-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toHaveBeenCalledBefore and toHaveBeenCalledExactlyOnceWith present; bun-v1.5 lists toHaveBeenCalledBefore among 1.5 assertions; docs matchers live. Overlaps mock-call-matchers on the second matcher.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:resolved-matchers",
+      "verdict": "confirmed",
+      "notes": "Probe: toHaveResolved/toHaveResolvedTimes present; bun-v1.5 lists toHaveResolved* as 1.5 additions; docs matchers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:toSatisfy",
+      "verdict": "confirmed",
+      "notes": "Probe: expect(v).toSatisfy and expect.toSatisfy static present; docs matchers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:expect-extend",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.extend exists; docs matchers and Testing Library guide use expect.extend; custom matchers return { pass, message }.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:addEqualityTesters",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.addEqualityTesters present; docs writing-tests#custom-equality live; bun-v1.5 lists it as a 1.5 assertion feature.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:expect-soft",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.soft present; docs writing-tests#soft-assertions live; bun-v1.5 lists expect.soft; soft failures reported at end.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:expect-poll",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.poll present; docs writing-tests#polling: interval default 50ms, timeout default 1000ms, waits in real time and advances fake clock; bun-v1.5 lists expect.poll.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:expect-hasAssertions",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.hasAssertions present; docs writing-tests#expect-hasassertions live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:expect-assertions",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.assertions present; docs writing-tests#expect-assertions-count live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:expect-state",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.getState/setState present; docs writing-tests#test-state live; bun-types show assertionCalls/expectedAssertionsNumber state fields.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:expect-unreachable",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.unreachable exists and throws an assertion error; it is not listed on the live docs matchers page (docsUrl points to the closest section), which the entry status should keep in mind on upgrades.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:expectTypeOf",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#type-testing live: compile-time assertions, no runtime effect; bun-types declare expectTypeOf; bun test --check type-checks test files.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:toMatchSnapshot",
+      "verdict": "confirmed",
+      "notes": "Probe/docs: toMatchSnapshot(propertyMatchers?, hint?) signature matches bun-types; docs snapshots#basic-snapshots live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:toMatchInlineSnapshot",
+      "verdict": "confirmed",
+      "notes": "Probe/docs: toMatchInlineSnapshot exists and auto-inserts snapshot text; docs snapshots#inline-snapshots live; signature matches bun-types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:toMatchFileSnapshot",
+      "verdict": "confirmed",
+      "notes": "docs snapshots#file-snapshots live; bun-v1.5#changes-in-bun-test lists toMatchFileSnapshot as a 1.5 assertion; bun-types signature toMatchFileSnapshot(path: string, hint?: string): Promise<void> matches api.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:error-snapshots",
+      "verdict": "confirmed",
+      "notes": "Probe: toThrowErrorMatchingSnapshot/toThrowErrorMatchingInlineSnapshot exist; docs snapshots#error-snapshots live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:snapshot-property-matchers",
+      "verdict": "confirmed",
+      "notes": "docs snapshots#property-matchers live; probe confirmed expect.any(Number)/expect.any(Date) property matchers inside snapshots.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:snapshot-files",
+      "verdict": "confirmed",
+      "notes": "docs snapshots#snapshot-files and #updating-snapshots live: __snapshots__/<file>.snap, -u/--update-snapshots, CI does not write new snapshots unless hinted; probe confirmed snapshot creation.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:snapshot-serializers",
+      "verdict": "confirmed",
+      "notes": "Probe: expect.addSnapshotSerializer exists; docs snapshots#custom-serializers live; pretty-format plugin API; last added tried first.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:snapshot-interop",
+      "verdict": "confirmed",
+      "notes": "docs snapshots#snapshots-from-jest-and-vitest live: Bun reads/writes each .snap in the format named on its first line; a new file uses Vitest's format when test is imported from vitest, Bun's otherwise; inline snapshots accepted in any format; --update-snapshots prunes unused entries for Jest/Vitest files.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-fn",
+      "verdict": "confirmed",
+      "notes": "Probe: mock/jest.fn/vi.fn all present; docs mocks#basic-function-mocks and #jest-compatibility live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-implementations",
+      "verdict": "confirmed",
+      "notes": "Probe: mockImplementation(Once)/mockReturnValue(Once)/mockResolvedValue(Once)/mockRejectedValue(Once)/mockReturnThis present; docs mocks#available-properties-and-methods live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-metadata",
+      "verdict": "confirmed",
+      "notes": "Probe: mock.calls/results/instances/contexts/invocationCallOrder/settledResults/lastCall present; docs mocks#available-properties-and-methods live; bun-types declare them.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-lifecycle",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl section (+evidence docs URL): mockClear/mockReset/mockRestore/getMockName/getMockImplementation are the properties-and-methods table in mocks#available-properties-and-methods (anchor live). #differences-from-vitest covers vi.mock hoisting/in-place updates instead; the vi reset difference is also stated at #vitest-compatibility. Probe matched the claimed reset behavior.",
+      "corrected": {
+        "id": "bun-test:mock-lifecycle",
+        "api": "mockClear / mockReset / mockRestore / getMockName / getMockImplementation",
+        "what": "Clear recorded calls, reset implementation and recorded state, restore original spies, or inspect name/implementation.",
+        "replaces": [
+          "jest mockClear/mockReset/mockRestore",
+          "vitest mockClear/mockReset/mockRestore"
+        ],
+        "better": "Standard lifecycle methods; vi.reset semantics differ for vi.fn but match Vitest.",
+        "worse": "mockReset on mock()/jest.fn drops implementation, but vi.fn/vi.spyOn return the original implementation after reset (Vitest behavior).",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/mocks#available-properties-and-methods",
+        "tags": [
+          "api",
+          "mocks",
+          "lifecycle"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/mocks#available-properties-and-methods"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test probe reset.test.ts: mock()/jest.fn reset -> undefined; vi.fn/vi.spyOn reset -> original"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5",
+            "note": "bun-v1.5 differences from Vitest for mock reset/clear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:spyOn",
+      "verdict": "confirmed",
+      "notes": "Probe: spyOn/jest.spyOn/vi.spyOn present; docs mocks#spies-with-spyon, #getters-and-setters and #classes live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-class",
+      "verdict": "confirmed",
+      "notes": "docs mocks#classes live: mock constructor, spyOn(Class.prototype, method), instances metadata; probe confirmed mock instances/contexts recorded.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vi-mockObject",
+      "verdict": "fixed",
+      "notes": "Fixed what/worse: docs state vi.mockObject(value) returns a deep copy, and with { spy: true } functions keep their implementation and value is modified in place instead of copied. Probes: vi.mockObject(p, {spy:true}) === p with methods still returning their original result; default returns a different object with mocked methods returning undefined.",
+      "corrected": {
+        "id": "bun-test:vi-mockObject",
+        "api": "vi.mockObject(value, { spy?: boolean })",
+        "what": "Deep-mock an object: functions/classes become mocks, arrays empty, values kept; spy:true keeps impls in place.",
+        "replaces": [
+          "jest automock",
+          "vitest vi.mockObject",
+          "manual deep mock factories"
+        ],
+        "better": "One-call deep mock for service objects without hand-writing every method.",
+        "worse": "Default returns a copy leaving the original intact; with spy:true the value is modified in place; mocks return undefined.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/test/mocks#mock-an-object-with-vi-mockobject",
+        "tags": [
+          "api",
+          "mocks",
+          "vitest",
+          "1.5"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/mocks#mock-an-object-with-vi-mockobject"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5",
+            "note": "bun-v1.5 Vitest compatibility: vi.mockObject"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test probe mockobject.test.ts: deep mock and spy:true verified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:mock-module",
+      "verdict": "fixed",
+      "notes": "Fixed api: mock.module(path, { spy: true }) does not exist. Docs and bun-types define mock.module(id, factory) only and say mock.module always needs a factory; the { spy: true } option belongs to vi.mock(path, options) (Mocking Without a Factory). Non-hoisted behavior, async factory, importOriginal and per-file lifetime otherwise verified.",
+      "corrected": {
+        "id": "bun-test:mock-module",
+        "api": "mock.module(path, factory)",
+        "what": "Register a non-hoisted module mock; factory gets importOriginal and may be async; affects later and already-imported bindings.",
+        "replaces": [
+          "jest/mock",
+          "vitest/doMock",
+          "proxyquire",
+          "rewire",
+          "testdouble replaceEsm"
+        ],
+        "better": "Runtime module mocking with partial importOriginal and package mocking for every importer, including live bindings.",
+        "worse": "Not hoisted, so top imports run before it; removed after each test file, but preload mocks persist unless --isolate.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/mocks#module-mocks-with-mock-module",
+        "tags": [
+          "api",
+          "mocks",
+          "modules"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/mocks#module-mocks-with-mock-module"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test probe modmock.test.ts and modmock_import.test.ts: mock.module overrides imported module and live bindings"
+          },
+          {
+            "type": "types",
+            "note": "bun-types test.d.ts: mock.module signature returning void | Promise<void>"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:mock-module-imported",
+      "verdict": "confirmed",
+      "notes": "docs mocks#overriding-already-imported-modules live; probe confirmed mock.module overrides already-imported modules and live bindings.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-module-original",
+      "verdict": "confirmed",
+      "notes": "docs mocks#keeping-part-of-the-original-module live: factory(importOriginal) spread pattern; vi.importActual/jest.requireActual equivalents documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-getters-exports",
+      "verdict": "confirmed",
+      "notes": "docs mocks#getters-and-missing-exports live: vi.mock throws on missing export access; mock.module/jest.mock return undefined; getters read once per docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-package",
+      "verdict": "confirmed",
+      "notes": "docs mocks#mocking-a-package live: mock.module(\"pkg\", factory) and vi.mock(\"pkg\", factory) apply to all importers including node_modules.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:automock",
+      "verdict": "confirmed",
+      "notes": "docs mocks#mocking-without-a-factory live: vi.mock(path)/jest.mock(path) without factory use __mocks__ or auto-mock exports; mock.module always needs a factory; vi.mock(path, {spy:true}) keeps implementations.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:remove-module-mock",
+      "verdict": "confirmed",
+      "notes": "docs mocks#removing-a-mock live: vi.unmock/vi.doUnmock/jest.unmock/jest.dontMock; probe confirmed mock statics lack unmock while vi/jest include them.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:module-mock-lifetime",
+      "verdict": "confirmed",
+      "notes": "docs mocks#module-mocks-are-removed-after-each-test-file live: module mocks removed at end of file, preload mocks apply to every file, --isolate gives fresh modules.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:hoisted-vi-mock",
+      "verdict": "confirmed",
+      "notes": "docs mocks#hoisting-preloading live and bun-v1.5#vi-mock-and-jest-mock-are-hoisted: top-level vi.mock/jest.mock hoisted above imports; vi.hoisted (or primitive literals) for factory variables.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vi-hoisted",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl (+evidence docs URL): writing-tests#importing-from-vitest does not mention vi.hoisted; it is documented in mocks#hoisting-preloading (Hoisting & Preloading, anchor live), alongside the blog anchor. Behavior verified by probe and bun-types.",
+      "corrected": {
+        "id": "bun-test:vi-hoisted",
+        "api": "vi.hoisted(() => value)",
+        "what": "Declare values used by hoisted vi.mock/jest.mock factories; the callback is hoisted above imports alongside the mock.",
+        "replaces": [
+          "babel-plugin-jest-hoist variable rules",
+          "vitest vi.hoisted"
+        ],
+        "better": "Allows stateful or constructed mocks (e.g. shared mock functions) inside hoisted factories.",
+        "worse": "Runs before imports, so it cannot reference imports or other module values.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/test/mocks#hoisting-preloading",
+        "tags": [
+          "api",
+          "mocks",
+          "hoisting",
+          "vitest",
+          "1.5"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/mocks#hoisting-preloading"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#vi-mock-and-jest-mock-are-hoisted",
+            "note": "bun-v1.5: use vi.hoisted() for factory vars"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test probe hoisted_fn.test.ts verified vi.hoisted factory values"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:vitest-actual",
+      "verdict": "confirmed",
+      "notes": "docs mocks#keeping-part-of-the-original-module and #stubs-and-waiting: importOriginal, vi.importActual, jest.requireActual; probe confirmed factory importOriginal result.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-domock",
+      "verdict": "confirmed",
+      "notes": "docs mocks#removing-a-mock and #hoisting-preloading: vi.doMock/jest.doMock are not hoisted; probe confirmed vi.doMock present and effective.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-reset",
+      "verdict": "confirmed",
+      "notes": "docs mocks#cache-interaction and #removing-a-mock: vi.resetModules/jest.resetModules re-evaluate modules on next import; probe confirmed present and re-evaluation.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-import-mock",
+      "verdict": "confirmed",
+      "notes": "docs mocks#mocking-without-a-factory and #removing-a-mock: vi.importMock, jest.requireMock, jest.createMockFromModule; probe confirmed present on vi/jest.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-mocked",
+      "verdict": "confirmed",
+      "notes": "docs mocks#vitest-compatibility: vi.mocked(fn) types fn as mock, vi.isMockFunction(fn) checks; probe confirmed both present.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-config",
+      "verdict": "confirmed",
+      "notes": "Probe: vi.setConfig and vi.resetConfig exist; docs configuration page shows vi.setConfig({ clearMocks: true }) changing options for the rest of the file; mocks#vitest-compatibility anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-stub-env",
+      "verdict": "confirmed",
+      "notes": "docs mocks#stubs-and-waiting: vi.stubEnv/vi.unstubAllEnvs; probe confirmed present; bun-v1.5 lists vi.stubEnv.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-stub-global",
+      "verdict": "confirmed",
+      "notes": "docs mocks#stubs-and-waiting: vi.stubGlobal/vi.unstubAllGlobals; probe confirmed present and effective (stubbed fetch).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-wait-for",
+      "verdict": "confirmed",
+      "notes": "docs mocks#stubs-and-waiting: vi.waitFor(callback, { timeout, interval }); waits in real time and advances fake clock; probe confirmed present.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-wait-until",
+      "verdict": "confirmed",
+      "notes": "docs mocks#stubs-and-waiting: vi.waitUntil shares options with waitFor; probe confirmed present.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:dynamic-import-settled",
+      "verdict": "confirmed",
+      "notes": "docs mocks#stubs-and-waiting example uses vi.dynamicImportSettled(); probe confirmed present on vi.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:mock-ops",
+      "verdict": "fixed",
+      "notes": "Fixed api/what/worse: mock.resetAllMocks() and mock.restoreAllMocks() do not exist (probe: mock statics are only module, restore, clearAllMocks). Docs Global Mock Functions: mock.clearAllMocks() (keeps implementations), mock.restore(), jest.resetAllMocks()/vi.resetAllMocks(), jest.restoreAllMocks()/vi.restoreAllMocks(); mock.restore() does not remove module mocks.",
+      "corrected": {
+        "id": "bun-test:mock-ops",
+        "api": "mock.clearAllMocks() / mock.restore() / jest.resetAllMocks() / vi.resetAllMocks() / jest.restoreAllMocks() / vi.restoreAllMocks()",
+        "what": "Bulk cleanup: clear calls, reset impls, restore spies; restoreAllMocks/mock.restore don't remove module mocks.",
+        "replaces": [
+          "jest clearAllMocks/resetAllMocks/restoreAllMocks",
+          "vitest clearAllMocks/restoreAllMocks"
+        ],
+        "better": "One-call cleanup in beforeEach/afterEach without tracking every mock.",
+        "worse": "restoreAllMocks and mock.restore leave mock.module/vi.mock registrations in place; module mocks are cleaned per file instead.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/mocks#clear-all-mocks",
+        "tags": [
+          "api",
+          "mocks",
+          "cleanup"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/mocks#clear-all-mocks"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test probe: mock.clearAllMocks/mock.restoreAllMocks behavior verified; restore keeps module mocks"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:mock-cleanup",
+      "verdict": "confirmed",
+      "notes": "docs mocks#cleanup-after-each-test-file live: spies restored and calls cleared at file end; implementations stay; preload mocks/spies not cleared.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:vitest-differences",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl section (+evidence docs URL): the listed Vitest-mode differences (mockReset restores original implementation, restoreAllMocks keeps recorded calls, fn.mock same object after mockClear, getMockImplementation returns next call) are in mocks#vitest-compatibility. #differences-from-vitest documents vi.mock hoisting/in-place update rules, not these four points. Probe confirmed vi.fn reset keeps original implementation.",
+      "corrected": {
+        "id": "bun-test:vitest-differences",
+        "api": "Vitest-mode mock differences: mockReset, restoreAllMocks, fn.mock, getMockImplementation",
+        "what": "Vitest mocks: mockReset restores original impl, restoreAllMocks keeps calls, fn.mock stable, getMockImplementation returns next.",
+        "replaces": [
+          "vitest mock semantics"
+        ],
+        "better": "Keeps Vitest tests' mock expectations intact after switching to bun test.",
+        "worse": "Inconsistent with bun:test/jest imports in the same repo; document which imports a file uses.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/test/mocks#vitest-compatibility",
+        "tags": [
+          "behavior",
+          "mocks",
+          "vitest",
+          "1.5"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/mocks#vitest-compatibility"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5",
+            "note": "bun-v1.5: imports from vitest behave like vitest"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test probe reset.test.ts confirmed vi.fn reset keeps original impl"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:jest-compat",
+      "verdict": "confirmed",
+      "notes": "Probe listed 43 jest statics matching docs Jest Compatibility (fn, spyOn, mock, doMock, unmock, dontMock, requireActual, requireMock, createMockFromModule, resetModules, clearAllMocks, resetAllMocks, restoreAllMocks, fake timers, mocked, isMockFunction...); docs mocks#jest-compatibility live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:stub-vitest-cleanup",
+      "verdict": "confirmed",
+      "notes": "Probe: vi.unstubAllEnvs/unstubAllGlobals present; docs mocks#stubs-and-waiting: stubs undone when the file ends, preload stubs apply to every file. Overlaps with vitest-stub-env/vitest-stub-global (see metaIssues).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:useFakeTimers",
+      "verdict": "confirmed",
+      "notes": "Probe: vi.useFakeTimers/jest.useFakeTimers/vi.useRealTimers/jest.useRealTimers present; docs dates-times#fake-timers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timer-tofake",
+      "verdict": "confirmed",
+      "notes": "Probe: vi.useFakeTimers accepts options; docs dates-times#choose-what-to-fake toFake/doNotFake/toNotFake table live; bun-v1.5 lists toFake-style options.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timer-advance-sync",
+      "verdict": "confirmed",
+      "notes": "Probe: advanceTimersByTime/advanceTimersToNextTimer/runOnlyPendingTimers/runAllTimers/runAllTicks/runAllImmediates present on vi/jest; docs dates-times#fake-timers live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timer-advance-async",
+      "verdict": "confirmed",
+      "notes": "Probe: advanceTimersByTimeAsync/advanceTimersToNextTimerAsync/runAllTimersAsync/runOnlyPendingTimersAsync present; docs dates-times#fake-timers live; bun-v1.5 lists async timer helpers.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timer-auto-advance",
+      "verdict": "confirmed",
+      "notes": "docs dates-times#advance-the-clock-automatically live: shouldAdvanceTime/advanceTimeDelta and Jest advanceTimers/advanceTime shapes; probe confirmed options accepted.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timer-tick-mode",
+      "verdict": "confirmed",
+      "notes": "Probe: vi.setTimerTickMode/jest.setTimerTickMode present; docs dates-times#fake-timers: vi modes \"manual\"|\"nextTimerAsync\"|\"interval\" (ms), jest { mode: \"manual\"|\"nextAsync\"|\"interval\", delta }.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timer-limits",
+      "verdict": "confirmed",
+      "notes": "docs dates-times#fake-timers: loopLimit (vi default 10000) and timerLimit (jest default 100000); probe accepted limit options.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timer-followers",
+      "verdict": "confirmed",
+      "notes": "docs dates-times#timers-scheduled-after-an-await: Bun.sleep/Bun.cron/AbortSignal.timeout follow fake clock when setTimeout faked; AbortSignal.timeout stays real with vi imported from vitest; saved refs and node:timers stay real.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timer-real-wait",
+      "verdict": "confirmed",
+      "notes": "docs dates-times#wait-for-real-time-while-fake-timers-are-on live: vi.waitFor/vi.waitUntil/expect.poll wait in real time and advance fake clock by interval.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:fake-timers-preload",
+      "verdict": "confirmed",
+      "notes": "docs dates-times#fake-timers: fake timers restored at end of each test file; fake timers set at top level of preload stay on file to file per docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:setSystemTime",
+      "verdict": "confirmed",
+      "notes": "Probe: setSystemTime/jest.setSystemTime/vi.setSystemTime present; docs dates-times#setsystemtime live (Date, ms, string forms).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:reset-system-time",
+      "verdict": "confirmed",
+      "notes": "Probe: setSystemTime() no-arg restores real time; docs dates-times#reset-the-system-time live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:now",
+      "verdict": "confirmed",
+      "notes": "Probe: jest.now/vi.getMockedSystemTime/vi.getRealSystemTime/getTimerCount present; docs dates-times#get-mocked-time-with-jest-now live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:discovery",
+      "verdict": "confirmed",
+      "notes": "docs discovery#default-discovery-logic live: *.test.*, *_test.*, *.spec.*, *_spec.* for js/jsx/ts/tsx and configured loaders, node_modules excluded.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:positional-filters",
+      "verdict": "confirmed",
+      "notes": "docs discovery#position-arguments-as-filters live: substring filters, ./path, absolute path, glob; runtime probe filter matched expected files.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:files-from",
+      "verdict": "confirmed",
+      "notes": "docs discovery#specifying-exact-file-paths live and bun-v1.5: --files-from=path, one path per line, optional leading ./, extra CLI paths allowed, filter is an error; anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:test-name-pattern",
+      "verdict": "confirmed",
+      "notes": "docs discovery#filter-by-test-name live: -t / --test-name-pattern regex; --help lists -t/--test-name-pattern.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:path-ignore-patterns",
+      "verdict": "confirmed",
+      "notes": "docs configuration#path-ignore-patterns live: bunfig pathIgnorePatterns and --path-ignore-patterns CLI flag.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:timeout-flag",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#global-timeout and writing-tests#timeouts live: --timeout=<ms> sets default per-test timeout (default 5000ms).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:bail-flag",
+      "verdict": "confirmed",
+      "notes": "docs test#bail-out-with-bail live: --bail[=N] stops after N failures; --parallel bail is file-granularity.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:rerun-each-flag",
+      "verdict": "confirmed",
+      "notes": "docs test#rerun-tests live: --rerun-each=N reruns each test N times.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:retry-flag",
+      "verdict": "confirmed",
+      "notes": "docs test#retry-failed-tests live: --retry=N; per-test retry option overrides the CLI count.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:randomize-flag",
+      "verdict": "confirmed",
+      "notes": "docs test#randomize-test-execution-order live: --randomize shuffles file and test order.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:seed-flag",
+      "verdict": "confirmed",
+      "notes": "docs test#reproducible-random-order-with-seed live: --seed=<number> makes random order reproducible.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:watch",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#watch-mode and #hot-reloading live: --watch and --hot work; --watch preferred; neither flag appears in `bun test --help` (notes[6] verified).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:isolate",
+      "verdict": "confirmed",
+      "notes": "docs parallel#isolate live; since 1.4.1 (blog tags --isolate 1.4.1/1.5.0); probe passed; --isolate=none errors ('--isolate expects \"global\" or \"modules\", received \"none\"') documented and noted.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:isolate-modules",
+      "verdict": "confirmed",
+      "notes": "docs parallel#isolate-modules live; bun-v1.5 lists --isolate=modules; probe passed; keeps JIT and shares built-in modules.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:parallel",
+      "verdict": "confirmed",
+      "notes": "docs parallel#parallel live: --parallel[=N], --parallel-delay=<ms> (default 5); probe --parallel=2 ran files in worker processes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:no-isolate-parallel",
+      "verdict": "confirmed",
+      "notes": "docs parallel#every-file-is-isolated-unless-you-opt-out live: --parallel implies --isolate; --no-isolate keeps per-worker global and module registry; preload-level beforeAll/afterAll still run per file.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:worker-env",
+      "verdict": "confirmed",
+      "notes": "docs parallel#worker-environment live; probe: without --parallel only VITEST_POOL_ID/VITEST_WORKER_ID='1' and BUN_TEST_WORKER_ID/JEST_WORKER_ID unset; under --parallel=2 workers saw all four set.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:concurrent-flag",
+      "verdict": "confirmed",
+      "notes": "docs test#concurrent-flag live: --concurrent makes every test concurrent; --max-concurrency caps (default 20); test.serial opts out.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:max-concurrency",
+      "verdict": "confirmed",
+      "notes": "docs test#max-concurrency-flag live: --max-concurrency=<N>, default 20.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:shard",
+      "verdict": "confirmed",
+      "notes": "docs parallel#splitting-a-suite-across-ci-machines-with-shard live: --shard=i/n deterministic slice of sorted test files (i mod n).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:timings",
+      "verdict": "confirmed",
+      "notes": "docs parallel#balancing-with-timings live: --timings=<file> and --update-timings; JSON { version: 1, files: { path: ms } }.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:timings-shards",
+      "verdict": "confirmed",
+      "notes": "docs parallel#one-timings-file-per-shard live: multiple --timings files merged; --update-timings writes the first path.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:coverage",
+      "verdict": "confirmed",
+      "notes": "docs code-coverage#enabling-coverage live: --coverage enables coverage; --help lists --coverage.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:coverage-reporters",
+      "verdict": "confirmed",
+      "notes": "docs code-coverage#coverage-reporters live: only text and lcov reporters exist; --coverage-reporter=text|lcov, --coverage-dir=<dir> (default coverage/); lcov alone exits 0 even if thresholds fail per code-coverage page (configuration page conflicts — see metaIssues).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:coverage-defaults",
+      "verdict": "confirmed",
+      "notes": "docs code-coverage#coverage-defaults live: excludes node_modules, non-JS/TS loader files, test files (coverageSkipTestFiles=true); bun-v1.5: skipped branches no longer count as covered (1.5 change folded into this entry's api while since is pre-1.5).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:coverage-skip-test-files",
+      "verdict": "confirmed",
+      "notes": "docs code-coverage#skip-test-files live: coverageSkipTestFiles in bunfig [test]; probe confirmed --coverage-skip-test-files is not a CLI flag (silently ignored).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:coverage-thresholds",
+      "verdict": "confirmed",
+      "notes": "docs code-coverage#coverage-thresholds and configuration#coverage-thresholds live: coverageThreshold in bunfig [test]; probe confirmed --coverage-threshold is not a CLI flag (silently ignored).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:reporter-console",
+      "verdict": "confirmed",
+      "notes": "docs reporters#default-console-reporter live; default console output observed in all probes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:reporter-dots",
+      "verdict": "confirmed",
+      "notes": "docs reporters#dots-reporter live: --dots / --reporter=dots; --help lists --dots.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:reporter-junit",
+      "verdict": "confirmed",
+      "notes": "docs reporters#using-the-junit-reporter live: --reporter=junit --reporter-outfile=<path>; bunfig [test.reporter] junit.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:junit-suites",
+      "verdict": "confirmed",
+      "notes": "docs reporters#describe-blocks-in-junit-reports live: --reporter-junit-suites=nested|flat (default nested), 1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:junit-retries",
+      "verdict": "confirmed",
+      "notes": "docs reporters#retried-tests live: attempts as <flakyFailure>, final failure as <failure>, earlier failures as <rerunFailure>; 1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:junit-limitations",
+      "verdict": "confirmed",
+      "notes": "docs reporters#current-limitations and #environment-variables-in-junit-reports live: no stdout/stderr per test, no precise per-test timestamps; env/commit properties included.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:github-actions",
+      "verdict": "confirmed",
+      "notes": "docs reporters#github-actions-reporter live: Bun emits GitHub Actions annotations automatically when GITHUB_ACTIONS is set.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:custom-reporters",
+      "verdict": "confirmed",
+      "notes": "docs reporters#custom-reporters and #inspector-protocol-for-testing live: TestReporter and LifecycleReporter WebKit Inspector Protocol domains.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:smol-memory",
+      "verdict": "confirmed",
+      "notes": "docs configuration#smol-mode and runtime-behavior#memory-usage live: --smol reduces test runner memory usage.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:debugging",
+      "verdict": "confirmed",
+      "notes": "Mixed vintage: --inspect/--inspect-brk documented pre-1.5 at runtime-behavior#debugging; --cpu-prof/--heap-prof with bun test are 1.5 additions (bun-v1.5). since pre-1.5 is accurate for the debugger flags, entry should note the profiling flags are 1.5 (see metaIssues).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:type-check-flag",
+      "verdict": "confirmed",
+      "notes": "docs test#type-check-your-tests live: bun test --check; since 1.4.3 (bun-v1.5 tags --check for bun run/test/build 1.4.3).",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:aot-flag",
+      "verdict": "confirmed",
+      "notes": "docs test#cli-usage and bun-v1.5 AOT sections: --aot and --no-compile-function-source are experimental; anchor #cli-usage live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:globals-vitest-flag",
+      "verdict": "confirmed",
+      "notes": "docs configuration#globals live: --globals=vitest or bunfig [test] globals='vitest'; 1.5 blog #imports-from-vitest-behave-like-vitest; probe confirmed globals provided.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:react-compiler-flag",
+      "verdict": "confirmed",
+      "notes": "docs configuration#react-compiler live: --react-compiler compiles components/hooks; test files, preloads and node_modules skipped.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:node-env",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#node-env live: NODE_ENV=test unless already set in env or .env files.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:tz",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#tz-timezone live: default TZ=Etc/UTC; override with TZ env var.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:import-meta-env",
+      "verdict": "fixed",
+      "notes": "Fixed what/worse: DEV, PROD and SSR are booleans, not strings. Docs runtime-behavior#import-meta-env: MODE=\"test\"; DEV true unless NODE_ENV=production; PROD opposite; SSR true or false while a document exists; BASE_URL=\"/\"; other properties read/write process.env (setting one in process.env overrides; for DEV/PROD/SSR \"\" is false and other strings true). Probe matched and showed VITEST_POOL_ID/VITEST_WORKER_ID injected.",
+      "corrected": {
+        "id": "bun-test:import-meta-env",
+        "api": "import.meta.env (Vite-style vars plus process env)",
+        "what": "import.meta.env: MODE=\"test\", DEV/PROD/SSR booleans, BASE_URL=\"/\", VITEST_* ids, plus process.env keys.",
+        "replaces": [
+          "import.meta.env with vite/vitest",
+          "dotenv test setup"
+        ],
+        "better": "Code written for Vite can read import.meta.env in Bun tests without Vite or a define plugin.",
+        "worse": "DEV/PROD/SSR are booleans (not strings); VITEST_* ids injected; other keys proxy process.env; no .env.local Vite precedence.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/test/runtime-behavior#import-meta-env",
+        "tags": [
+          "runtime",
+          "env",
+          "vite"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test/runtime-behavior#import-meta-env"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test probe: import.meta.env showed MODE=test, DEV=true, PROD=false, SSR=true, BASE_URL=/; separate object from process.env"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-test:test-timers",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#timers live: setTimeout(fn, 0) runs immediately in tests when the event loop is idle (Node waits 1ms); setInterval keeps 1ms minimum; 1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:unhandled-errors",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#unhandled-errors live: unhandled errors between tests are reported and fail the run with exit code 1.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:promise-rejections",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#promise-rejections live: unhandled rejections between tests reported; exit code 1.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:unsettled-tla",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#unsettled-top-level-await live: file fails immediately when top-level await can never settle; 1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:exit-signals",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#exit-codes and #signal-handling live: exit 0 pass/no errors, 1 failures/unhandled errors; SIGTERM graceful, SIGKILL immediate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:global-variables",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#global-variables live: global test/it/describe/expect/hooks/jest/vi available; console.timeStamp not defined in tests.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:ai-agent-integration",
+      "verdict": "confirmed",
+      "notes": "docs test#ai-agent-integration live: CLAUDECODE=1, REPL_ID=1, AGENT=1 trigger quieter output showing only failures in detail while keeping the summary.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:ci-cd",
+      "verdict": "confirmed",
+      "notes": "docs test#ci-cd-integration live: GitHub Actions annotations, JUnit XML for GitLab/Jenkins, --bail in CI.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:cli-runtime-flags",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#cli-flags-integration live: --preload, --define, --loader, --tsconfig-override, --conditions, --env-file, --smol, --inspect, --prefer-offline, --frozen-lockfile; parallel page says execution flags are forwarded to workers.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:environment-detection",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#environment-detection live; probe confirmed import.meta.env.MODE='test' and process.env.NODE_ENV='test' in tests.",
+      "corrected": null
+    },
+    {
+      "id": "bun-test:performance",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#performance-considerations live; bun-v1.5#bun-test-isolate-is-faster reports ~35% less CPU per file under --isolate; single-process default and parallel tradeoffs documented.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "notes[6] is inaccurate for `--only`: `bun test --only` is documented at https://bun.sh/docs/test/writing-tests#test-only (and the migrate-from-jest guide documents `--only-failures`). Reword to say only `--pass-with-no-tests`, `--changed`, `--no-orphans` appear in `bun test --help` without coverage in the test docs (`--changed` is mentioned only in the 1.5 blog fixes and --help). Verified: --preload/--watch work and are documented yet absent from `bun test --help`; --skip is not a flag (unknown flags are silently ignored).",
+    "Deduplicate near-identical entry pairs: `global-setup` and `globals-setup` both cover --preload / bunfig [test].preload; `vitest-stub-env` and `stub-vitest-cleanup` both cover vi.stubEnv/vi.unstubAllEnvs; `vitest-stub-global` and `stub-vitest-cleanup` both cover vi.stubGlobal/vi.unstubAllGlobals. Also `mock-ordering-matchers` repeats toHaveBeenCalledExactlyOnceWith already in `mock-call-matchers`, and `coverage-skip-test-files` restates a fact already in `coverage-defaults`.",
+    "Evidence hygiene: ~40 entries cite the bare `https://bun.sh/blog/bun-v1.5` URL for 1.5.0 claims even though section anchors exist (#changes-in-bun-test, #imports-from-vitest-behave-like-vitest, #vi-mock-and-jest-mock-are-hoisted, #vitest-compatibility, #jsdom-and-happy-dom-environments); anchor them or mark them as general blog references so they aren't mistaken for section citations.",
+    "`bun-test:debugging` mixes flags of different vintage under since \"pre-1.5\": --inspect/--inspect-brk are documented pre-1.5, while --cpu-prof/--heap-prof with bun test are Bun 1.5 additions (bun-v1.5). Note the 1.5 profiling flags in what/worse or split the entry.",
+    "`bun-test:coverage-defaults` folds the 1.5.0 change \"skipped branches no longer count as covered\" (bun-v1.5) into api while since is \"pre-1.5\"; annotate the 1.5 change explicitly or move it to a 1.5-tagged coverage entry.",
+    "`bun-test:expect-unreachable` exists at runtime (expect.unreachable throws an assertion error) but is not listed on the live docs matchers page; the docsUrl is the closest section, so keep it flagged as undocumented/runtime-verified in the catalog notes.",
+    "`bun-test:test.todo` api `test.todo(name)` omits the optional callback shown in the docs example; the worse line about a missing callback refers to plain `test(name)` (bun:test errors, vitest makes it todo) per the docs table, so clarify if kept under test.todo.",
+    "Docs inconsistency outside the entries: the code-coverage page says threshold checking with the lcov reporter alone exits 0 regardless of thresholds, while the configuration page implies thresholds apply to any reporter; `coverage-reporters` follows the code-coverage page. Worth a note in the skill.",
+    "guidance[1] says \"Always await promise assertions\"; the docs nuance is that an unawaited matcher is still waited for before the test ends, only code after it runs first. Suggest \"Await async assertions in 1.5; code after an unawaited one runs before it, though the test still waits for it before finishing\"."
+  ]
+}

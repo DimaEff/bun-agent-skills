@@ -1,0 +1,476 @@
+{
+  "skill": "bun-net",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 48,
+    "confirmed": 43,
+    "fixed": 5,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-net:fetch",
+      "verdict": "confirmed",
+      "notes": "Confirmed: globals.d.ts/fetch.d.ts signature and BodyInit; runtime fetch GET/POST, auto gzip decode, AbortSignal.timeout, default headers; Rust parser/Happy Eyeballs claims match v1.5 blog; docs #sending-an-http-request live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.proxy",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types FetchProxyOption; docs #proxying-requests (ALL_PROXY, NO_PROXY entries, proxy:false); v1.5 blog #bun-fetchsession tags NO_PROXY wildcard/CIDR/host:port 1.4.3; runtime proxy+unix incompatible.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.tls",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types BunFetchRequestInitTLS (key/cert/ca BunFile, checkServerIdentity, rejectUnauthorized, serverName); docs #tls; setDefaultCACertificates applies to fetch per v1.5 #http-sockets-and-tls.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.unix",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #unix-domain-sockets (same-origin redirects stay, cross-origin leave, no proxy env); v1.4.1 #fetch-reuses-unix-socket-connections; runtime fetch over unix to Bun.serve({unix}).",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.decompress",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types decompress?: boolean @default true; docs #request-options + #incomplete-compressed-responses; runtime default Accept-Encoding gzip/deflate/br/zstd; decompress:false keeps raw gzip bytes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.compress",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types BunFetchRequestInit.compress JSDoc (buffered bodies only, streams as-is, existing Content-Encoding left unchanged, @default false); runtime compress:'gzip' and {encoding:'zstd',level:3} set Content-Encoding. Note #request-options anchor is live though the page currently documents only decompress/keepalive/verbose there.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.keepalive",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #connection-pooling-http-keep-alive and #implementation-details (64 per pool, ~5 min idle, idempotent retries, Connection: close, h2/h3 sharing); runtime keepalive:false works.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.FetchSession",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types FetchSessionInit/FetchSession (tls/proxy/keepAlive/unix, bound fetch, close, Symbol.dispose); runtime session.fetch and fetch({session}) work, invalid proxy throws; docs #fetch-sessions; since 1.4.3 matches v1.5 blog tag.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.preconnect",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types fetch.preconnect(url, {dns,tcp,http,https}); runtime function; docs #preconnect-to-a-host + #preconnect-at-startup (--fetch-preconnect, not on Windows); bun --help lists flag.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.timeout",
+      "verdict": "confirmed",
+      "notes": "Confirmed as written: types JSDoc documents socket idle timeout (default 5 min, BUN_CONFIG_HTTP_IDLE_TIMEOUT, 0/false disables, not a whole-request deadline). Runtime probe: option accepted and rejects with TimeoutError(code 23) on long idle, with coarse (~1.8-4 s) check granularity; timeout:0/false did not fire. docs anchor live but section only shows AbortSignal.timeout, not this option.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.redirect",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types maxRedirects @default 126; runtime follow returns final body, manual returns 302, maxRedirects:0 rejects TooManyRedirects, maxRedirects:2 succeeds. Note #request-options anchor is live though it does not list redirect/maxRedirects (no better section exists).",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.verbose",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types verbose?: boolean only; docs #debugging shows verbose:true output; docs #request-options comment says 'or \"curl\"'; runtime verbose:'curl' accepted and prints curl command. No fabricated docs anchor.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.protocol",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types @experimental protocol union requires https; bun --help lists --experimental-http2-fetch and --experimental-http3-fetch; docs page has no section for this option so page-root docsUrl is correct.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.body",
+      "verdict": "confirmed",
+      "notes": "Confirmed: fetch.d.ts BodyInit includes ReadableStream/AsyncIterable/AsyncGenerator/() => AsyncGenerator/Bun.Image; docs #streaming-request-bodies + #implementation-details (sendfile conditions); runtime stream/Blob/FormData/Bun.file bodies, GET+body throws.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch-url-schemes",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #protocol-support/#file-urls-file/#data-urls-data/#blob-urls-blob; runtime file:, data: and URL.createObjectURL(blob) fetch all work.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:fetch.errors",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #error-handling (TypeError with code, message starts with code); runtime ECONNREFUSED TypeError; ERR_PROXY_TUNNEL with status/headers per v1.5 blog #changes-in-fetch.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Headers",
+      "verdict": "confirmed",
+      "notes": "Confirmed: fetch.d.ts BunHeadersOverride toJSON/count/getAll('set-cookie'); runtime count/getAll/toJSON/getSetCookie; types note 10x vs Object.fromEntries; v1.5 blog Headers 433 vs 616 ns (~1.4x).",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Request",
+      "verdict": "confirmed",
+      "notes": "Confirmed: fetch.d.ts BunRequestOverride.textStream(): ReadableStream<string>; runtime new Request(...).textStream function; docs #sending-an-http-request; fetch options not read from Request per docs #implementation-details.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Response",
+      "verdict": "confirmed",
+      "notes": "Confirmed: globals.d.ts Response.json(body, init?: ResponseInit | number); runtime Response.json/bytes/textStream functions, Response.json(obj, 201); docs #response-bodies live (bytes documented; Response.json/textStream from types).",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:node:http",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #node-http matches worse claims; v1.5 blog #http-sockets-and-tls (real net.Socket req.socket, drain once) and #up-to-3-4x-faster-large-responses-in-node-http; runtime req.socket instanceof net.Socket and http.Server not instanceof net.Server.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.listen",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types TCPSocketListenOptions (hostname, port, socket, tls, exclusive, reusePort, ipv6Only, allowHalfOpen) and TCPSocketListener; docs #start-a-server-bun-listen/#buffering/#hot-reloading; runtime listener props/echo.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Socket",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types Socket write/end/flush/close/terminate/timeout/pause/resume/ref/unref/readyState/bytesWritten/addresses; docs #buffering (end waits ~10 s, 120 s default timeout); runtime methods present and write returned 1.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.connect",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types TCPSocketConnectOptions/UnixSocketOptions/FdSocketOptions; docs #create-a-connection-bun-connect; runtime TCP and unix echo; v1.5 blog #changes-in-tls-and-sockets (real error codes).",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Socket.upgradeTLS",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun.d.ts Socket.upgradeTLS(TLSUpgradeOptions), handshake handler, getPeerCertificate/getTLSVersion/getServername/setServername/exportKeyingMaterial/authorized/alpnProtocol; runtime methods present, TLS handle works; TCP docs page has no upgradeTLS section, page-root link correct.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:UnixSocket",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun.d.ts UnixSocketOptions/UnixSocketListener/UnixSocketHandler and fetch unix; runtime Bun.listen({unix}) and Bun.connect({unix}) echo; docs TCP page has no unix section, page-root link correct.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:socket.reload",
+      "verdict": "fixed",
+      "notes": "Fixed api: both server.reload and socket.reload take { socket: SocketHandler } (bun.d.ts Pick<SocketOptions<Data>, 'socket'>). Runtime confirmed {socket:{data(){}}} works and {data(){}} throws ('Expected \"socket\" option'); the docs #hot-reloading example showing socket.reload({data(){}}) is outdated.",
+      "corrected": {
+        "id": "bun-net:socket.reload",
+        "api": "server.reload({ socket: SocketHandler }) / socket.reload({ socket: SocketHandler })",
+        "what": "Hot-reload handlers: `server.reload({ socket })` for all server sockets, `socket.reload()` for a client socket.",
+        "replaces": [
+          "node:net close + recreate server workflow"
+        ],
+        "better": "Update server logic under `bun --hot` without dropping the listening socket or connections; same on client sockets.",
+        "worse": "Server-side handlers are replaced for all sockets of the listener; per-socket state in `socket.data` is untouched.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/networking/tcp#hot-reloading",
+        "tags": [
+          "tcp",
+          "hot-reload",
+          "socket"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/networking/tcp#hot-reloading"
+          },
+          {
+            "type": "types",
+            "note": "bun.d.ts Socket.reload / SocketListener.reload"
+          },
+          {
+            "type": "runtime",
+            "note": "reload requires { socket: SocketHandler } on both listener and client socket; { data(){} } throws \"Expected 'socket' option\"; listener/socket reload are functions"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-net:Bun.udpSocket",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #bind-a-udp-socket-bun-udpsocket (valid IP addresses only, no DNS resolution; backpressure/drain; sendMany); types; runtime port assignment, send true, sendMany, flags.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:udp.connected",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #connections; bun.d.ts ConnectedSocket remoteAddress/send/sendMany; runtime connected remoteAddress, send, sendMany(['a','b']).",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:udp.socket-options",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #socket-options/#multicast; types BaseUDPSocket; runtime all listed methods present, ref/unref/close.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:node:net",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #node-net (BlockList/SocketAddress/autoSelectFamily, new net.Socket({fd}) read limit, listen(handle) {fd}, missing blockList.toJSON/fromJSON); v1.5 blog real codes ENETUNREACH; runtime blockList.toJSON undefined.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:node:tls",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #node-tls worse claims (OCSP, newSession/resumeSession, renegotiate fails, getSharedSigalgs empty); v1.5 blog #changes-in-tls-and-sockets (setDefaultCACertificates, PSK, ML-DSA, multiple key/cert); types BunFile ca/cert/key.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:WebSocket",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #connect-to-a-websocket-server (30 s close timeout/BUN_CONFIG_WS_CLOSE_TIMEOUT, 1005/1006, terminate); tests statics 0-3, message delivery, readyState; v1.4.1 blog bufferedAmount; v1.5 blog event.error.code (runtime ECONNREFUSED).",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:WebSocket.options",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs client section (headers, protocols, tls, proxy, perMessageDeflate default true, proxy.tls separation, serverName/checkServerIdentity never shared); types WebSocketOptions; runtime header reached server, subprotocol p1, deflate off extensions ''.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:WebSocket.pause",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #backpressure-1 is the client Backpressure section (pause/resume/isPaused, already-decoded messages, no ping/close while paused, ws mapping); since 1.4.1 matches v1.4.1 blog #websocket-supports-pause-and-resume; runtime pause/resume true and isPaused toggles.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:WebSocket.ping",
+      "verdict": "fixed",
+      "notes": "Fixed api: binaryType also accepts \"blob\" (bun.d.ts binaryType: \"arraybuffer\" | \"blob\" | \"nodebuffer\"; runtime setting blob delivers a Blob). Other ping/pong/terminate claims confirmed against docs and runtime.",
+      "corrected": {
+        "id": "bun-net:WebSocket.ping",
+        "api": "socket.ping(data?), socket.pong(data?), socket.terminate(), socket.binaryType = \"nodebuffer\" | \"arraybuffer\" | \"blob\"",
+        "what": "Bun extras: `ping()`/`pong()` methods + events, `terminate()`, `binaryType` default `\"nodebuffer\"` (`Buffer`).",
+        "replaces": [
+          "ws ping()/pong()/terminate()",
+          "custom heartbeat over send()"
+        ],
+        "better": "Native ping/pong frames and events without `ws`; `terminate()` drops immediately; set `binaryType = \"arraybuffer\"` for browser parity.",
+        "worse": "Bun-only; non-standard default `binaryType` (`\"nodebuffer\"`) differs from browsers; binary message data type depends on that setting.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/websockets#connect-to-a-websocket-server",
+        "tags": [
+          "websocket",
+          "ping",
+          "client"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/websockets#connect-to-a-websocket-server",
+            "note": "ping(), pong(), terminate(), ping/pong events, binaryType = 'nodebuffer'"
+          },
+          {
+            "type": "types",
+            "note": "bun.d.ts WebSocketEventMap includes ping/pong; binaryType: 'arraybuffer' | 'blob' | 'nodebuffer', default 'nodebuffer'"
+          },
+          {
+            "type": "runtime",
+            "note": "ws.ping('p') → pong event Buffer [112]; default binaryType 'nodebuffer'; received message is Buffer, ArrayBuffer or Blob for nodebuffer/arraybuffer/blob"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-net:Bun.dns.lookup",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #choosing-a-resolver-backend (backends c-ares/system/getaddrinfo alias libc; node:dns.lookup always system; .local/.localhost system); types DNSLookup[]; runtime lookup localhost/backend system/invalid backend; v1.5 blog c-ares 1.7x.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.dns.resolve",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #resolving-records (record types incl. NAPTR/TLSA, reverse, lookupService, shape differences, DNS_ errors); types TlsaRecord etc.; runtime resolve/reverse/lookupService/getServers.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.dns.prefetch",
+      "verdict": "confirmed",
+      "notes": "Confirmed: types prefetch(hostname, port? default 443, port distinguishes IPv6 vs IPv4-only); docs #dns-prefetch experimental; runtime callable. 'SQL clients' aligns with docs database-driver example and Bun.SQL Happy Eyeballs list.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.dns.getCacheStats",
+      "verdict": "fixed",
+      "notes": "Fixed better: dropped node:dns from shared-cache list — docs #dns-caching-in-bun lists bun install, fetch(), node:http (client), Bun.connect, node:net, node:tls (node:dns.resolve* has its own per-TTL cache up to an hour per nodejs-compat). API/stats fields verified in types and runtime.",
+      "corrected": {
+        "id": "bun-net:Bun.dns.getCacheStats",
+        "api": "Bun.dns.getCacheStats() + BUN_CONFIG_DNS_TIME_TO_LIVE_SECONDS",
+        "what": "Inspect shared DNS cache (hits, misses, size, errors) and tune TTL (30 s default, 256 entries max); experimental.",
+        "replaces": [
+          "custom dns cache implementations",
+          "cacheable-lookup"
+        ],
+        "better": "One cache shared by fetch, node:http client, Bun.connect, node:net, node:tls, bun install; failed connections evict; lookups dedupe.",
+        "worse": "Experimental; fixed 256-entry cap; TTL env var applies process-wide; the system resolver exposes no TTL so 30 s is a heuristic.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/networking/dns#dns-getcachestats",
+        "tags": [
+          "dns",
+          "cache",
+          "experimental"
+        ],
+        "status": "experimental",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/networking/dns#dns-getcachestats"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/networking/dns#dns-caching-in-bun"
+          },
+          {
+            "type": "types",
+            "note": "bun.d.ts dns.getCacheStats(): { cacheHitsCompleted, cacheHitsInflight, cacheMisses, size, errors, totalCount }"
+          },
+          {
+            "type": "runtime",
+            "note": "getCacheStats() returned object with cacheHitsCompleted/cacheHitsInflight/cacheMisses/size/errors/totalCount"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-net:BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #connecting-to-a-name-with-several-addresses (alternates IPv6/IPv4, 250 ms, up to six at a time, remembers winner, applies to fetch except HTTP/3/WebSocket/Bun.connect/Bun.SQL/RedisClient/S3Client/bun install, node:net uses autoSelectFamily, --dns-result-order); v1.5 blog also-new (was up to four); since 1.5.0 matches v1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:node:dns",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #node-dns (lookup empty hostname, resolve* TTL cache up to hour, setDefaultResultOrder also fetch/Bun.connect on main thread) and dns resolver docs (DNS_ errors, TTL always, UTF-8 TXT/CAA, ANY type); v1.5 blog resolveTlsa/NAPTR/international hostnames.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.gzipSync",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun.d.ts gzipSync/gunzipSync return Uint8Array with ZlibCompressionOptions (level -1..9, memLevel, windowBits, strategy) or LibdeflateCompressionOptions; runtime roundtrip, level 12 throws 'Zlib error: Invalid argument'; v1.5 blog 333 MB/s vs 58.9/45.1 and same-size different bytes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.deflateSync",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun.d.ts deflateSync/inflateSync return Uint8Array; docs #bun-deflatesync/#bun-inflatesync; runtime roundtrip; 1.5 output bytes differ (blog).",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.zstdCompressSync",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun.d.ts zstdCompressSync/zstdCompress return Buffer/Promise<Buffer>, level option; runtime default equals level 3, level 22 ok, level 99 throws 'between 1 and 22'; v1.5 blog 475 vs 207 MB/s and level 19 22.2 vs 3.03.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:Bun.zstdDecompressSync",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun.d.ts zstdDecompressSync/zstdDecompress signatures return Buffer/Promise<Buffer>; docs anchor live; runtime roundtrips.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:CompressionStream",
+      "verdict": "fixed",
+      "notes": "Fixed worse: invalid format throws synchronous TypeError with code ERR_INVALID_ARG_VALUE, but invalid level throws a RangeError with no code (message 'must be an integer between 0 and 9 for gzip'); both synchronous. Formats, level bounds (0-9 zlib, 0-11 brotli, 1-22 zstd) and 1.5 level option confirmed by types/runtime/v1.5 blog #also-new.",
+      "corrected": {
+        "id": "bun-net:CompressionStream",
+        "api": "new CompressionStream(format: \"gzip\" | \"deflate\" | \"deflate-raw\" | \"brotli\" | \"zstd\", { level?, highWaterMark? }?)",
+        "what": "CompressionStream for gzip/deflate/deflate-raw + Bun `brotli`/`zstd`; `level` (1.5), `highWaterMark` strategy.",
+        "replaces": [
+          "node:zlib createGzip/createBrotliCompress/createZstdCompress",
+          "pako",
+          "brotli npm"
+        ],
+        "better": "Brotli and zstd in the web stream API; `level` (0-9 zlib, 0-11 brotli, 1-22 zstd); 1.5 Rust codecs.",
+        "worse": "Bad format: TypeError (`ERR_INVALID_ARG_VALUE`); bad level: RangeError with no code; brotli/zstd formats are Bun-only (not in browsers).",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#compressionstream",
+        "tags": [
+          "compression",
+          "stream",
+          "brotli",
+          "zstd"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#compressionstream"
+          },
+          {
+            "type": "types",
+            "note": "globals.d.ts CompressionStream(format: Bun.CompressionFormat, strategy?: { highWaterMark?, level? })"
+          },
+          {
+            "type": "runtime",
+            "note": "all 5 formats roundtrip through matching DecompressionStream; gzip level 1 vs 9 sizes differ; bad format sync TypeError ERR_INVALID_ARG_VALUE; bad level sync RangeError with no code (message 'between 0 and 9 for gzip')"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#also-new",
+            "note": "CompressionStream: has a level option"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-net:DecompressionStream",
+      "verdict": "confirmed",
+      "notes": "Confirmed: globals.d.ts DecompressionStream(format, strategy?: {highWaterMark?}); runtime all 5 formats roundtrip, bad format TypeError ERR_INVALID_ARG_VALUE, truncated gzip rejects; docs #incomplete-compressed-responses + #decompressionstream; AVX2 note in v1.5 blog #gzip-compresses-5x-faster.",
+      "corrected": null
+    },
+    {
+      "id": "bun-net:node:zlib",
+      "verdict": "fixed",
+      "notes": "Fixed worse wording to match v1.5 blog ('Some things did get slower, like compressed streams that flush every few bytes, and decompression on some CPUs without AVX2'), not 'flush more often'. Codec speedups, same-size/different bytes, 98% Node tests, ZIP API/Deflate64 confirmed by docs/runtime/blog.",
+      "corrected": {
+        "id": "bun-net:node:zlib",
+        "api": "import zlib from \"node:zlib\" — gzipSync/gzip, brotliCompressSync, zstdCompressSync, ZipFile, ZipBuffer, ZipEntry, createZipArchive(), zipFiles()",
+        "what": "Node-compatible `node:zlib` (zlib, brotli, zstd, streams) on 1.5 Rust codecs plus experimental ZIP API.",
+        "replaces": [],
+        "better": "1.5 codecs: gzip ~5.7x, brotli ~30x, zstd ~2.3x faster per Bun benchmark; 98% of Node tests; ZIP API + Deflate64 reading.",
+        "worse": "Output bytes changed in 1.5 (same size, different hashes); streams flushing every few bytes got slower; decompression slower without AVX2.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-zlib",
+        "tags": [
+          "node-compat",
+          "compression",
+          "zlib",
+          "zip"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-zlib"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#gzip-compresses-5x-faster"
+          },
+          {
+            "type": "runtime",
+            "note": "node:zlib exports ZipFile/ZipBuffer/ZipEntry/createZipArchive/zipFiles; gzipSync('abc').length 23"
+          }
+        ]
+      }
+    }
+  ],
+  "metaIssues": [
+    "Cross-skill duplicate: Bun.ArrayBufferSink appears in three raw files — bun-web-apis:Bun.ArrayBufferSink (rejected there), bun-file-io:Bun.ArrayBufferSink (docsUrl https://bun.sh/docs/runtime/streams#bun-arraybuffersink) and bun-code:Bun.ArrayBufferSink (docsUrl https://bun.sh/docs/runtime/streams) — and is NOT in bun-net. Recommend bun-file-io as sole owner (canonical anchor #bun-arraybuffersink; title covers Files, streams, Glob, Archive & Image); remove from bun-web-apis and bun-code; bun-code can point via related/guidance.",
+    "Cross-skill overlap to dedupe at merge: node:http, node:net, node:tls, node:dns and node:zlib deviation rows here overlap bun-node-compatibility module rows, and bun-node-compatibility:globals: WebSocket pointer duplicates bun-net:WebSocket. Kept here because each row is the networking/compression deviation tied to the Bun API this skill covers; recommend bun-net keeps them and bun-node-compatibility points to bun-net for the client modules rather than duplicating rows.",
+    "since convention accepted: exact versions only for blog/release-tagged additions — Bun.FetchSession 1.4.3 (v1.5 blog #bun-fetchsession tag), WebSocket.pause 1.4.1 (v1.4.1 blog #websocket-supports-pause-and-resume), BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS 1.5.0 (v1.5 blog #also-new); all other entries pre-1.5 because the underlying API predates 1.5 even when 1.5 added optimizations.",
+    "docsUrl audit: all 48 anchors exist on live pages. Page-root links confirmed necessary (no matching section/anchor): fetch.protocol (fetch page has no HTTP-protocol option heading), Socket.upgradeTLS and UnixSocket (TCP page has no upgradeTLS/unix heading). No fabricated anchors. fetch.timeout, fetch.compress and fetch.redirect link live anchors (#fetching-a-url-with-a-timeout, #request-options) that are the closest on-page sections but currently do not spell out those options; facts rest on bun-types and runtime.",
+    "No issues with description ('Use when' present with concrete triggers), guidance (8 rules), related (5 valid skill ids), reference grouping (4 references), or the 4 notes (absent Bun.brotli*/Bun.dns.resolve4/6/A/fetch format all re-verified). Compactness warning only: 18 raw entries exceed the soft limits by at most 4 chars (what max 113 vs ~110; better/worse max 143 vs ~140) — optional trim."
+  ]
+}

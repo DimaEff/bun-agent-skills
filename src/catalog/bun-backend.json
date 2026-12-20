@@ -1,0 +1,677 @@
+{
+  "skill": "bun-backend",
+  "title": "Bun backend operations: shutdown, scaling, cron & production runs",
+  "summary": "Operating Bun HTTP services: graceful shutdown signals, multi-process scaling with reusePort or node:cluster, in-process and OS-level Bun.cron jobs, and 1.5 production defaults, bundling, watch/hot modes and idle resource behavior.",
+  "description": "Backend operations for Bun servers: graceful shutdown with process signals and server.stop(), scaling across CPU cores with reusePort + Bun.spawn or node:cluster, scheduling with in-process Bun.cron() jobs and OS-level crontab/launchd/Task Scheduler registration, and production runtime concerns (1.5 production defaults for Bun.serve and bun build, server bundling and Docker, --watch vs --hot, idle CPU and memory behavior). Use when shutting down a Bun server cleanly on SIGTERM/SIGINT, running multiple processes, scheduling recurring tasks inside or outside Bun, preparing a production build/container, or choosing watch vs hot reload and diagnosing idle resource usage.",
+  "guidance": [
+    "Register SIGINT/SIGTERM handlers that `await server.stop()` then `process.exit(0)`; graceful stop finishes in-flight requests and closes idle keep-alive connections, while `stop(true)` terminates immediately.",
+    "Use `--watch`/`--hot` only in development; production runs should use `bun build --target=bun --production` output or plain `bun server.ts` (Bun 1.5 defaults servers and builds to production).",
+    "On Linux, scale across cores with `reusePort: true` plus one process per CPU; do not rely on `development: false` to enable reusePort in 1.5.",
+    "In-process `Bun.cron()` jobs keep the process alive until `job.stop()` or `job.unref()`; runs never overlap and jobs are re-registered under `--hot`.",
+    "OS-level `Bun.cron(path, schedule, title)` schedules scripts outside your process via crontab/launchd/Task Scheduler; use `scheduled(controller)` default exports and `Bun.cron.remove(title)` to clean up.",
+    "Validate expressions with `Bun.cron.parse()` and pass `tz` explicitly for DST-sensitive schedules; invalid expressions throw TypeError and no-match returns null.",
+    "Keep logging config and env loading in bunfig/.env files owned by bun-config and bun-run; `--console-depth` (default 2) or `console.depth` controls inspection depth."
+  ],
+  "related": [
+    {
+      "skill": "bun-http",
+      "kind": "requires",
+      "why": "Bun.serve server.stop(), reusePort, WebSocket close behavior and error handling used by these ops."
+    },
+    {
+      "skill": "bun-ssr",
+      "kind": "see-also",
+      "why": "Fullstack HTML routes and the dev/production mode matrix behind 1.5 defaults."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "bunfig.toml settings such as serve.static, console.depth and env handling."
+    },
+    {
+      "skill": "bun-build",
+      "kind": "see-also",
+      "why": "bun build/Bun.build flags for production server bundles and AOT HTML builds."
+    },
+    {
+      "skill": "bun-compile",
+      "kind": "see-also",
+      "why": "Standalone executables with bun build --compile (OS-level Bun.cron registration throws in them)."
+    }
+  ],
+  "references": [
+    {
+      "slug": "shutdown",
+      "title": "Graceful shutdown & process signals",
+      "when": "Stopping a Bun server cleanly on SIGINT/SIGTERM, flushing on exit, and controlling the signal watch mode sends to workers.",
+      "entries": [
+        {
+          "id": "bun-backend:graceful-shutdown",
+          "api": "process.on(\"SIGINT\", async () => { await server.stop(); process.exit(0); }); process.on(\"SIGTERM\", ...)",
+          "what": "On SIGINT/SIGTERM await server.stop() then process.exit(); in-flight requests finish and connections drain.",
+          "replaces": [
+            "stoppable npm package",
+            "terminus",
+            "manual node:http socket tracking"
+          ],
+          "better": "server.stop() finishes in-flight requests, closes idle keep-alive, sends Connection: close/GOAWAY; watch-kill-signal defaults to SIGTERM.",
+          "worse": "You must register handlers and call process.exit(); graceful stop can wait up to 10s for incomplete heads; open WebSockets wait.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/process/os-signals",
+          "tags": [
+            "shutdown",
+            "signals",
+            "sigterm",
+            "sigint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/process/os-signals"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/http/server#server-stop"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/process/ctrl-c"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:beforeExit-exit",
+          "api": "process.on(\"beforeExit\", (code) => {}); process.on(\"exit\", (code) => {})",
+          "what": "`beforeExit` fires when the loop empties (may schedule work); `exit` fires on empty or exit() and is sync-only.",
+          "replaces": [
+            "atexit-style cleanup hooks",
+            "custom drain loops polling handles"
+          ],
+          "better": "Useful for flushing logs or closing synchronous handles; `beforeExit` can kick off an async drain when the event loop empties naturally.",
+          "worse": "Neither is emitted when the process is killed by an unhandled signal (SIGINT/SIGTERM); listen for signals and call process.exit() yourself.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/process/os-signals",
+          "tags": [
+            "shutdown",
+            "exit",
+            "events",
+            "cleanup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/process/os-signals"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:watch-kill-signal",
+          "api": "bun --watch --watch-kill-signal=<signal> server.ts",
+          "what": "Signal `bun --watch` sends to the old process before restarting it (default SIGTERM); SIGKILL cannot be trapped.",
+          "replaces": [
+            "nodemon --signal option"
+          ],
+          "better": "Lets your server run SIGTERM graceful-shutdown handlers on watch restarts, or forces SIGKILL if cleanup hangs.",
+          "worse": "Only applies to `--watch` hard restarts (not `--hot`); an unhandled signal skips beforeExit/exit handlers and hard-kills the process.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/watch-mode#watch-mode",
+          "tags": [
+            "watch",
+            "signals",
+            "development",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/watch-mode#watch-mode"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --help lists --watch-kill-signal=<val> (default SIGTERM)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "scaling",
+      "title": "Scaling across CPU cores: reusePort & node:cluster",
+      "when": "Running multiple Bun server processes on one machine, binding several processes to one port, or migrating Node cluster apps to Bun.",
+      "entries": [
+        {
+          "id": "bun-backend:reusePort",
+          "api": "Bun.serve({ port: 3000, reusePort: true, fetch })",
+          "what": "SO_REUSEPORT + SO_REUSEADDR let multiple processes bind the same port with kernel load balancing; Linux only.",
+          "replaces": [
+            "node:cluster round-robin master",
+            "pm2 cluster mode",
+            "nginx upstream to multiple local ports"
+          ],
+          "better": "Kernel-level balancing with no master process; docs call reusePort a faster but more limited alternative to node:cluster.",
+          "worse": "Linux only — macOS and Windows ignore it; Bun 1.5 no longer enables it via `development: false`, so set `reusePort: true` or hit EADDRINUSE.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/http/cluster",
+          "tags": [
+            "scaling",
+            "reuseport",
+            "cluster",
+            "linux"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/http/cluster"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+            },
+            {
+              "type": "types",
+              "note": "serve.d.ts BaseServeOptions.reusePort?: boolean JSDoc SO_REUSEPORT"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:cluster-spawn",
+          "api": "for (let i = 0; i < navigator.hardwareConcurrency; i++) Bun.spawn({ cmd: [process.execPath, import.meta.path] })",
+          "what": "Spawn one Bun.spawn server per CPU, each with Bun.serve({ reusePort: true }); forward SIGINT/exit to kill.",
+          "replaces": [
+            "node:cluster fork loop",
+            "pm2 cluster mode",
+            "shell supervisor scripts"
+          ],
+          "better": "Plain processes share nothing and crash independently; Bun.spawn inherits env but defaults stdio to ignore/pipe/inherit — pass inherit.",
+          "worse": "You own restart, crash handling and signal forwarding; no built-in IPC or shared state between workers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/http/cluster",
+          "tags": [
+            "scaling",
+            "cluster",
+            "bun.spawn",
+            "workers"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/http/cluster"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts SpawnOptions: stdio @default ['ignore','pipe','inherit'] for spawn; env defaults to process.env; guide passes stdin/stdout/stderr 'inherit'"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:node-cluster",
+          "api": "import cluster from \"node:cluster\"; if (cluster.isPrimary) { cluster.fork(); } else { Bun.serve(...) }",
+          "what": "Bun implements node:cluster for existing Node cluster apps; docs recommend reusePort (faster, more limited).",
+          "replaces": [
+            "node:cluster in Node apps being migrated"
+          ],
+          "better": "Compatibility for code using cluster.isPrimary/isMaster, fork() and workers; existing Node clustering migrates without code changes.",
+          "worse": "Bun docs steer new code toward `reusePort` + Bun.spawn (faster, more limited); cluster IPC stays Node-compatible rather than Bun-specific.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/http/cluster",
+          "tags": [
+            "scaling",
+            "cluster",
+            "node-compatibility"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/http/cluster"
+            },
+            {
+              "type": "runtime",
+              "note": "import cluster from 'node:cluster' exposes isPrimary, isMaster, fork, workers"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "cron",
+      "title": "Scheduling with Bun.cron: in-process & OS-level",
+      "when": "Scheduling recurring jobs in a Bun process or installing OS-level jobs via crontab, launchd or Task Scheduler, parsing expressions and removing jobs.",
+      "entries": [
+        {
+          "id": "bun-backend:Bun.cron-in-process",
+          "api": "Bun.cron(schedule: string, handler: (this: CronJob) => unknown, options?: { tz?: string }): CronJob",
+          "what": "Register an in-process cron job (5-field expression, tz option); handler may be async; runs never overlap.",
+          "replaces": [
+            "node-cron",
+            "cron npm package",
+            "setInterval scheduling"
+          ],
+          "better": "Built in with timezone option, nicknames, no-overlap guarantee; invalid expressions or timezones throw TypeError synchronously.",
+          "worse": "Handler throw becomes uncaughtException, rejection becomes unhandledRejection (exit 1 if unhandled); job keeps process alive unless unref().",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/cron#bun-cron-schedule-handler-in-process",
+          "tags": [
+            "cron",
+            "scheduling",
+            "in-process",
+            "jobs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#bun-cron-schedule-handler-in-process"
+            },
+            {
+              "type": "types",
+              "note": "bun-types bun.d.ts: cron(schedule, handler, options?: CronOptions): CronJob"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.cron('* * * * *', cb) returned job handle with cron/ref/stop/unref; job.stop() ok; Bun.cron(() => {}) throws ERR_INVALID_ARG_TYPE"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:CronJob",
+          "api": "job.cron: string; job.stop(): CronJob; job.ref(): CronJob; job.unref(): CronJob; job[Symbol.dispose]()",
+          "what": "Handle from Bun.cron(): cron, stop(), ref()/unref() liveness; chainable and Disposable (`using`).",
+          "replaces": [
+            "node-cron task.stop()/destroy()"
+          ],
+          "better": "Chainable and Disposable (`using job = Bun.cron(...)`); unref() lets scripts/tests register jobs without blocking process exit.",
+          "worse": "No execute-now, pause/resume or next-run inspection; ref()/unref() only change event-loop liveness of the timer.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/cron#the-cronjob-handle",
+          "tags": [
+            "cron",
+            "handle",
+            "lifecycle",
+            "disposable"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#the-cronjob-handle"
+            },
+            {
+              "type": "runtime",
+              "note": "Object.getOwnPropertyNames(protoOf(job)) = [cron, ref, stop, unref, Symbol.dispose]"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:Bun.cron-os-level",
+          "api": "Bun.cron(path: string | URL, schedule: string, title: string): Promise<void>",
+          "what": "Install an OS-level job via crontab/launchd/Task Scheduler; same title overwrites in place; path or URL.",
+          "replaces": [
+            "crontab -e editing",
+            "launchd plist files",
+            "systemd timers",
+            "schtasks scripts"
+          ],
+          "better": "Cross-platform API with explicit title; 1.5 accepts a `file:` URL; runs without Bun alive; relative path resolves from caller.",
+          "worse": "Windows tasks cap at 48 triggers, no Windows containers; throws in standalone executables; macOS logs move to DARWIN_USER_TEMP_DIR in 1.5.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/cron#bun-cron-path-schedule-title-os-level",
+          "tags": [
+            "cron",
+            "os-level",
+            "launchd",
+            "crontab",
+            "taskscheduler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#bun-cron-path-schedule-title-os-level"
+            },
+            {
+              "type": "types",
+              "note": "bun-types bun.d.ts overload (path: string | URL, schedule: string, title: string): Promise<void>"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:scheduled-handler",
+          "api": "export default { scheduled(controller: { type: \"scheduled\"; cron: string; scheduledTime: number }) { ... } }",
+          "what": "Default export { scheduled(controller) } for OS-level Bun.cron jobs; controller has type, cron, scheduledTime.",
+          "replaces": [
+            "cron scripts parsing argv to detect schedule"
+          ],
+          "better": "No argument parsing: controller carries the cron expression and scheduledTime; works for any module path or URL.",
+          "worse": "Only invoked for OS-level registrations (in-process jobs call the handler directly); you handle logging and retries yourself.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/cron#the-scheduled-handler",
+          "tags": [
+            "cron",
+            "os-level",
+            "entrypoint",
+            "handler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#the-scheduled-handler"
+            },
+            {
+              "type": "types",
+              "note": "bun-types bun.d.ts CronController { type: 'scheduled'; cron: string; scheduledTime: number }"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:Bun.cron.parse",
+          "api": "Bun.cron.parse(expression: string, relativeDate?: number | Date, options?: { tz?: string }): Date | null",
+          "what": "Next fire Date after relativeDate (default now) in tz; null if none within ~8 years; TypeError on invalid input.",
+          "replaces": [
+            "cron-parser npm package",
+            "manually validating cron expressions at startup"
+          ],
+          "better": "No dependency for validating or previewing schedules; invalid expressions and unknown timezones throw TypeError immediately.",
+          "worse": "Returns only the single next occurrence (no iterator); unknown timezone names throw instead of falling back to local time.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/cron#bun-cron-parse",
+          "tags": [
+            "cron",
+            "parse",
+            "validation",
+            "timezone"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#bun-cron-parse"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.cron.parse('*/5 * * * *') returned Date; invalid expression threw TypeError: Invalid cron expression"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:Bun.cron.remove",
+          "api": "Bun.cron.remove(title: string): Promise<void>",
+          "what": "Uninstall an OS-level schedule by title; resolves even if absent; works from standalone executables.",
+          "replaces": [
+            "manual crontab/launchctl/schtasks deletion"
+          ],
+          "better": "Idempotent cleanup across Linux, macOS and Windows; unlike registration, remove() works from standalone executables.",
+          "worse": "Title must match exactly; does not stop in-process jobs (call job.stop() for those).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/cron#bun-cron-remove",
+          "tags": [
+            "cron",
+            "remove",
+            "cleanup",
+            "os-level"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#bun-cron-remove"
+            },
+            {
+              "type": "runtime",
+              "note": "Object.keys(Bun.cron) = ['remove','parse']; typeof Bun.cron.remove === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:cron-syntax",
+          "api": "schedule: \"*/5 9-17 * * 1-5\" // minute hour day-of-month month day-of-week",
+          "what": "5 fields: minute hour day month weekday; lists, ranges, steps, names, nicknames (@daily); 0 and 7 mean Sunday.",
+          "replaces": [
+            "node-cron expression dialect",
+            "cron-parser syntax documentation"
+          ],
+          "better": "POSIX semantics: both day fields restricted means OR; timezone via options.tz; nicknames like @daily.",
+          "worse": "No seconds or Quartz 6/7-field syntax; on Windows OS jobs, `*/7 * * * *` expands to 216 triggers (24h) and exceeds the 48 limit.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/cron#cron-expression-syntax",
+          "tags": [
+            "cron",
+            "syntax",
+            "expressions",
+            "scheduling"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#cron-expression-syntax"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#day-of-month-and-day-of-week-interaction"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#trigger-limit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "runtime",
+      "title": "Production runtime: 1.5 defaults, bundling, watch/hot & idle resources",
+      "when": "Deploying a Bun server, deciding watch vs hot reload, building a production bundle, and understanding 1.5 production defaults and idle CPU/memory behavior.",
+      "entries": [
+        {
+          "id": "bun-backend:production-defaults",
+          "api": "Bun.serve() and bun build without flags default to production in Bun 1.5",
+          "what": "1.5 defaults: Bun.serve runs production unless `development: true`/--hot/--watch; `bun build` ignores NODE_ENV.",
+          "replaces": [
+            "NODE_ENV-based dev/prod branching scripts"
+          ],
+          "better": "Deploys need no NODE_ENV to avoid dev errors, HMR, source maps; `--development`/`development: true` opts dev back in.",
+          "worse": "Breaking: minify stays opt-in for bun build; NODE_ENV=development doesn't enable dev servers; keep NODE_ENV=production for .env.production.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5",
+          "tags": [
+            "production",
+            "defaults",
+            "breaking",
+            "bun-build"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#production"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#development-vs-production"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: bun server.ts -> development false; NODE_ENV=development bun -> false; bun --hot -> true; NODE_ENV=production bun --hot -> false"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:deploy-bundle",
+          "api": "bun build --target=bun --production --outdir=dist ./server/index.ts && NODE_ENV=production bun dist/index.js",
+          "what": "Bundle a production Bun server (`--target=bun`) and run `NODE_ENV=production bun dist/index.js`; fits Docker.",
+          "replaces": [
+            "esbuild bundle + node dist/index.js",
+            "webpack node target",
+            "tsc + node dist"
+          ],
+          "better": "Fast single-bundle startup; --target=bun keeps Bun imports; production behavior regardless of NODE_ENV; HTML imports can pre-bundle.",
+          "worse": "Needs a build step per change; CLI `bun build` doesn't apply plugins yet; standalone binaries use bun build --compile.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#production-build",
+          "tags": [
+            "production",
+            "deploy",
+            "docker",
+            "bundling"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#production-build"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#docker-deployment"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:idle-cpu",
+          "api": "Bun.serve() idle CPU after traffic (no API call; runtime behavior)",
+          "what": "Idle servers use 71-91% less CPU in Bun 1.5 vs 1.4.0 (2 idle min, Linux x64); 46-71% right after a load test.",
+          "replaces": [],
+          "better": "Idle CPU (2 min): Hono 25/279 ms, Elysia 27/294, Fastify 79/374, Express 90/361, Next SSR 207/704 (1.5 vs 1.4.0); 1.4.3 cut 67-89%.",
+          "worse": "Blog benchmark (Linux x64, 10s health checks after load); your own timers, polling and open connections still burn CPU while sleeping.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/blog/bun-v1.5#71-91-less-cpu-while-your-server-sleeps",
+          "tags": [
+            "performance",
+            "idle",
+            "cpu",
+            "server"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#71-91-less-cpu-while-your-server-sleeps"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.3#67-89-less-cpu-while-your-server-sleeps"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:idle-memory",
+          "api": "Bun.serve() idle memory after traffic (no API call; runtime behavior)",
+          "what": "Idle memory stays low: JIT code freed when idle (1.4.1, 1.4.3); v1.5 blog compares RSS to 1.4.0 and Node 26.",
+          "replaces": [],
+          "better": "After 60s load + 3 min idle: Next SSR 111/192/170 MB (1.5/1.4.0/Node 26); Express 55/68/89; Fastify 58/70/86; Hono 35/38/85.",
+          "worse": "Blog benchmark on Linux x64; real RSS depends on heap, frameworks and caches; vite dev varied 136-193 MB on Bun 1.5.",
+          "since": "1.4.1",
+          "docsUrl": "https://bun.sh/blog/bun-v1.5#less-idle-memory",
+          "tags": [
+            "performance",
+            "idle",
+            "memory",
+            "server"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#less-idle-memory"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.1#reduced-idle-memory-usage"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.3"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:watch-mode",
+          "api": "bun --watch server.ts (+ --check, --no-clear-screen, --watch-kill-signal=<signal>)",
+          "what": "Hard-restart watch: restarts the process on imported-file changes or crashes, reusing args/env; OS watchers.",
+          "replaces": [
+            "nodemon",
+            "ts-node-dev"
+          ],
+          "better": "Native and fast (kqueue/inotify); works with bun run/test/build; restart signal configurable via --watch-kill-signal (default SIGTERM).",
+          "worse": "Restart loses state and connections; unimported .env/bunfig.toml/tsconfig.json aren't watched; enables dev mode unless NODE_ENV=production.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/watch-mode#watch-mode",
+          "tags": [
+            "watch",
+            "development",
+            "reload",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/watch-mode#watch-mode"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/http/error-handling"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend:hot-mode",
+          "api": "bun --hot server.ts",
+          "what": "Soft reload keeps globalThis, resets caches, reloads Bun.serve handlers; skips node_modules; re-registers cron.",
+          "replaces": [
+            "nodemon with state loss",
+            "manual require-cache hot reloading"
+          ],
+          "better": "Preserves global state and connections while reloading HTTP handlers; enables development mode and re-registers in-process Bun.cron jobs.",
+          "worse": "Re-transpiles all modules on reload (not incremental); unimported files (.env, bunfig.toml) are not watched; does not reload browsers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/watch-mode#hot-mode",
+          "tags": [
+            "hot",
+            "development",
+            "reload",
+            "server"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/watch-mode#hot-mode"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/http/hot"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/cron#bun-hot"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

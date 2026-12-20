@@ -1,0 +1,2860 @@
+{
+  "skill": "bun-config",
+  "title": "Bun configuration & environment",
+  "summary": "Bun configuration: bunfig.toml sections, .env precedence, Bun environment variables, and project settings for test, lint, fmt, install, and run.",
+  "description": "Configure Bun projects through `bunfig.toml` and environment variables: global vs local config, `preload`/`jsx`/`loader`/`[serve.static]`, `[test]`, `[lint]`, `[fmt]`, `[install]`, `[run]`, `.env` precedence, `--env-file`/`--no-env-file`, color/telemetry/transpiler-cache settings, and package cache or run options. Use when editing bunfig.toml, setting `[install]`/`[test]`/`[lint]`/`[fmt]`/`[run]` keys, debugging `.env` or `--env-file` loading, configuring `NO_COLOR`/`DO_NOT_TRACK`/`BUN_OPTIONS`/`BUN_INSTALL_CACHE_DIR`, or checking which Bun config key, default, or environment variable applies.",
+  "guidance": [
+    "Local `bunfig.toml` lives at project root; global `.bunfig.toml` in `$HOME` or `$XDG_CONFIG_HOME` is read only by package manager commands. Local keys override global, and CLI flags override both.",
+    "`--config=<path>` selects a specific bunfig; with `bun --config=<path> lint` or `fmt`, most relative patterns resolve from cwd instead of the config file.",
+    "`[run]` ignores global bunfig; `lint` and `fmt` use the nearest bunfig containing their section, and unknown keys or rules exit code 2.",
+    "`.env` precedence is `.env`, `.env.<NODE_ENV>`, `.env.local`, `.env.<NODE_ENV>.local`; `--env-file` replaces defaults, while `--no-env-file` or `env = false` disables automatic loading.",
+    "When Bun is invoked as `node` (`--bun` or symlink), automatic `.env` loading is off; `bun test` sets NODE_ENV=test and loads `.env.test`, skipping `.env.local`.",
+    "Relative paths: bunfig paths resolve from the bunfig file, CLI flags from cwd, and relative `BUN_INSTALL_CACHE_DIR` from project root; `~/` expands home.",
+    "For command behavior, flags, and workflows use bun-run, bun-test, bun-tools, and bun-package-manager; this skill covers their bunfig sections and env vars.",
+    "Be deliberate with production flags: `[install] production = true` freezes the lockfile so add/remove/update fail, and `[lint]/[fmt]` typos stop commands with exit code 2."
+  ],
+  "related": [
+    {
+      "skill": "bun-run",
+      "kind": "see-also",
+      "why": "`bun run`/`bun` flags and script execution; `[run]`, `[install].auto`, and `[install].prefer` configure its defaults."
+    },
+    {
+      "skill": "bun-test",
+      "kind": "see-also",
+      "why": "`bun test` behavior, reporters, coverage, and DOM environments configured by `[test]`."
+    },
+    {
+      "skill": "bun-tools",
+      "kind": "see-also",
+      "why": "`bun lint`, `bun fmt`, and `bun check` commands configured by `[lint]` and `[fmt]`."
+    },
+    {
+      "skill": "bun-package-manager",
+      "kind": "see-also",
+      "why": "`bun install`/`bun add` flags, lockfile, trust, and workspace behavior configured by `[install]`."
+    },
+    {
+      "skill": "bun-frontend",
+      "kind": "see-also",
+      "why": "HTML imports, dev server, and `[serve.static]` plugins/env/sourcemaps/allowedHosts behavior."
+    }
+  ],
+  "references": [
+    {
+      "slug": "bunfig",
+      "title": "bunfig.toml discovery & runtime settings",
+      "when": "Use for local vs global bunfig, `--config`, preload/jsx/loader/define/logLevel/smol/telemetry/console/port/env, and `[serve.static]` keys.",
+      "entries": [
+        {
+          "id": "bun-config:bunfig.toml",
+          "api": "bunfig.toml (local) and .bunfig.toml (global)",
+          "what": "Optional Bun-specific config: project `bunfig.toml` plus global `$HOME/.bunfig.toml` or `$XDG_CONFIG_HOME/.bunfig.toml`.",
+          "replaces": [],
+          "better": "Package manager commands read both global and local files, with local keys overriding global ones.",
+          "worse": "Global file affects only package manager commands; runtime, test, lint, fmt, and run settings come from local config.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#global-vs-local",
+          "tags": [
+            "bunfig",
+            "config",
+            "global"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#global-vs-local"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: local bunfig.toml loaded for bun test/run; global .bunfig.toml is package-manager-only per docs"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:--config",
+          "api": "bun --config=<path> <command>",
+          "what": "Select an explicit `bunfig.toml` path instead of auto-discovering the project config.",
+          "replaces": [],
+          "better": "CI or tooling can pin one config file; under `bun --config=<path> lint` or `fmt`, most patterns resolve from cwd.",
+          "worse": "Use long `--config=<path>` to avoid `-c` collisions; probing `bun -c alt/custom.toml` treated the path as a script arg.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#global-vs-local",
+          "tags": [
+            "bunfig",
+            "cli",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#global-vs-local"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#linter"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: bun --config=alt/custom.toml run script loaded the alternate config"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:preload",
+          "api": "preload = [\"./preload.ts\"]",
+          "what": "Scripts or plugins to execute before running a file or package.json script with Bun.",
+          "replaces": [],
+          "better": "Register plugins, test matchers, or runtime setup once in config instead of importing them in every entrypoint.",
+          "worse": "Applies to all `bun run` executions in the project; test-only setup belongs in `[test].preload`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#preload",
+          "tags": [
+            "bunfig",
+            "runtime",
+            "plugins"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#preload"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:jsx",
+          "api": "jsx, jsxFactory, jsxFragment, jsxImportSource",
+          "what": "JSX transformation settings: jsx mode, factory, fragment, and import source; fields override tsconfig.json.",
+          "replaces": [],
+          "better": "Works for non-TypeScript projects and overrides selected tsconfig compilerOptions without editing tsconfig.",
+          "worse": "Only fields you set override tsconfig.json; `bun build` chooses react-jsx vs react-jsxDEV by mode.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#jsx",
+          "tags": [
+            "bunfig",
+            "runtime",
+            "jsx"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#jsx"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:smol",
+          "api": "smol = true",
+          "what": "Enables smol mode, reducing memory usage at the cost of performance.",
+          "replaces": [],
+          "better": "Useful in memory-constrained containers or CI where lower RSS matters more than throughput.",
+          "worse": "Trades performance for memory; `[test].smol` applies the same setting only to `bun test`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#smol",
+          "tags": [
+            "bunfig",
+            "runtime",
+            "memory"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#smol"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:logLevel",
+          "api": "logLevel = \"debug\" | \"warn\" | \"error\"",
+          "what": "Top-level log level controlling Bun runtime log verbosity.",
+          "replaces": [],
+          "better": "Quiet noisy output or enable debug logs consistently for a project.",
+          "worse": "Three string levels only; `[install].logLevel` and `[fmt].logLevel` are separate settings.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#loglevel",
+          "tags": [
+            "bunfig",
+            "logging"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#loglevel"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:define",
+          "api": "[define] \"process.env.bagel\" = \"'lox'\"",
+          "what": "Replaces global identifiers with constant expressions; values are parsed as JSON with single-quoted strings supported.",
+          "replaces": [],
+          "better": "Compile-time constant replacement for globals and process.env expressions without a bundler plugin.",
+          "worse": "Values use CLI-style parsing, not regular TOML; `'undefined'` becomes JS undefined and behavior may change later.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#define",
+          "tags": [
+            "bunfig",
+            "define",
+            "compile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#define"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:loader",
+          "api": "[loader] \".bagel\" = \"tsx\"",
+          "what": "Maps file extensions to Bun loaders such as js, jsx, ts, tsx, css, json, toml, text, file, or wasm.",
+          "replaces": [],
+          "better": "Import custom file extensions as supported types without custom plugins or renaming files.",
+          "worse": "Maps extensions to existing built-in loaders only; unknown loader names are rejected at config load.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#loader",
+          "tags": [
+            "bunfig",
+            "loader",
+            "imports"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#loader"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:telemetry",
+          "api": "telemetry = true | false",
+          "what": "Enables or disables analytics and anonymous crash reports; enabled by default, equivalent to `DO_NOT_TRACK`.",
+          "replaces": [],
+          "better": "Opt out of crash report uploads in project config instead of setting an environment variable.",
+          "worse": "Docs say no telemetry is collected yet and the switch currently controls anonymous crash reports only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#telemetry",
+          "tags": [
+            "bunfig",
+            "telemetry",
+            "privacy"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#telemetry"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:env",
+          "api": "env = false or [env] file = false",
+          "what": "Disables automatic `.env` file loading; explicit `--env-file` files still load.",
+          "replaces": [],
+          "better": "Use in production or CI to rely solely on injected environment variables.",
+          "worse": "Does not disable explicit `--env-file`; setting it also affects modes expected by tooling that rely on `.env`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#env",
+          "tags": [
+            "bunfig",
+            "env",
+            "dotenv"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#env"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: env = false and [env] file = false both prevented automatic .env loading"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:console.depth",
+          "api": "[console] depth = 2",
+          "what": "Default inspection depth for `console.log()` object output; default 2.",
+          "replaces": [],
+          "better": "Show more nested properties project-wide without changing every console call.",
+          "worse": "Higher values produce verbose output; `--console-depth` overrides this setting.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#console-depth",
+          "tags": [
+            "bunfig",
+            "console",
+            "debug"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#console-depth"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: [console] depth = 3 changed Bun.inspect output nesting depth"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:debug.editor",
+          "api": "[debug] editor = \"code\"",
+          "what": "Overrides the default editor executable used by `Bun.openInEditor`; otherwise Bun detects it from `$VISUAL` or `$EDITOR`.",
+          "replaces": [],
+          "better": "Set a project or machine editor once instead of relying on shell environment variables.",
+          "worse": "Documented on the `Bun.openInEditor` utils page rather than the bunfig reference; an explicit `editor` argument still wins.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-openineditor",
+          "tags": [
+            "bunfig",
+            "debug",
+            "editor"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-openineditor"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:serve.port",
+          "api": "[serve] port = 3000",
+          "what": "Default port for `Bun.serve` and `bun run` HTTP serving; default 3000.",
+          "replaces": [],
+          "better": "Set a project-wide default port in config; `BUN_PORT`, `PORT`, and `--port` configure the same value.",
+          "worse": "Only a default when code does not pass `port`; explicit `Bun.serve({ port })` and `--port` take precedence.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#serve-port",
+          "tags": [
+            "bunfig",
+            "serve",
+            "port"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#serve-port"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: [serve] port, --port, BUN_PORT, and PORT all configure the default port"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:serve.static.plugins",
+          "api": "[serve.static] plugins = [\"./plugin.ts\"]",
+          "what": "Plugins for `Bun.serve` static routes; entries are JS files or packages exporting a BunPlugin with `name` and `setup`.",
+          "replaces": [],
+          "better": "Shared config plugins load lazily for HTML routes; any JS file or module exporting `{ name, setup }` is accepted.",
+          "worse": "Applies to static routes served by `Bun.serve`; programmatic serves can pass plugins directly instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#plugins",
+          "tags": [
+            "bunfig",
+            "serve",
+            "static",
+            "plugins"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#plugins"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:serve.static.env",
+          "api": "[serve.static] env = \"PUBLIC_*\" | \"inline\" | \"disable\"",
+          "what": "Controls env inlining for static HTML routes: `PUBLIC_*`, `inline`, or `disable` (default).",
+          "replaces": [],
+          "better": "Exposes selected process values to browser code; only literal `process.env.FOO` references are replaced.",
+          "worse": "Does not replace `import.meta.env`; pages use values present when the server starts, so `--env-file` matters.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#inline-environment-variables",
+          "tags": [
+            "bunfig",
+            "serve",
+            "static",
+            "env"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#inline-environment-variables"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:serve.static.sourcemap",
+          "api": "[serve.static] sourcemap = \"linked\" | \"inline\" | \"external\" | false",
+          "what": "Controls sourcemap generation for static routes served by `Bun.serve`.",
+          "replaces": [],
+          "better": "Debug browser code with linked or inline maps while choosing whether shipped maps are external or omitted.",
+          "worse": "Only applies to `Bun.serve` static route handling; prebuilt bundles use `bun build` sourcemap options instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#sourcemaps",
+          "tags": [
+            "bunfig",
+            "serve",
+            "static",
+            "sourcemap"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#sourcemaps"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:serve.static.cssTarget",
+          "api": "[serve.static] cssTarget = [\"chrome80\", \"firefox78\"]",
+          "what": "New in 1.5: browser targets for CSS in HTML imports served by `Bun.serve`, set in `[serve.static]`.",
+          "replaces": [],
+          "better": "Target older browsers for CSS processing in static routes without a full build pipeline.",
+          "worse": "Ignored for prebundled/compiled servers; pass `--css-target` to `bun build` when building ahead of time.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#css-targets",
+          "tags": [
+            "bunfig",
+            "serve",
+            "static",
+            "css"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#css-targets"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#css-targets-newer-browsers"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:serve.static.allowedHosts",
+          "api": "[serve.static] allowedHosts = [\"mybox.local\", \".ngrok-free.app\"] | true",
+          "what": "New in 1.5: hostnames allowed to reach the HTML dev server, assets, and HMR WebSocket.",
+          "replaces": [],
+          "better": "Supports mDNS names and tunnels; a leading dot trusts subdomains, and `Bun.serve({ development: { allowedHosts } })` takes precedence.",
+          "worse": "Defaults allow localhost, `*.localhost`, IPs, and the Bun.serve hostname; `true` disables DNS rebinding protection; Origin must still match Host.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#allowed-hosts",
+          "tags": [
+            "bunfig",
+            "serve",
+            "static",
+            "dev-server",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#allowed-hosts"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#also-new"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "env",
+      "title": ".env files & environment variables",
+      "when": "Use for `.env` precedence and syntax, `--env-file`/`--no-env-file`, NODE_ENV behavior, color/telemetry/tls/network env vars, cache and PORT knobs.",
+      "entries": [
+        {
+          "id": "bun-config:.env loading",
+          "api": "Automatic .env precedence",
+          "what": "Automatic `.env` precedence: `.env`, `.env.<mode>`, `.env.local`, `.env.<mode>.local`, where mode comes from NODE_ENV.",
+          "replaces": [],
+          "better": "No dotenv package needed; Bun merges base, mode, local, and mode-local files for commands including `bun run` and `bun test`.",
+          "worse": "`.env.local` is skipped when NODE_ENV=test; if NODE_ENV is unset, 1.5 still loads development files while leaving NODE_ENV unset.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#setting-environment-variables",
+          "tags": [
+            "env",
+            "dotenv",
+            "precedence"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#setting-environment-variables"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: unset NODE_ENV loaded .env.development + .env.development.local; NODE_ENV=test skipped .env.local; NODE_ENV=production loaded .env.local over .env.production"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:.env syntax",
+          "api": ".env quotes and $VAR expansion",
+          "what": "Dotenv supports single, double, and backtick quotes; `$VAR` expands earlier values and `\\$` escapes expansion.",
+          "replaces": [],
+          "better": "Shell-like quoting and expansion are built in; no dotenv or dotenv-expand package is required.",
+          "worse": "Expansion only sees variables defined earlier in the environment; escape a literal dollar sign with a backslash.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#quotation-marks",
+          "tags": [
+            "env",
+            "dotenv",
+            "syntax"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#quotation-marks"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#expansion"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:--env-file",
+          "api": "bun --env-file=<path>",
+          "what": "Load explicit `.env` files instead of defaults; repeatable and works with `bun`, `bun run`, and package manager commands.",
+          "replaces": [],
+          "better": "1.5 reads pipes, FIFOs, and devices such as `/dev/stdin`, and package manager commands accept `--env-file` for substitution and lifecycle scripts.",
+          "worse": "Replaces the default `.env` set; relative paths resolve from cwd after `--cwd`; a pipe can be read only once.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#manually-specifying-env-files",
+          "tags": [
+            "env",
+            "cli",
+            "dotenv"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#manually-specifying-env-files"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#also-new"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: --env-file replaced automatic files; /dev/stdin pipe loaded env values"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:--no-env-file",
+          "api": "bun --no-env-file",
+          "what": "Disables automatic `.env` loading; explicit `--env-file` files still load even when default loading is off.",
+          "replaces": [],
+          "better": "Reliable opt-out for CI and production; works for `bun run` and `bun install` without editing bunfig.",
+          "worse": "Only skips automatic files; shell environment variables and explicit `--env-file` values still apply.",
+          "since": "1.4.0",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#disabling-automatic-env-loading",
+          "tags": [
+            "env",
+            "cli",
+            "dotenv"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#disabling-automatic-env-loading"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: --no-env-file prevented default .env loading; explicit --env-file still loaded"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:node-mode .env",
+          "api": "node invocation via bun --bun or symlink",
+          "what": "When invoked as `node` via `bun --bun`, `bunx --bun`, or a node symlink, Bun disables automatic `.env` loading.",
+          "replaces": [],
+          "better": "Lets Vite `loadEnv` resolve `.env.{mode}` without Bun prepopulating overrides; explicit `--env-file` still works.",
+          "worse": "Only node-style invocation; plain `bun`, `bun run`, and `bun test` still auto-load `.env` files.",
+          "since": "1.4.0",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#disabling-automatic-env-loading",
+          "tags": [
+            "env",
+            "node-compat",
+            "dotenv"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#disabling-automatic-env-loading"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:NO_COLOR",
+          "api": "NO_COLOR=1",
+          "what": "Set `NO_COLOR=1` to disable ANSI color output in Bun.",
+          "replaces": [],
+          "better": "Standard no-color convention lets users turn off colored logs and terminal output in one place.",
+          "worse": "Documented trigger is `NO_COLOR=1`; `FORCE_COLOR=1` overrides it and forces colors back on.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "color",
+            "terminal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:FORCE_COLOR",
+          "api": "FORCE_COLOR=1",
+          "what": "Set `FORCE_COLOR=1` to force ANSI color output on, even when `NO_COLOR` is set.",
+          "replaces": [],
+          "better": "Keeps colors in CI logs or piped output where TTY detection would otherwise disable them.",
+          "worse": "Overrides `NO_COLOR`; may emit escape codes into captured logs or non-TTY streams.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "color",
+            "terminal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:DO_NOT_TRACK",
+          "api": "DO_NOT_TRACK=1",
+          "what": "Set `DO_NOT_TRACK=1` to disable auto-uploaded crash reports and future telemetry; equivalent to `telemetry = false`.",
+          "replaces": [],
+          "better": "Single environment variable opts out of crash report uploads on macOS/Windows and any future telemetry.",
+          "worse": "Crash report uploads are enabled by default on macOS and Windows; Bun sends no other telemetry today.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "telemetry",
+            "privacy"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#telemetry"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_OPTIONS",
+          "api": "BUN_OPTIONS=\"--hot\"",
+          "what": "Prepends command-line arguments to every Bun execution, for example making `bun run dev` behave like `bun --hot run dev`.",
+          "replaces": [],
+          "better": "Inject global Bun flags for a shell or CI job without modifying scripts or bunfig.",
+          "worse": "Applies even to subcommands and can alter parsing; arguments are prepended, not appended.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "cli",
+            "options"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_CONFIG_VERBOSE_FETCH",
+          "api": "BUN_CONFIG_VERBOSE_FETCH=curl | 1",
+          "what": "Log fetch and `node:http` requests (URL, method, headers); `curl` adds curl-style output, `1` omits it.",
+          "replaces": [],
+          "better": "Debug outgoing HTTP traffic without patching fetch or adding logging middleware.",
+          "worse": "Debug setting that logs request headers; avoid enabling it around secrets in production.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "fetch",
+            "debug"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_RUNTIME_TRANSPILER_CACHE_PATH",
+          "api": "BUN_RUNTIME_TRANSPILER_CACHE_PATH=<dir>",
+          "what": "Directory for runtime transpiler cache of transpiled files over 4 KB; empty string or `0` disables caching.",
+          "replaces": [],
+          "better": "Relocates cache or speeds CLI startup; cache is content-addressed, global, and safe to delete at any time.",
+          "worse": "Cache is shared across all projects; disable it on ephemeral filesystems like Docker (Bun images do automatically).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#runtime-transpiler-caching",
+          "tags": [
+            "env",
+            "cache",
+            "transpiler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#runtime-transpiler-caching"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#disable-the-runtime-transpiler-cache"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_CONFIG_MAX_HTTP_REQUESTS",
+          "api": "BUN_CONFIG_MAX_HTTP_REQUESTS=<n>",
+          "what": "Maximum concurrent HTTP requests for `fetch` (default 256) and `bun install` (default 64).",
+          "replaces": [],
+          "better": "Tune concurrency to avoid registry rate limits, connection exhaustion, or timeouts.",
+          "worse": "One variable affects both fetch and install despite different defaults; install `--network-concurrency` overrides it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "http",
+            "network"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_CONFIG_HTTP_IDLE_TIMEOUT",
+          "api": "BUN_CONFIG_HTTP_IDLE_TIMEOUT=<seconds>",
+          "what": "Seconds a fetch or install HTTP request may make no progress before timing out; default 300, `0` disables.",
+          "replaces": [],
+          "better": "Bound stalled requests in CI and flaky networks across TLS handshake, headers, and body.",
+          "worse": "`0` disables the timeout entirely, allowing a stalled request to hang indefinitely.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "http",
+            "timeout"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:NODE_TLS_REJECT_UNAUTHORIZED",
+          "api": "NODE_TLS_REJECT_UNAUTHORIZED=0",
+          "what": "Set to `0` to disable SSL certificate validation for Bun's TLS clients.",
+          "replaces": [],
+          "better": "Compatibility escape hatch for local proxies and debugging with self-signed certificates.",
+          "worse": "Disables all certificate verification and is unsafe in production; prefer custom CA settings instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "tls",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:SSL_CERT_FILE/SSL_CERT_DIR",
+          "api": "SSL_CERT_FILE, SSL_CERT_DIR, NODE_USE_SYSTEM_CA=1",
+          "what": "Extra CA trust: `SSL_CERT_FILE` and `SSL_CERT_DIR` add PEM roots; `NODE_USE_SYSTEM_CA=1` also trusts OS certificate authorities.",
+          "replaces": [],
+          "better": "Support corporate proxies and private CAs while keeping TLS verification enabled.",
+          "worse": "Empty `SSL_CERT_FILE` reads no file; `--use-openssl-ca` replaces bundled roots and takes precedence over `NODE_USE_SYSTEM_CA`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "tls",
+            "ca"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS",
+          "api": "BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=<ms>",
+          "what": "Milliseconds Bun waits for one address of a hostname before also connecting to the next; default 250.",
+          "replaces": [],
+          "better": "Tunes dual-stack connection races and broken-IPv6 fallback; `0` connects the first four addresses at once.",
+          "worse": "Process-wide; very small values open extra connections for every host.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "network",
+            "dns"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_CONFIG_WS_CLOSE_TIMEOUT",
+          "api": "BUN_CONFIG_WS_CLOSE_TIMEOUT=<seconds>",
+          "what": "Seconds a WebSocket client waits after sending a Close frame for the server to reply and close; default 30, `0` disables.",
+          "replaces": [],
+          "better": "Bounds lingering client close handshakes instead of waiting indefinitely on unresponsive servers.",
+          "worse": "Client-side only; if the server never sent a Close frame, the `close` event code is 1006.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "websocket",
+            "timeout"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_CONFIG_NO_CLEAR_TERMINAL_ON_RELOAD",
+          "api": "BUN_CONFIG_NO_CLEAR_TERMINAL_ON_RELOAD=true",
+          "what": "Set to `true` so `bun --watch` does not clear the console when reloading.",
+          "replaces": [],
+          "better": "Preserves previous logs and error output across watch reloads.",
+          "worse": "Only the documented `true` value applies; affects watch-mode terminal clearing only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "watch",
+            "terminal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:TMPDIR",
+          "api": "TMPDIR=<dir>",
+          "what": "Directory for intermediate assets during bundling and other operations; defaults to the platform temporary directory.",
+          "replaces": [],
+          "better": "Redirect build scratch files to a chosen disk or container mount with predictable space.",
+          "worse": "Must be writable; on Windows Bun uses TMPDIR, TMP, or TEMP when an absolute path under the current user.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "tmp",
+            "build"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_INSTALL_WINDOWS_RENAME_RETRY_MS",
+          "api": "BUN_INSTALL_WINDOWS_RENAME_RETRY_MS=<ms>",
+          "what": "Windows only: how many milliseconds `bun install` retries a rename blocked by another process such as antivirus; default 5000.",
+          "replaces": [],
+          "better": "Increase the retry window on slow Windows scanners to avoid transient install rename failures.",
+          "worse": "Windows only; affects `bun install` rename retries and has no effect on other platforms.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#configuring-bun",
+          "tags": [
+            "env",
+            "install",
+            "windows"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#configuring-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:PORT",
+          "api": "PORT or BUN_PORT",
+          "what": "`PORT` or `BUN_PORT` sets the default `Bun.serve` listen port when code and config do not specify one.",
+          "replaces": [],
+          "better": "Hosting platforms that inject `PORT` work without code changes; CLI `--port` remains available.",
+          "worse": "Default only: explicit `Bun.serve({ port })` and `--port` override; equivalent knobs are `[serve].port` and `--port`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#serve-port",
+          "tags": [
+            "env",
+            "serve",
+            "port"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#serve-port"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: BUN_PORT and PORT changed the default port; --port override worked"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "test-lint-fmt",
+      "title": "Test, lint & formatter config",
+      "when": "Use for `[test]` discovery/coverage/reporters/DOM/Vitest compatibility, `[lint]` rules/plugins/categories/overrides/type-aware settings, and `[fmt]` style/sort/override options.",
+      "entries": [
+        {
+          "id": "bun-config:test.root",
+          "api": "[test] root = \"./__tests__\"",
+          "what": "Root directory from which `bun test` discovers and runs tests; default `.`.",
+          "replaces": [],
+          "better": "Scope test discovery to a dedicated directory without passing a path on every run.",
+          "worse": "Applies to `bun test` only; passing explicit test paths still follows CLI path resolution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-root",
+          "tags": [
+            "bunfig",
+            "test",
+            "discovery"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-root"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: [test] root changed bun test discovery root"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.preload",
+          "api": "[test] preload = [\"./setup.ts\"]",
+          "what": "Test-only preload scripts or plugins, like top-level `preload` but applied only to `bun test`.",
+          "replaces": [],
+          "better": "Set up DOM shims, matchers, or test plugins for tests without affecting production runs.",
+          "worse": "Runs for `bun test` only; global runtime setup belongs in top-level `preload`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-preload",
+          "tags": [
+            "bunfig",
+            "test",
+            "preload"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-preload"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: [test] preload executed before test file"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.environment",
+          "api": "[test] environment = \"node\" | \"jsdom\" | \"happy-dom\"",
+          "what": "DOM available to test files: `node` (default, no DOM), `jsdom`, or `happy-dom`; `--environment` overrides config.",
+          "replaces": [],
+          "better": "New in 1.5: run DOM-dependent tests with built-in jsdom or happy-dom environments without configuring a DOM package.",
+          "worse": "Per-file `// @vitest-environment <name>` overrides config; default stays `node` with no DOM globals.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-environment",
+          "tags": [
+            "bunfig",
+            "test",
+            "dom"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-environment"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#jsdom-and-happy-dom-environments"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.globals",
+          "api": "[test] globals = \"bun\" | \"vitest\"",
+          "what": "Source of `test`, `expect`, and other test globals: `bun` (default) or `vitest`; `--globals` overrides config.",
+          "replaces": [],
+          "better": "New in 1.5: `vitest` makes every file get globals from Vitest, matching `globals: true` in a Vitest project.",
+          "worse": "Under default `bun`, files importing anything from `vitest` get globals from `vitest`, other files from `bun:test`.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-globals",
+          "tags": [
+            "bunfig",
+            "test",
+            "vitest"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-globals"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.reactCompiler",
+          "api": "[test] reactCompiler = true | [dirs] | { include, exclude }",
+          "what": "Compile components and hooks with Bun's built-in React Compiler in tests; default false.",
+          "replaces": [],
+          "better": "New in 1.5: enable React Compiler in tests via `true`, folder/glob array, or include/exclude table; excludes tests and preloads.",
+          "worse": "Experimental; `true` covers JS/TS files except test files, preload scripts, and node_modules; `--react-compiler` is the CLI flag.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-reactcompiler",
+          "tags": [
+            "bunfig",
+            "test",
+            "react"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-reactcompiler"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-test"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.pathIgnorePatterns",
+          "api": "[test] pathIgnorePatterns = [\"vendor/**\", ...]",
+          "what": "Glob patterns excluded from test discovery; matched directories are pruned during scanning so their contents are never traversed.",
+          "replaces": [],
+          "better": "Skips vendored, submodule, or fixture `*.test.ts` files without moving them.",
+          "worse": "CLI `--path-ignore-patterns` overrides the config value entirely; patterns are globs, not gitignore lines.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-pathignorepatterns",
+          "tags": [
+            "bunfig",
+            "test",
+            "ignore"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-pathignorepatterns"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.smol",
+          "api": "[test] smol = true",
+          "what": "Enables smol mode only for `bun test`, reducing memory at the cost of performance.",
+          "replaces": [],
+          "better": "Save memory in CI test containers without enabling smol for the application runtime.",
+          "worse": "Slower execution; top-level `smol` applies to normal Bun runs instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-smol",
+          "tags": [
+            "bunfig",
+            "test",
+            "memory"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-smol"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.coverage",
+          "api": "[test] coverage = true",
+          "what": "Enables coverage reporting for `bun test`; default false.",
+          "replaces": [],
+          "better": "Turn coverage on project-wide in config; `--coverage` overrides the setting.",
+          "worse": "Disabled by default; coverage thresholds and reporters only matter when coverage runs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-coverage",
+          "tags": [
+            "bunfig",
+            "test",
+            "coverage"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-coverage"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.coverageThreshold",
+          "api": "[test] coverageThreshold = 0.9 | { lines, functions }",
+          "what": "Minimum coverage threshold; default none. Accepts a number or `{ lines, functions }`; `statements` is accepted but not enforced.",
+          "replaces": [],
+          "better": "Fail CI with non-zero exit when coverage drops below line/function targets.",
+          "worse": "No threshold by default; exit is non-zero on miss; `statements` key is currently ignored for enforcement.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-coveragethreshold",
+          "tags": [
+            "bunfig",
+            "test",
+            "coverage"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-coveragethreshold"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.coverageSkipTestFiles",
+          "api": "[test] coverageSkipTestFiles = true",
+          "what": "Whether test files are skipped when computing coverage statistics; default false.",
+          "replaces": [],
+          "better": "Keeps coverage focused on source files by excluding test code.",
+          "worse": "Default false includes test files in coverage percentages.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-coverageskiptestfiles",
+          "tags": [
+            "bunfig",
+            "test",
+            "coverage"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-coverageskiptestfiles"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.coverageIgnoreSourcemaps",
+          "api": "[test] coverageIgnoreSourcemaps = true",
+          "what": "Report coverage against transpiled output instead of remapping through sourcemaps; default false.",
+          "replaces": [],
+          "better": "Useful when debugging inaccurate or missing sourcemap coverage mappings.",
+          "worse": "Reports transpiled line numbers, not original source; primarily a debugging switch.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-coverageignoresourcemaps",
+          "tags": [
+            "bunfig",
+            "test",
+            "coverage",
+            "sourcemap"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-coverageignoresourcemaps"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.coveragePathIgnorePatterns",
+          "api": "[test] coveragePathIgnorePatterns = [\"**/*.spec.ts\", ...]",
+          "what": "Glob pattern or array of patterns excluding files from coverage reports.",
+          "replaces": [],
+          "better": "Omit specs, generated files, and utility configs from coverage totals.",
+          "worse": "Coverage reporting only; does not stop tests from loading those files.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-coveragepathignorepatterns",
+          "tags": [
+            "bunfig",
+            "test",
+            "coverage",
+            "ignore"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-coveragepathignorepatterns"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.coverageReporter",
+          "api": "[test] coverageReporter = [\"text\", \"lcov\"]",
+          "what": "Coverage reporters to emit; default `[\"text\"]`, with `lcov` available for persistent CI-readable reports.",
+          "replaces": [],
+          "better": "Emit LCOV files for CI services alongside console text summaries.",
+          "worse": "Limited reporter set (`text`, `lcov`); persistent reporters use `coverageDir`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-coveragereporter",
+          "tags": [
+            "bunfig",
+            "test",
+            "coverage",
+            "report"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-coveragereporter"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.coverageDir",
+          "api": "[test] coverageDir = \"coverage\"",
+          "what": "Directory where coverage reports are saved; default `\"coverage\"` and used only by persistent reporters like lcov.",
+          "replaces": [],
+          "better": "Put LCOV output where CI artifacts and coverage tools expect it.",
+          "worse": "Ignored for console-only reporters; path is relative to project context.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-coveragedir",
+          "tags": [
+            "bunfig",
+            "test",
+            "coverage",
+            "report"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-coveragedir"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.randomize",
+          "api": "[test] randomize = true",
+          "what": "Run tests in random order; default false. Combine with `seed` for reproducible random order.",
+          "replaces": [],
+          "better": "Exposes tests that depend on shared state or execution order.",
+          "worse": "Disabled by default; `--randomize` overrides; seed alone is not enough for randomization.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-randomize",
+          "tags": [
+            "bunfig",
+            "test",
+            "order"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-randomize"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.seed",
+          "api": "[test] seed = 2444615283",
+          "what": "Random seed for randomized test order; requires `randomize = true`.",
+          "replaces": [],
+          "better": "Reproduce a failing random order while debugging flaky tests.",
+          "worse": "Requires `randomize` to be true; `--seed` overrides the config value.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-seed",
+          "tags": [
+            "bunfig",
+            "test",
+            "order"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-seed"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.rerunEach",
+          "api": "[test] rerunEach = 3",
+          "what": "Re-run each test file a specified number of times; default 0 (run once).",
+          "replaces": [],
+          "better": "Catch flaky tests and nondeterministic behavior without a retry wrapper.",
+          "worse": "Reruns files, not individual failed tests; `--rerun-each` overrides config.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-reruneach",
+          "tags": [
+            "bunfig",
+            "test",
+            "flaky"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-reruneach"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.retry",
+          "api": "[test] retry = 3",
+          "what": "Default retry count for failed tests; default 0. Per-test `{ retry: N }` overrides the config value.",
+          "replaces": [],
+          "better": "Stabilize known-flaky tests while keeping retries visible in config.",
+          "worse": "Only retries failures; per-test retry wins; `--retry` overrides the config value.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-retry",
+          "tags": [
+            "bunfig",
+            "test",
+            "retry"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-retry"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.clearMocks",
+          "api": "[test] clearMocks = true",
+          "what": "Clear every mock's calls and results before each test; default false, or true for tests using `test` from `vitest`.",
+          "replaces": [],
+          "better": "New in 1.5: automatic Vitest-compatible mock call cleanup between tests.",
+          "worse": "Only clears call history/results, not implementations; use `mockReset` for deeper reset.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-clearmocks",
+          "tags": [
+            "bunfig",
+            "test",
+            "mocks",
+            "vitest"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-clearmocks"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.mockReset",
+          "api": "mockReset, restoreMocks, unstubEnvs, unstubGlobals",
+          "what": "Booleans running `vi.resetAllMocks()`, `restoreAllMocks()`, `unstubAllEnvs()`, or `unstubAllGlobals()` before each test.",
+          "replaces": [],
+          "better": "New in 1.5: declarative Vitest-style cleanup for mock implementations, env stubs, and global stubs.",
+          "worse": "Four independent keys; `mockReset` also clears implementations, unlike `clearMocks`; docs list default false.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-clearmocks",
+          "tags": [
+            "bunfig",
+            "test",
+            "mocks",
+            "vitest"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-clearmocks"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.concurrentTestGlob",
+          "api": "[test] concurrentTestGlob = \"**/concurrent-*.test.ts\"",
+          "what": "Test files matching this glob run all their tests concurrently as if `--concurrent` were passed.",
+          "replaces": [],
+          "better": "Gradually migrate suites to concurrent execution or parallelize only integration tests.",
+          "worse": "Affects matched files only; `--concurrent` overrides the config value.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-concurrenttestglob",
+          "tags": [
+            "bunfig",
+            "test",
+            "concurrency"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-concurrenttestglob"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.onlyFailures",
+          "api": "[test] onlyFailures = true",
+          "what": "Show only failed tests in output; default false.",
+          "replaces": [],
+          "better": "Reduce output noise in large suites and CI logs.",
+          "worse": "Output filtering only; equivalent to `--only-failures`, does not change test execution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-onlyfailures",
+          "tags": [
+            "bunfig",
+            "test",
+            "output"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-onlyfailures"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.reporter.dots",
+          "api": "[test.reporter] dots = true",
+          "what": "Enable the dots reporter, printing one dot per test; default false.",
+          "replaces": [],
+          "better": "Compact progress output for large suites and CI logs.",
+          "worse": "Reporter option only; default reporter stays active unless configured.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-reporter-dots",
+          "tags": [
+            "bunfig",
+            "test",
+            "reporter"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-reporter-dots"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.reporter.junit",
+          "api": "[test.reporter] junit = \"test-results.xml\"",
+          "what": "Enable JUnit XML reporting and set its output file path.",
+          "replaces": [],
+          "better": "Produce JUnit reports for CI systems and test dashboards.",
+          "worse": "Requires a file path; output format is fixed JUnit XML.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-reporter-junit",
+          "tags": [
+            "bunfig",
+            "test",
+            "reporter",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-reporter-junit"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:test.reporter.junitSuites",
+          "api": "[test.reporter] junitSuites = \"nested\" | \"flat\"",
+          "what": "How JUnit reports describe blocks: `nested` (default) gives each block a nested `<testsuite>`, `flat` prefixes test names instead.",
+          "replaces": [],
+          "better": "Match CI parsers that prefer flat test names or nested suites.",
+          "worse": "Only affects JUnit output; `--reporter-junit-suites` overrides; default nested.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#test-reporter-junitsuites",
+          "tags": [
+            "bunfig",
+            "test",
+            "reporter",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#test-reporter-junitsuites"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint",
+          "api": "[lint] section",
+          "what": "`[lint]` configures `bun lint`; uses nearest bunfig with `[lint]` upward; `bun lint --init` adds the section.",
+          "replaces": [],
+          "better": "New in 1.5: project lint config for built-in rules and ESLint plugins; also applies next to `eslint.config.*` or `.oxlintrc.json`.",
+          "worse": "Unknown key or rule exits code `2`; globs resolve relative to bunfig (cwd under `bun --config=<path>` except plugins).",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#linter",
+          "tags": [
+            "bunfig",
+            "lint",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#linter"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-lint"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.rules",
+          "api": "[lint.rules] \"rule\" = \"off\" | \"warn\" | \"error\" | [level, options]",
+          "what": "Map rule names to severity strings or `[level, options]` arrays; every built-in rule works with nothing to install.",
+          "replaces": [],
+          "better": "Set individual rules and options; `plugin/* = \"off\"` disables a whole plugin while named rules can override it.",
+          "worse": "Wildcards can only be `\"off\"`; unknown rules exit 2; `[lint.overrides]` and CLI flags apply after rules.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-rules",
+          "tags": [
+            "bunfig",
+            "lint",
+            "rules"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-rules"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#rules"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.plugins",
+          "api": "[lint] plugins = [\"./plugin.js\", \"eslint-plugin-perfectionist\"]",
+          "what": "ESLint plugins to load as paths relative to bunfig or package names; their rules are added to built-in rules.",
+          "replaces": [],
+          "better": "Use existing ESLint plugins and local rules without installing ESLint itself.",
+          "worse": "With `bun --config=<path> lint`, plugin paths stay relative to bunfig while other patterns resolve from cwd.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-plugins",
+          "tags": [
+            "bunfig",
+            "lint",
+            "plugins"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-plugins"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.categories",
+          "api": "[lint.categories] suspicious = \"warn\"",
+          "what": "Enable or disable whole categories: correctness, suspicious, pedantic, perf, style, restriction, nursery, and all.",
+          "replaces": [],
+          "better": "Turn on broad groups of rules quickly; `[lint.rules]` wins over a category.",
+          "worse": "Framework and test-runner plugins are enabled by category only when their package is listed in package.json dependencies.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-categories",
+          "tags": [
+            "bunfig",
+            "lint",
+            "rules"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-categories"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.overrides",
+          "api": "[[lint.overrides]] files = [...]; rules, globals, settings",
+          "what": "Per-file lint settings: required `files`, optional `excludeFiles`, `rules`, `globals`, and `settings`.",
+          "replaces": [],
+          "better": "Apply different rules to tests, scripts, or generated files; later overrides win and all beat `[lint.rules]`.",
+          "worse": "Patterns use Bun.Glob relative to bunfig; a pattern without a slash matches the filename in any directory.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-overrides",
+          "tags": [
+            "bunfig",
+            "lint",
+            "overrides"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-overrides"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.ignorePatterns",
+          "api": "[lint] ignorePatterns = [\"vendor/\", \"**/*.gen.ts\"]",
+          "what": "Skip matched files with gitignore-like patterns; `node_modules` and `.gitignore` entries are already skipped.",
+          "replaces": [],
+          "better": "Exclude vendored or generated code; supports `!` negation and directory patterns.",
+          "worse": "Next to `eslint.config.*` these become ESLint ignores globs, so slash and negated-pattern semantics differ.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-ignorepatterns",
+          "tags": [
+            "bunfig",
+            "lint",
+            "ignore"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-ignorepatterns"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.settings",
+          "api": "[lint.settings.react] version = \"18.2\"",
+          "what": "Shared rule settings table shaped like ESLint/oxlint `settings`, such as React version or jsx-a11y component mappings.",
+          "replaces": [],
+          "better": "Configure plugin rules that read shared settings without creating an ESLint config file.",
+          "worse": "Only used by rules that read settings; separate from `[lint.globals]` and `[lint.rules]`.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-settings",
+          "tags": [
+            "bunfig",
+            "lint",
+            "settings"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-settings"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.typeAware",
+          "api": "[lint] typeAware = true; tsconfig = \"./tsconfig.lint.json\"",
+          "what": "Enable typescript-eslint recommended type-aware rules; default false; `tsconfig` picks config (nearest tsconfig.json by default).",
+          "replaces": [],
+          "better": "New in 1.5: catch type-dependent bugs such as floating promises without a separate ESLint install.",
+          "worse": "Adds type-checking overhead and requires tsconfig; single type-aware rules can be enabled directly in `[lint.rules]`.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-typeaware",
+          "tags": [
+            "bunfig",
+            "lint",
+            "typescript"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-typeaware"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#type-aware-rules"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.typeCheck",
+          "api": "[lint] typeCheck = true",
+          "what": "Also report TypeScript type errors like `bun check`; turns on no lint rules; default false.",
+          "replaces": [],
+          "better": "One `bun lint` run can surface lint and type errors in CI.",
+          "worse": "Does not enable type-aware lint rules; type checking adds runtime cost.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-typecheck",
+          "tags": [
+            "bunfig",
+            "lint",
+            "typescript"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-typecheck"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.globals",
+          "api": "[lint.globals] MY_GLOBAL = \"readonly\" | \"writable\" | \"off\"",
+          "what": "Declare global variables for `no-undef` as readonly, writable, or off.",
+          "replaces": [],
+          "better": "Allow runtime-provided globals without disabling `no-undef` or adding inline comments.",
+          "worse": "Affects `no-undef` only; per-file globals belong in `[[lint.overrides]]`.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-globals",
+          "tags": [
+            "bunfig",
+            "lint",
+            "globals"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-globals"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint.maxWarnings",
+          "api": "[lint] maxWarnings = 0",
+          "what": "Exit with code 1 when warnings exceed this count; by default warnings never fail a run.",
+          "replaces": [],
+          "better": "Gate CI on a warning budget without changing rule severities to errors.",
+          "worse": "Counts warnings only; 0 fails on any warning; lint errors fail regardless.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#lint-maxwarnings",
+          "tags": [
+            "bunfig",
+            "lint",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#lint-maxwarnings"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:lint flags-as-keys",
+          "api": "[lint] camelCase flags (threads, fixType, ignorePath, ...)",
+          "what": "Any default-capable CLI flag maps to a camelCase key, such as `maxWarnings`, `threads`, `fixType`, and `ignorePath`; CLI wins.",
+          "replaces": [],
+          "better": "Configure the full linter surface in bunfig; `bun lint --help --all` documents each key and flag mapping.",
+          "worse": "Unknown keys exit 2; value shapes vary (booleans, arrays, tables, or `off`/`warn`/`error`).",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#all-keys",
+          "tags": [
+            "bunfig",
+            "lint",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#all-keys"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt",
+          "api": "[fmt] section",
+          "what": "`[fmt]` configures `bun fmt`; uses nearest bunfig with `[fmt]` upward; `bun fmt --init` adds the section.",
+          "replaces": [],
+          "better": "Built-in formatter config with Prettier-style option names; also honors adjacent `.prettierrc` or `.oxfmtrc.json` defaults.",
+          "worse": "Unknown key or bad value exits code 2; `[fmt]` key overrides adjacent config like its flag, and plugins stay in that config file.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#formatter",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "formatter"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#formatter"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-fmt"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt.style",
+          "api": "[fmt] printWidth, tabWidth, useTabs, semi, singleQuote, trailingComma, ...",
+          "what": "Prettier-compatible style options with same names/defaults (printWidth 80, tabWidth 2, semi true, trailingComma all).",
+          "replaces": [],
+          "better": "One style config for JS/TS/JSX/HTML/Vue/Markdown; each option has a matching CLI flag and the flag wins.",
+          "worse": "Style settings only; Prettier plugin execution differs, and options override adjacent Prettier/oxfmt config.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#style-options",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "style"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#style-options"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt.sortImports",
+          "api": "[fmt] sortImports = true | { groups, order, ... }",
+          "what": "Sort, group, and merge imports; default false or a table configuring groups, internal patterns, order, and newlines.",
+          "replaces": [],
+          "better": "Built-in import organization with `type-` groups and side-effect control; no Prettier import-sort plugin needed.",
+          "worse": "`partitionByNewline` needs `newlinesBetween = false`; side-effect imports are not moved unless `sortSideEffects = true`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#format-sortimports",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "imports"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#format-sortimports"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt.sortTailwindcss",
+          "api": "[fmt] sortTailwindcss = true | { stylesheet, config, functions, ... }",
+          "what": "Sort Tailwind CSS classes using the project's Tailwind v3 or v4; default false.",
+          "replaces": [],
+          "better": "Uses installed tailwindcss for correct class order; default `functions` covers clsx, cn, cva, twMerge, tv, and others.",
+          "worse": "If Tailwind is not installed classes stay unsorted; a custom `functions` list replaces the defaults.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#format-sorttailwindcss",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "tailwind"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#format-sorttailwindcss"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt.sortPackageJson",
+          "api": "[fmt] sortPackageJson = true | { sortScripts = true }",
+          "what": "Sort keys of package.json; default false; table form can sort `scripts` by name too.",
+          "replaces": [],
+          "better": "Canonical package.json key order without a packagejson sort plugin.",
+          "worse": "Overrides a `.prettierrc` prettier-plugin-packagejson order; `false` disables sorting even beside that plugin.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#format-sortpackagejson",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "package-json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#format-sortpackagejson"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt.jsdoc",
+          "api": "[fmt] jsdoc = true | { capitalizeDescriptions, lineWrappingStyle, ... }",
+          "what": "Format JSDoc comments; default false; table options control capitalization, dots, tag groups, brackets, wrapping, and examples.",
+          "replaces": [],
+          "better": "Built-in JSDoc formatting without a Prettier jsdoc plugin; configurable descriptions and tag spacing.",
+          "worse": "Defaults enable description capitalization and default-value descriptions; narrow JSDoc syntax only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#format-jsdoc",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "jsdoc"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#format-jsdoc"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt.svelte",
+          "api": "[fmt] svelte = true | false | { sortOrder, allowShorthand, ... }",
+          "what": "Format Svelte components; default true, or table with sortOrder, allowShorthand, indentScriptAndStyle; false skips them.",
+          "replaces": [],
+          "better": "Built-in Svelte formatting with configurable block order and shorthand attributes.",
+          "worse": "Beside Prettier or oxfmt config, the default follows plugin presence; the key overrides the adjacent file either way.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#format-svelte",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "svelte"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#format-svelte"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt.ignorePatterns",
+          "api": "[fmt] ignorePatterns = [\"vendor/\", \"**/*.gen.ts\"]",
+          "what": "Skip matched files; `node_modules` and `.gitignore` entries are already skipped.",
+          "replaces": [],
+          "better": "Gitignore-style patterns with `!` negation exclude vendored and generated files.",
+          "worse": "Patterns are relative to bunfig; with `bun --config=<path> fmt` they resolve relative to cwd instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#format-ignorepatterns",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "ignore"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#format-ignorepatterns"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt.overrides",
+          "api": "[[fmt.overrides]] files = [...]; options = {...}",
+          "what": "Per-file formatting via `files` and `excludeFiles` globs plus an `options` table; later entries win and CLI flags beat all.",
+          "replaces": [],
+          "better": "Different widths or sorting for tests and scripts without separate configs.",
+          "worse": "`options` accepts only style options, sortImports, sortTailwindcss, sortPackageJson, jsdoc, svelte, and parser.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#format-overrides",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "overrides"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#format-overrides"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:fmt flags-as-keys",
+          "api": "[fmt] camelCase flags (editorconfig, ignorePath, threads, ...)",
+          "what": "Remaining flags map to camelCase keys: `editorconfig`, `ignorePath`, `insertFinalNewline`, `logLevel`, `threads`.",
+          "replaces": [],
+          "better": "Every formatter flag can live in bunfig; `bun fmt --help --all` lists allowed keys and flags; CLI wins.",
+          "worse": "Unknown keys exit 2; `plugins` belong in `.prettierrc`/`.oxfmtrc.json`, not `[fmt]`; `[fmt]` also overrides adjacent config.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#every-other-flag",
+          "tags": [
+            "bunfig",
+            "fmt",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#every-other-flag"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "install-run",
+      "title": "Package manager & run config",
+      "when": "Use for `[install]` dependency, lockfile, registry, cache, linker, hoist, security, and minimumReleaseAge keys plus `[run]` script runner settings and install env vars.",
+      "entries": [
+        {
+          "id": "bun-config:install.optional",
+          "api": "[install] optional, dev, peer",
+          "what": "Whether `bun install` installs optional, development, and peer dependencies; all three default to true.",
+          "replaces": [],
+          "better": "Turn off a dependency class in config when manifests or lockfiles include unwanted packages.",
+          "worse": "Three separate booleans defaulting true; `production = true` separately omits devDependencies and freezes the lockfile.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-optional",
+          "tags": [
+            "bunfig",
+            "install",
+            "dependencies"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-optional"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.production",
+          "api": "[install] production = true",
+          "what": "Run `bun install` in production mode; default false. Skips devDependencies and freezes bun.lock.",
+          "replaces": [],
+          "better": "Enforce production installs in deployment images and CI without passing `--production` each time.",
+          "worse": "Freezes lockfile, so `bun add`, `bun remove`, and `bun update` fail while set; enabled per-run by `--production`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-production",
+          "tags": [
+            "bunfig",
+            "install",
+            "production"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-production"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.exact",
+          "api": "[install] exact = true",
+          "what": "Whether `bun add` writes an exact version in package.json; default false, which writes caret ranges.",
+          "replaces": [],
+          "better": "Pin exact dependency versions project-wide instead of passing `--exact` to every add.",
+          "worse": "Default false writes caret ranges such as `^2.4.1`; exact affects newly saved version specifiers only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-exact",
+          "tags": [
+            "bunfig",
+            "install",
+            "versions"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-exact"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.ignoreScripts",
+          "api": "[install] ignoreScripts = true",
+          "what": "Skip lifecycle scripts during install; default false; equivalent to `--ignore-scripts` or `NPM_CONFIG_IGNORE_SCRIPTS=true`.",
+          "replaces": [],
+          "better": "Prevents arbitrary preinstall/install/postinstall/prepare scripts from executing in CI or audits.",
+          "worse": "Skips scripts for both the project and `trustedDependencies` packages.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-ignorescripts",
+          "tags": [
+            "bunfig",
+            "install",
+            "scripts",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-ignorescripts"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.concurrentScripts",
+          "api": "[install] concurrentScripts = 5",
+          "what": "Maximum concurrent lifecycle scripts during install; defaults to two times the number of CPU cores.",
+          "replaces": [],
+          "better": "Cap script concurrency to reduce memory spikes or improve throughput on fast machines; equivalent to `--concurrent-scripts`.",
+          "worse": "Only controls lifecycle-script parallelism, not package extraction; default scales with detected CPU cores.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-concurrentscripts",
+          "tags": [
+            "bunfig",
+            "install",
+            "scripts"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-concurrentscripts"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.saveTextLockfile",
+          "api": "[install] saveTextLockfile = true",
+          "what": "Default true: when no lockfile exists, generate text `bun.lock`; false generates binary `bun.lockb` instead.",
+          "replaces": [],
+          "better": "Text lockfile is the default since Bun v1.2 for readable, merge-friendly diffs.",
+          "worse": "Only affects creating a lockfile when none exists; false opts back into binary `bun.lockb`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-savetextlockfile",
+          "tags": [
+            "bunfig",
+            "install",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-savetextlockfile"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.auto",
+          "api": "[install] auto = \"auto\" | \"force\" | \"disable\" | \"fallback\"",
+          "what": "Auto-install behavior during execution; default `\"auto\"` installs dependencies on the fly when no node_modules folder is found.",
+          "replaces": [],
+          "better": "Controls implicit on-the-fly installs for scripts and `bun`; `fallback` matches `bun -i`.",
+          "worse": "A configured security scanner disables auto-install even with `-i`/`--install`; run `bun install` first.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-auto",
+          "tags": [
+            "bunfig",
+            "install",
+            "auto-install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-auto"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.prefer",
+          "api": "[install] prefer = \"online\" | \"offline\" | \"latest\"",
+          "what": "Version-resolution preference against the npm registry; default `\"online\"`, with `offline` and `latest` alternatives.",
+          "replaces": [],
+          "better": "Skip staleness checks with cache (`offline`) or always check latest matching versions (`latest`).",
+          "worse": "`offline` equals `--prefer-offline` and is softer than hard `install.offline`; `latest` equals `--prefer-latest`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-prefer",
+          "tags": [
+            "bunfig",
+            "install",
+            "registry"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-prefer"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.offline",
+          "api": "[install] offline = true",
+          "what": "Never touch the network during `bun install`; package metadata and tarballs must already be cached; default false.",
+          "replaces": [],
+          "better": "Hermetic or air-gapped installs; equivalent to `bun install --offline`.",
+          "worse": "Missing cache entries are errors; for cache-when-possible behavior use `install.prefer = \"offline\"` instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-offline",
+          "tags": [
+            "bunfig",
+            "install",
+            "offline"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-offline"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.frozenLockfile",
+          "api": "[install] frozenLockfile = true",
+          "what": "Do not update `bun.lock` during install; default false. Errors if package.json and bun.lock disagree.",
+          "replaces": [],
+          "better": "Enforce reproducible installs in CI and reject lockfile drift.",
+          "worse": "Default false updates the lockfile; errors instead of resolving differences; implies the same freeze as production mode.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-frozenlockfile",
+          "tags": [
+            "bunfig",
+            "install",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-frozenlockfile"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.dryRun",
+          "api": "[install] dryRun = true",
+          "what": "Resolve dependencies without installing them; default false; equivalent to passing `--dry-run` to every package manager command.",
+          "replaces": [],
+          "better": "Preview results for install, publish, pm pack, prune, dedupe, and audit fix.",
+          "worse": "Applies far beyond `bun install`, to every package manager command; default false performs real changes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-dryrun",
+          "tags": [
+            "bunfig",
+            "install",
+            "dry-run"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-dryrun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.globalDir",
+          "api": "[install] globalDir, globalBinDir (BUN_INSTALL_GLOBAL_DIR, BUN_INSTALL_BIN)",
+          "what": "Global dirs: `globalDir` (`~/.bun/install/global`; BUN_INSTALL_GLOBAL_DIR), `globalBinDir` (`~/.bun/bin`; BUN_INSTALL_BIN).",
+          "replaces": [],
+          "better": "Set in global `.bunfig.toml` or a `--config` file to relocate global packages and bin symlinks; env vars also work.",
+          "worse": "Ignored in a project's bunfig.toml; relative paths resolve from the config file and `~/` expands home.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-globaldir",
+          "tags": [
+            "bunfig",
+            "install",
+            "global"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-globaldir"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: bun pm bin -g printed ~/.bun/bin; bun pm cache printed ~/.bun/install/cache"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.registry",
+          "api": "[install] registry = \"https://registry.npmjs.org\" | { url, token }",
+          "what": "Default npm registry URL; default `https://registry.npmjs.org/`; accepts string, `{ url, token }`, or URL with username/password.",
+          "replaces": [],
+          "better": "Point installs at a mirror or private registry and supply token or basic auth in bunfig.",
+          "worse": "One default for unscoped packages; per-scope registries belong in `[install.scopes]`, and bunfig credentials are stored in the file.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-registry",
+          "tags": [
+            "bunfig",
+            "install",
+            "registry"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-registry"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.linkWorkspacePackages",
+          "api": "[install] linkWorkspacePackages = true",
+          "what": "Whether workspace packages from the monorepo root are linked into their respective node_modules directories; default true.",
+          "replaces": [],
+          "better": "Keeps monorepo workspace packages linked without manual link steps.",
+          "worse": "Default true; set false to avoid workspace linking during installs where packages must resolve independently.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-linkworkspacepackages",
+          "tags": [
+            "bunfig",
+            "install",
+            "workspaces"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-linkworkspacepackages"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.scopes",
+          "api": "[install.scopes] myorg = \"...\" | { username, password, url } | { token, url }",
+          "what": "Per-scope registry configuration; values are URL strings, username/password tables, or token tables with `$variable` references.",
+          "replaces": [],
+          "better": "Configure registries and credentials per `@scope` and reference secrets through environment variables.",
+          "worse": "Keys omit the leading `@`; credentials are per scope, separate from default `[install].registry`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-scopes",
+          "tags": [
+            "bunfig",
+            "install",
+            "scopes",
+            "registry"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-scopes"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.ca",
+          "api": "[install] ca, cafile",
+          "what": "Custom CA certificate string (`ca`) or certificate file path (`cafile`, may contain multiple certificates) for registry TLS.",
+          "replaces": [],
+          "better": "Trust internal or private registries without disabling TLS verification.",
+          "worse": "If both are set only `cafile` is used; CLI `--ca`/`--cafile` replaces both; relative cafile paths resolve from the bunfig file.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-ca-and-install-cafile",
+          "tags": [
+            "bunfig",
+            "install",
+            "tls"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-ca-and-install-cafile"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.cache",
+          "api": "[install.cache] dir, disable, disableManifest",
+          "what": "Cache settings: `dir` (default `~/.bun/install/cache`), `disable` skips global cache/metadata, `disableManifest` resolves latest.",
+          "replaces": [],
+          "better": "Relocate the shared cache or bypass it for debugging; `disable` extracts packages to `node_modules/.cache`.",
+          "worse": "Cache is global across projects; disabling it skips cached metadata and may re-download packages.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-cache",
+          "tags": [
+            "bunfig",
+            "install",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-cache"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.lockfile",
+          "api": "[install.lockfile] save, print",
+          "what": "`save` default true controls lockfile generation; `print = \"yarn\"` writes a non-Bun lockfile alongside `bun.lock`.",
+          "replaces": [],
+          "better": "Control lockfile output and emit Yarn-compatible lockfile for tools that require it.",
+          "worse": "`print` supports only `yarn`; no npm/pnpm values; `save = false` skips lockfile generation.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-lockfile",
+          "tags": [
+            "bunfig",
+            "install",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-lockfile"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.linker",
+          "api": "[install] linker = \"hoisted\" | \"isolated\"",
+          "what": "Dependency layout strategy: default `\"isolated\"` for new workspaces, `\"hoisted\"` for new single-package and pre-v1.3.2 projects.",
+          "replaces": [],
+          "better": "Choose flat npm-like node_modules (`hoisted`) or pnpm-like isolated per-package linking (`isolated`).",
+          "worse": "Defaults depend on workspace and project age; hoist settings apply only when the linker is isolated.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-linker",
+          "tags": [
+            "bunfig",
+            "install",
+            "linker"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-linker"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.globalStore",
+          "api": "[install] globalStore = true (BUN_INSTALL_GLOBAL_STORE)",
+          "what": "Isolated-linker global virtual store under `<cache>/links/` sharing package installs across projects; default false.",
+          "replaces": [],
+          "better": "Warm installs after deleting node_modules are an order of magnitude faster; env `BUN_INSTALL_GLOBAL_STORE` also sets it.",
+          "worse": "Requires `linker = \"isolated\"`; store links live in the global cache outside the project.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-globalstore",
+          "tags": [
+            "bunfig",
+            "install",
+            "store"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-globalstore"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.hoist",
+          "api": "[install] publicHoistPattern, hoistPattern, hoist",
+          "what": "Isolated-linker hoist keys: `publicHoistPattern` (default `[]`), `hoistPattern` (`[\"*\"]`), `hoist` (`true`, overrides pattern).",
+          "replaces": [],
+          "better": "Control root hoisting and fallback `node_modules/.bun/node_modules` for undeclared imports, similar to pnpm settings.",
+          "worse": "Applies only to the isolated linker; `hoist = false` overrides `hoistPattern` and makes undeclared imports fail.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-publichoistpattern",
+          "tags": [
+            "bunfig",
+            "install",
+            "hoist"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-publichoistpattern"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.logLevel",
+          "api": "[install] logLevel = \"debug\" | \"warn\" | \"error\"",
+          "what": "Log level for `bun install`: debug, warn, or error.",
+          "replaces": [],
+          "better": "Quiet install output in CI or surface debug logs for troubleshooting.",
+          "worse": "Install-only level; top-level `logLevel` and `[fmt].logLevel` are separate settings.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-loglevel",
+          "tags": [
+            "bunfig",
+            "install",
+            "logging"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-loglevel"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.security.scanner",
+          "api": "[install.security] scanner = \"@scope/scanner\" | \"./scanner.ts\"",
+          "what": "Package name or file path of a security scanner run before package installation; relative paths resolve from bunfig.",
+          "replaces": [],
+          "better": "Scan packages for vulnerabilities, block fatal issues, and display security warnings during installation.",
+          "worse": "Disables auto-install even with `-i`/`--install`, so run `bun install` first; scanner package must be in the project.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-security-scanner",
+          "tags": [
+            "bunfig",
+            "install",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-security-scanner"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.minimumReleaseAge",
+          "api": "[install] minimumReleaseAge = 259200",
+          "what": "Minimum age in seconds for npm package versions; filters versions published more recently; default `null` (disabled).",
+          "replaces": [],
+          "better": "New in 1.5: accepts duration units like `3d`; delays newly published malware and compromised releases.",
+          "worse": "Disabled by default; applies to all npm package versions not exempted by `minimumReleaseAgeExcludes`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-minimumreleaseage",
+          "tags": [
+            "bunfig",
+            "install",
+            "security",
+            "supply-chain"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-minimumreleaseage"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-install"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:install.minimumReleaseAgeExcludes",
+          "api": "[install] minimumReleaseAgeExcludes = [\"pkg\", \"pkg@1.2.3\"]",
+          "what": "Packages or exact versions exempt from `minimumReleaseAge`; default `[]`; CLI flag replaces the list.",
+          "replaces": [],
+          "better": "New in 1.5: exclude one version (`typescript@5.4.5`) or an OR list while still age-checking other releases.",
+          "worse": "Unversioned names exempt every version; `--minimum-release-age-excludes` replaces the config list entirely.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#install-minimumreleaseageexcludes",
+          "tags": [
+            "bunfig",
+            "install",
+            "security",
+            "supply-chain"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#install-minimumreleaseageexcludes"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-install"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_INSTALL_CACHE_DIR",
+          "api": "BUN_INSTALL_CACHE_DIR=<dir>",
+          "what": "Override the global package cache path (default `~/.bun/install/cache`) used for downloaded packages.",
+          "replaces": [],
+          "better": "Relocate the cache to persistent storage or a CI cache without changing bunfig.",
+          "worse": "Relative paths resolve from project root, unlike bunfig paths relative to the config file; `~/` expands home.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/global-cache",
+          "tags": [
+            "env",
+            "install",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/global-cache"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#package-manager"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: bun pm cache reported ~/.bun/install/cache"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:BUN_INSTALL",
+          "api": "BUN_INSTALL=\"$HOME/.bun\" (shell PATH convention)",
+          "what": "Shell variable pointing at Bun's install root (default `$HOME/.bun`); shell profiles add `$BUN_INSTALL/bin` to PATH.",
+          "replaces": [],
+          "better": "Lets shell config locate Bun's bin directory without hardcoding `$HOME/.bun`.",
+          "worse": "Installation docs show it in PATH setup; package cache and global dirs use separate `BUN_INSTALL_*` variables.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/installation",
+          "tags": [
+            "env",
+            "install",
+            "shell"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/installation"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:[run]",
+          "api": "[run] section",
+          "what": "Configures `bun run` and `bun` when running a file, script, or executable; only the local project bunfig loads automatically.",
+          "replaces": [],
+          "better": "Centralizes script runner shell, node aliasing, silence, and filtered output behavior for the project.",
+          "worse": "Global `~/.bunfig.toml` is ignored for `bun run`; CLI flags override, and settings also apply to bare `bun` script execution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#bun-run",
+          "tags": [
+            "bunfig",
+            "run",
+            "scripts"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#bun-run"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:run.shell",
+          "api": "[run] shell = \"bun\" | \"system\"",
+          "what": "Shell used to run package.json scripts with `bun run` or `bun`: Bun Shell or OS system shell.",
+          "replaces": [],
+          "better": "Choose Bun Shell's cross-platform script syntax or the native system shell per project.",
+          "worse": "Defaults differ by OS: `bun` on Windows, `system` on other platforms.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#run-shell-use-the-system-shell-or-bun-s-shell",
+          "tags": [
+            "bunfig",
+            "run",
+            "shell"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#run-shell-use-the-system-shell-or-bun-s-shell"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:run.bun",
+          "api": "[run] bun = true | false",
+          "what": "Auto-alias `node` to `bun` for scripts and executables; default enabled when `node` is not already in PATH.",
+          "replaces": [],
+          "better": "Runs Node-targeting scripts and node shebangs on Bun recursively without edits; equivalent to `--bun`.",
+          "worse": "Default depends on PATH; set false to disable the symlink or use `--bun` per command.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#run-bun-auto-alias-node-to-bun",
+          "tags": [
+            "bunfig",
+            "run",
+            "node-compat"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#run-bun-auto-alias-node-to-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:run.silent",
+          "api": "[run] silent = true",
+          "what": "Suppress reporting the command being run by `bun run` and `bun`; default false; equivalent to `--silent`.",
+          "replaces": [],
+          "better": "Cleaner script output and CI logs without filtering the `Running \"script\"...` banner externally.",
+          "worse": "Hides only the command-reporting line; script stdout and stderr still print.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#run-silent-suppress-reporting-the-command-being-run",
+          "tags": [
+            "bunfig",
+            "run",
+            "output"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#run-silent-suppress-reporting-the-command-being-run"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: [run] silent suppressed Bun's command reporting line"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:run.elide-lines",
+          "api": "[run] elide-lines = 10",
+          "what": "Truncate each script's output to its last N lines when using `--filter` in a terminal; default 0 shows all lines.",
+          "replaces": [],
+          "better": "Keeps filtered monorepo output compact; equivalent to the `--elide-lines` flag.",
+          "worse": "Requires `--filter` in a terminal; the key name is hyphenated, unlike most camelCase config keys.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#run-elide-lines-truncate-filtered-output",
+          "tags": [
+            "bunfig",
+            "run",
+            "filter"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#run-elide-lines-truncate-filtered-output"
+            }
+          ]
+        },
+        {
+          "id": "bun-config:run.noOrphans",
+          "api": "[run] noOrphans = true",
+          "what": "Watch the parent process and exit when it disappears, terminating every descendant on exit; default false.",
+          "replaces": [],
+          "better": "Prevents orphaned child processes when launched by a supervisor, Electron, or CI runner that may be force-killed.",
+          "worse": "Platform-specific process APIs; also enabled by `--no-orphans` or `BUN_FEATURE_FLAG_NO_ORPHANS=1`; kills all descendants.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bunfig#run-noorphans-don-t-leave-orphan-processes-behind",
+          "tags": [
+            "bunfig",
+            "run",
+            "process"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bunfig#run-noorphans-don-t-leave-orphan-processes-behind"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Checked and absent as bunfig keys in 1.5.0: `[install].save` (documented key is `[install.lockfile].save`; CLI `--save` is owned by bun-package-manager) and `[run] no-install` (only CLI `--no-install` exists, owned by bun-run).",
+    "`jsxSideEffects` is not a documented bunfig key in 1.5.0; it appears only as an esbuild-compat bundler option. Custom `conditions` is a CLI `--conditions` flag and `Bun.build` option, not a bunfig key.",
+    "`BUN_DEBUG_QUIET_LOGS` and `BUN_DEBUG_<scope>` appear only in contributing/internal debug docs (debug logs are removed in release builds), not in public runtime config docs; omitted.",
+    "`trustedDependencies` is a package.json field, not a bunfig key; lifecycle scripts and trust are owned by bun-package-manager.",
+    "`Bun.env`/`import.meta.env`/`process.env` reading and `Bun.color`/`Bun.openInEditor` behavior live in bun-code; `[debug] editor` is included here as the bunfig key documented on the openInEditor utils page.",
+    "`[serve.static]` keys overlap bun-frontend: config keys are included under ownership #20, while programmatic `Bun.serve({ development })` options and HTML import behavior live in bun-frontend/bun-http."
+  ]
+}

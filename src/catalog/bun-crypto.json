@@ -1,0 +1,1348 @@
+{
+  "skill": "bun-crypto",
+  "title": "Bun cryptography, hashing, secrets, CSRF",
+  "summary": "Bun-native password hashing, cryptographic and non-cryptographic hashing, OS keychain secrets, CSRF tokens, and Web Crypto/node:crypto compatibility.",
+  "description": "Bun's crypto toolkit: Bun.password (Argon2id/argon2i/argon2d/bcrypt), Bun.CryptoHasher/HMAC, Bun.hash variants, Bun.sha/SHA classes, Bun.secrets OS keychain, Bun.CSRF, crypto.getRandomValues, SubtleCrypto, and node:crypto. Use when hashing or verifying passwords, computing SHA/BLAKE/SHA3/MD5/CRC/xxHash/Murmur/CityHash checksums, storing credentials in the OS keychain, generating or verifying CSRF tokens, choosing Web Crypto algorithms, or checking node:crypto/BoringSSL gaps.",
+  "guidance": [
+    "Use Bun.password.hash/verify (async) in request handlers; hashSync/verifySync block the event loop.",
+    "Default to argon2id; use bcrypt only for compatibility, and note bcrypt >72-byte passwords are SHA-512 pre-hashed.",
+    "Bun.hash is non-cryptographic; use Bun.CryptoHasher, Bun.sha, or node:crypto for security-sensitive digests.",
+    "Prefer Bun.CryptoHasher for incremental hashing/HMAC and Bun.sha or Bun.SHA* classes for one-shot SHA-2.",
+    "Always pass an explicit Bun.CSRF secret and a sessionId in production; the default secret is per-thread and tokens fail across workers/restarts.",
+    "Bun.secrets is experimental and local-tool oriented; use env/config for deployment secrets.",
+    "Check node:crypto BoringSSL gaps (ed448/x448/rsa-pss/dsa/secp256k1, CCM/OCB/XTS) before porting Node code; prefer SubtleCrypto for ML-KEM."
+  ],
+  "related": [
+    {
+      "skill": "bun-code",
+      "kind": "see-also",
+      "why": "Runtime utilities; Bun.randomUUIDv7 pointer and canonical Bun.hash cross-reference."
+    },
+    {
+      "skill": "bun-web-apis",
+      "kind": "see-also",
+      "why": "Web Crypto/CryptoKey globals and Web API conformance notes."
+    },
+    {
+      "skill": "bun-node-compatibility",
+      "kind": "see-also",
+      "why": "node:crypto compatibility status and Node migration checks."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "Sourcing CSRF secrets and application keys from `.env` and bunfig environment variables."
+    },
+    {
+      "skill": "bun-http",
+      "kind": "see-also",
+      "why": "Integrate Bun.CSRF tokens and Bun.password auth into Bun.serve handlers."
+    }
+  ],
+  "references": [
+    {
+      "slug": "passwords",
+      "title": "Password hashing (Bun.password)",
+      "when": "Open when hashing or verifying passwords with Bun.password (argon2id/argon2i/argon2d/bcrypt).",
+      "entries": [
+        {
+          "id": "bun-crypto:Bun.password.hash",
+          "api": "Bun.password.hash(password: string | BufferSource, options?): Promise<string>",
+          "what": "Async password hash: Argon2id by default or argon2i/argon2d/bcrypt; returns PHC (argon2) or MCF (bcrypt) string.",
+          "replaces": [
+            "argon2",
+            "bcrypt",
+            "bcryptjs",
+            "node:crypto scrypt"
+          ],
+          "better": "Built-in Argon2id/bcrypt with salted PHC/MCF output; async avoids blocking the event loop; no native addon to compile.",
+          "worse": "Empty password throws; argon2 memoryCost min 8; bcrypt >72-byte passwords are SHA-512 pre-hashed instead of truncated (non-standard).",
+          "since": "1.0.0",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-password",
+          "tags": [
+            "password",
+            "hash",
+            "argon2",
+            "bcrypt",
+            "async"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-password"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Bun.password.hash/Password.Argon2Algorithm/BCryptAlgorithm"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: hash('hello',{algorithm:'argon2id',memoryCost:8,timeCost:1}) => $argon2id$v=19$m=8,t=1,p=1$...; empty password throws"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.password.verify",
+          "api": "Bun.password.verify(password: string | BufferSource, hash: string | BufferSource, algorithm?: Password.AlgorithmLabel): Promise<boolean>",
+          "what": "Verify a password against a PHC (argon2) or MCF (bcrypt) hash, detecting the algorithm from the hash itself.",
+          "replaces": [
+            "argon2",
+            "bcrypt",
+            "bcryptjs"
+          ],
+          "better": "Async verification off the main thread; accepts an optional explicit algorithm label; returns boolean for wrong passwords.",
+          "worse": "Malformed hashes throw; a bcrypt hash with 'argon2id' label throws InvalidEncoding, but an argon2id hash with 'bcrypt' label returns false.",
+          "since": "1.0.0",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-password",
+          "tags": [
+            "password",
+            "verify",
+            "argon2",
+            "bcrypt",
+            "async"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-password"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Bun.password.verify"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: verify(password, hash) true; wrong password false; argon2id hash + 'bcrypt' label => false; bcrypt hash + 'argon2id' label throws Error InvalidEncoding; bogus label throws TypeError; malformed 'not-a-hash' throws Error UnsupportedAlgorithm"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.password.hashSync",
+          "api": "Bun.password.hashSync(password: string | BufferSource, options?): string",
+          "what": "Synchronous password hash with the same Argon2/bcrypt options and PHC/MCF output as Bun.password.hash().",
+          "replaces": [
+            "argon2",
+            "bcrypt",
+            "bcryptjs"
+          ],
+          "better": "No await needed; same output formats and option object as async hash().",
+          "worse": "Blocks the event loop while hashing; use async Bun.password.hash() in servers.",
+          "since": "1.0.0",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-password",
+          "tags": [
+            "password",
+            "hash",
+            "sync",
+            "argon2",
+            "bcrypt"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-password"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Bun.password.hashSync"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.password.hashSync === 'function', length 2"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.password.verifySync",
+          "api": "Bun.password.verifySync(password: string | BufferSource, hash: string | BufferSource, algorithm?: Password.AlgorithmLabel): boolean",
+          "what": "Synchronous password verification for PHC (argon2) or MCF (bcrypt) hashes; detects the algorithm from the hash.",
+          "replaces": [
+            "argon2",
+            "bcrypt",
+            "bcryptjs"
+          ],
+          "better": "Synchronous boolean result for CLIs and startup code; no await or worker hop.",
+          "worse": "Blocks the event loop while verifying; use async Bun.password.verify() in request handlers.",
+          "since": "1.0.0",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-password",
+          "tags": [
+            "password",
+            "verify",
+            "sync",
+            "argon2",
+            "bcrypt"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-password"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Bun.password.verifySync"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.password.verifySync === 'function', length 2"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.password-argon2",
+          "api": "Bun.password.hash(password, { algorithm: 'argon2id' | 'argon2i' | 'argon2d', memoryCost?: number, timeCost?: number })",
+          "what": "Argon2 options: argon2id/argon2i/argon2d, memoryCost KiB (min 8) and timeCost iterations.",
+          "replaces": [
+            "argon2"
+          ],
+          "better": "Tunable memory/time cost with PHC output recording m/t/p, so verify() needs no matching options; no native dependency.",
+          "worse": "memoryCost below 8 throws; parallelism is not exposed in the JS options (output stays p=1).",
+          "since": "1.0.0",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#argon2-phc-format",
+          "tags": [
+            "password",
+            "argon2",
+            "argon2id",
+            "argon2i",
+            "argon2d",
+            "options"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#argon2-phc-format"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Password.Argon2Algorithm { algorithm, memoryCost?, timeCost? }"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: argon2id/argon2i/argon2d hash ok; memoryCost:4 throws 'Memory cost must be at least 8'; default output m=65536,t=2,p=1"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.password-bcrypt",
+          "api": "Bun.password.hash(password, { algorithm: 'bcrypt', cost?: number })",
+          "what": "Bcrypt option: cost 4-31 (default 10), output MCF $2b$ string; passwords over 72 bytes are SHA-512 pre-hashed.",
+          "replaces": [
+            "bcrypt",
+            "bcryptjs"
+          ],
+          "better": "Interoperable $2b$ Modular Crypt Format output; cost tuning; long passwords are not silently truncated.",
+          "worse": "For >72-byte passwords the SHA-512 pre-hash is non-standard, so hashes differ from bcrypt libraries that truncate; weaker than Argon2id.",
+          "since": "1.0.0",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bcrypt-modular-crypt-format",
+          "tags": [
+            "password",
+            "bcrypt",
+            "options",
+            "mcf"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bcrypt-modular-crypt-format"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Password.BCryptAlgorithm { algorithm: 'bcrypt', cost?: number }"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: hash('hello',{algorithm:'bcrypt',cost:4}) => $2b$04$..."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "hashing",
+      "title": "Native hashing: CryptoHasher, Bun.hash, Bun.sha",
+      "when": "Open when choosing or calling Bun.CryptoHasher/HMAC, Bun.hash variants, or Bun.sha and SHA/MD5 classes.",
+      "entries": [
+        {
+          "id": "bun-crypto:Bun.CryptoHasher",
+          "api": "new Bun.CryptoHasher(algorithm, hmacKey?)",
+          "what": "Incremental cryptographic hasher with 19 algorithms (SHA-2, SHA-3, BLAKE2b/s, RIPEMD-160, MD4/5, shake128/256).",
+          "replaces": [
+            "node:crypto createHash",
+            "node:crypto createHmac"
+          ],
+          "better": "Native in-process hashing; chainable update(), copy(), digest('hex'|'base64') or hashInto, static algorithms list; no npm hash-wasm.",
+          "worse": "Sync only; non-HMAC digest() resets the hasher; HMAC throws if reused after digest(); shake128 digest needs >=16 bytes, shake256 >=32.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-cryptohasher",
+          "tags": [
+            "hash",
+            "sha256",
+            "sha3",
+            "blake2",
+            "ripemd160",
+            "md5",
+            "incremental"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-cryptohasher"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: CryptoHasher, SupportedCryptoAlgorithms (19 values)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.CryptoHasher.algorithms.length === 19; new CryptoHasher('sha256').update('hello world').digest() => Buffer(32); copy() works; .update() returns self; shake128 hashInto min 16 bytes (15 throws), shake256 min 32 bytes (16 throws)"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.CryptoHasher-HMAC",
+          "api": "new Bun.CryptoHasher(algorithm, hmacKey: string | TypedArray)",
+          "what": "Compute HMAC via key as second constructor argument; 16 algorithms (no blake2s256 or shake128/256).",
+          "replaces": [
+            "node:crypto createHmac"
+          ],
+          "better": "Keyed HMAC with the same update/digest encodings; copy() before digest works for branching.",
+          "worse": "digest() consumes the instance: reusing it throws ('HMAC has been consumed and is no longer usable'); no blake2s256/shake HMAC.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#hmac-in-bun-cryptohasher",
+          "tags": [
+            "hash",
+            "hmac",
+            "keyed",
+            "sha256",
+            "blake2"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#hmac-in-bun-cryptohasher"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: CryptoHasher constructor hmacKey?: string | TypedArray"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new CryptoHasher('sha256','secret-key').update('hello world').digest('hex') => 095d5a...; copy() ok; second digest throws HMAC consumed"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.CryptoHasher.hash",
+          "api": "Bun.CryptoHasher.hash(algorithm, input, encoding | hashInto?)",
+          "what": "One-shot static hash: Buffer by default, encoded string given digest encoding, or fills a TypedArray (hashInto).",
+          "replaces": [
+            "node:crypto createHash"
+          ],
+          "better": "No hasher instance needed; supports hex/base64 string output or writing into an existing TypedArray.",
+          "worse": "Sync only; no streaming or HMAC key; shake128 requires a >=16-byte digest buffer and shake256 >=32 bytes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/CryptoHasher#bun.CryptoHasher.hash",
+          "tags": [
+            "hash",
+            "one-shot",
+            "static",
+            "sha256",
+            "buffer"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/reference/bun/CryptoHasher#bun.CryptoHasher.hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: CryptoHasher.hash overloads (Buffer, hashInto, encoding)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: CryptoHasher.hash('sha256','hello world','hex') => b94d27b9934d...cde9; default => Buffer(32); hashInto returns same TypedArray; shake128 accepts 16-byte hashInto (15 throws), shake256 requires 32 (16 throws)"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash",
+          "api": "Bun.hash(data: string | ArrayBufferView | ArrayBuffer | SharedArrayBuffer, seed?: number | bigint): bigint",
+          "what": "Non-cryptographic 64-bit Wyhash of string or buffer with optional seed; Bun.hash.wyhash is the same function.",
+          "replaces": [
+            "wyhash",
+            "hash-wasm"
+          ],
+          "better": "Zero-dependency fast hash for maps/caches; bigint result; supports TypedArray/DataView/ArrayBuffer/SharedArrayBuffer/Blob.",
+          "worse": "Not cryptographic; null/undefined throw, other values coerce to strings; seeds above MAX_SAFE_INTEGER lose precision without bigint.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "wyhash",
+            "non-crypto",
+            "bigint",
+            "seed"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Bun.hash & Hash interface"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.hash('some data here') => 11562320457524636935n; hash(null) throws 'data must be a string, ArrayBuffer, ArrayBufferView or Blob'; hash(123) === hash('123'); hash(true) === hash('true'); hash(9007199254740993) === hash(9007199254740992)"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.adler32",
+          "api": "Bun.hash.adler32(data): number",
+          "what": "32-bit Adler-32 checksum returning a JS number; fast integrity check like zlib.",
+          "replaces": [
+            "adler32"
+          ],
+          "better": "Very fast native checksum over strings and binary buffers; returns a small number without allocation.",
+          "worse": "Weak error detection and no collision resistance; not for security, signatures, or hash tables.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "adler32",
+            "checksum",
+            "non-crypto"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.adler32"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.adler32('data') === 'number'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.crc32",
+          "api": "Bun.hash.crc32(data, seed?: number): number",
+          "what": "32-bit CRC-32 checksum returning a JS number; optional numeric seed.",
+          "replaces": [
+            "crc-32",
+            "node:zlib crc32"
+          ],
+          "better": "Native-speed CRC-32 for file/network integrity without an npm crc package; works on strings and buffers.",
+          "worse": "Detects accidental corruption only; not cryptographic and 32-bit collisions are easy to construct.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "crc32",
+            "checksum",
+            "non-crypto"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.crc32(data, seed?: number): number"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.crc32('data', 1234) === 'number'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.cityHash32",
+          "api": "Bun.hash.cityHash32(data): number",
+          "what": "32-bit CityHash returning a JS number for fast non-cryptographic hashing of strings and buffers.",
+          "replaces": [
+            "cityhash"
+          ],
+          "better": "Fast native 32-bit hash suitable for hash tables and bucketing without a hash-wasm dependency.",
+          "worse": "Not cryptographic; 32-bit output collides easily at scale; use a 64-bit variant for large hash tables.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "cityhash",
+            "cityhash32",
+            "non-crypto"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.cityHash32(data): number"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.cityHash32('data') === 'number'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.cityHash64",
+          "api": "Bun.hash.cityHash64(data, seed?: bigint): bigint",
+          "what": "64-bit CityHash returning a bigint; optional BigInt seed.",
+          "replaces": [
+            "cityhash"
+          ],
+          "better": "64-bit output reduces collisions; optional seed; native speed with no npm dependency.",
+          "worse": "Not cryptographic; result is bigint (not number) so it does not serialize directly to JSON.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "cityhash",
+            "cityhash64",
+            "non-crypto",
+            "bigint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.cityHash64(data, seed?: bigint): bigint"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.cityHash64('data', 1234n) === 'bigint'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.xxHash32",
+          "api": "Bun.hash.xxHash32(data, seed?: number): number",
+          "what": "32-bit xxHash (XXH32) returning a JS number with optional numeric seed.",
+          "replaces": [
+            "xxhashjs",
+            "xxhash-wasm"
+          ],
+          "better": "Fast seeded checksum/hash for binary data; native implementation avoids JS/WASM xxhash packages.",
+          "worse": "Not cryptographic; 32-bit output collides easily for large data sets.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "xxhash",
+            "xxhash32",
+            "non-crypto"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.xxHash32(data, seed?: number): number"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.xxHash32('data', 1234) === 'number'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.xxHash64",
+          "api": "Bun.hash.xxHash64(data, seed?: bigint): bigint",
+          "what": "64-bit xxHash (XXH64) returning a bigint with optional BigInt seed.",
+          "replaces": [
+            "xxhashjs",
+            "xxhash-wasm"
+          ],
+          "better": "Fast 64-bit seeded hash with native speed; bigint result avoids precision loss.",
+          "worse": "Not cryptographic; bigint result is not JSON-serializable without conversion.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "xxhash",
+            "xxhash64",
+            "non-crypto",
+            "bigint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.xxHash64(data, seed?: bigint): bigint"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.xxHash64('data', 1234n) === 'bigint'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.xxHash3",
+          "api": "Bun.hash.xxHash3(data, seed?: bigint): bigint",
+          "what": "64-bit XXH3 (xxHash3) returning a bigint with optional BigInt seed.",
+          "replaces": [
+            "xxhash-wasm",
+            "xxhashjs"
+          ],
+          "better": "XXH3 is built for high throughput on large inputs; native implementation with 64-bit bigint result.",
+          "worse": "Not cryptographic; 64-bit bigint result is not JSON-serializable without conversion.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "xxhash",
+            "xxhash3",
+            "xxh3",
+            "non-crypto",
+            "bigint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.xxHash3(data, seed?: bigint): bigint"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.xxHash3('data', 1234n) === 'bigint'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.murmur32v3",
+          "api": "Bun.hash.murmur32v3(data, seed?: number): number",
+          "what": "32-bit MurmurHash v3 returning a JS number with optional numeric seed.",
+          "replaces": [
+            "murmurhash",
+            "murmurhash3js"
+          ],
+          "better": "Native seeded 32-bit Murmur v3 without a JS murmur package.",
+          "worse": "Not cryptographic; 32-bit output is unsuitable for security or large collision-resistant maps.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "murmur",
+            "murmur32v3",
+            "non-crypto"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.murmur32v3(data, seed?: number): number"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.murmur32v3('data', 1234) === 'number'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.murmur32v2",
+          "api": "Bun.hash.murmur32v2(data, seed?: number): number",
+          "what": "32-bit MurmurHash v2 returning a JS number with optional numeric seed.",
+          "replaces": [
+            "murmurhash",
+            "murmurhash3js"
+          ],
+          "better": "Native seeded 32-bit Murmur v2 for compatibility with existing hashes.",
+          "worse": "Not cryptographic; 32-bit output; v2 differs from MurmurHash3 so pick the matching algorithm.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "murmur",
+            "murmur32v2",
+            "non-crypto"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.murmur32v2(data, seed?: number): number"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.murmur32v2('data', 1234) === 'number'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.murmur64v2",
+          "api": "Bun.hash.murmur64v2(data, seed?: bigint): bigint",
+          "what": "64-bit MurmurHash v2 returning a bigint with optional BigInt seed.",
+          "replaces": [
+            "murmurhash",
+            "murmurhash-native"
+          ],
+          "better": "Native 64-bit Murmur v2 with bigint result for lower collision rates.",
+          "worse": "Not cryptographic; bigint result needs conversion for JSON.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "murmur",
+            "murmur64v2",
+            "non-crypto",
+            "bigint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.murmur64v2(data, seed?: bigint): bigint"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.murmur64v2('data', 1234n) === 'bigint'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.hash.rapidhash",
+          "api": "Bun.hash.rapidhash(data, seed?: bigint): bigint",
+          "what": "64-bit rapidhash returning a bigint with optional BigInt seed; added in Bun 1.3.",
+          "replaces": [
+            "rapidhash",
+            "hash-wasm"
+          ],
+          "better": "Fast, strong non-cryptographic hash built in as a wyhash successor; no npm dependency.",
+          "worse": "Not cryptographic; 64-bit bigint result is not JSON-serializable without conversion.",
+          "since": "1.3.0",
+          "docsUrl": "https://bun.sh/docs/runtime/hashing#bun-hash",
+          "tags": [
+            "hash",
+            "rapidhash",
+            "non-crypto",
+            "bigint",
+            "1.3"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/hashing#bun-hash"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Hash.rapidhash(data, seed?: bigint): bigint"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.hash.rapidhash === 'function'; rapidhash('data', 1234n) returns bigint"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.sha",
+          "api": "Bun.sha(input: string | BufferSource, encoding?: DigestEncoding | hashInto?: TypedArray)",
+          "what": "One-shot SHA-512/256 hash returning a Uint8Array, encoded string, or filling a TypedArray; BoringSSL-backed.",
+          "replaces": [
+            "node:crypto createHash('sha512-256')"
+          ],
+          "better": "Fast one-call SHA-512/256 with no hasher object; supports hex/base64 output and hashInto buffer reuse.",
+          "worse": "Fixed SHA-512/256 algorithm only; use Bun.CryptoHasher for other algorithms or incremental input.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/sha#bun.sha",
+          "tags": [
+            "hash",
+            "sha",
+            "sha512-256",
+            "one-shot",
+            "boringssl"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/reference/bun/sha#bun.sha"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: function sha(input, hashInto?) / sha(input, encoding)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.sha('hello') => Uint8Array(32) e30d87cf...f13a; Bun.sha('hello','hex') matches; hashInto returns same array"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.SHA256",
+          "api": "Bun.SHA256 (also Bun.SHA224, Bun.SHA384, Bun.SHA512, Bun.SHA512_256)",
+          "what": "Incremental SHA-2 class with update/digest/static hash; siblings cover SHA-224, SHA-384, SHA-512, SHA-512/256.",
+          "replaces": [
+            "node:crypto createHash"
+          ],
+          "better": "BoringSSL-backed incremental SHA-2 hashing; digest(encoding) or hashInto; static byteLength per class.",
+          "worse": "Synchronous only; per-class API instead of an algorithm string; use Bun.CryptoHasher for non-SHA-2 algorithms.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/SHA256#bun.SHA256",
+          "tags": [
+            "hash",
+            "sha256",
+            "sha224",
+            "sha384",
+            "sha512",
+            "sha512-256",
+            "incremental"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/reference/bun/SHA256#bun.SHA256"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: SHA224/SHA256/SHA384/SHA512/SHA512_256 classes, CryptoHashInterface"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new Bun.SHA256().update('hello').digest() => Uint8Array(32); typeof Bun.SHA256.hash === 'function'; static byteLength 32"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.SHA1",
+          "api": "Bun.SHA1",
+          "what": "Incremental SHA-1 hash class (20-byte digest; static byteLength 20); legacy algorithm.",
+          "replaces": [
+            "node:crypto createHash('sha1')"
+          ],
+          "better": "Same update/digest/static hash API as other Bun SHA classes; built in without node:crypto.",
+          "worse": "SHA-1 is cryptographically broken; use only for legacy compatibility (git objects, old protocols).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/SHA1",
+          "tags": [
+            "hash",
+            "sha1",
+            "legacy",
+            "incremental"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/reference/bun/SHA1"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: class SHA1 extends CryptoHashInterface<SHA1>, byteLength 20"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new Bun.SHA1().update('hello').digest().length === 20; Bun.SHA1.byteLength === 20"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.MD5",
+          "api": "Bun.MD5",
+          "what": "Incremental MD5 hash class (16-byte digest; static byteLength 16); legacy non-security checksum.",
+          "replaces": [
+            "node:crypto createHash('md5')"
+          ],
+          "better": "Built-in MD5 with update/digest/static hash and digest encoding; avoids node:crypto import.",
+          "worse": "MD5 is cryptographically broken; use only for legacy checksums or compatibility.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/MD5",
+          "tags": [
+            "hash",
+            "md5",
+            "legacy",
+            "incremental"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/reference/bun/MD5"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: class MD5 extends CryptoHashInterface<MD5>, byteLength 16"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new Bun.MD5().update('hello').digest().length === 16"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.MD4",
+          "api": "Bun.MD4",
+          "what": "Incremental MD4 hash class (16-byte digest; static byteLength 16); obsolete legacy algorithm.",
+          "replaces": [
+            "node:crypto createHash('md4')"
+          ],
+          "better": "Included alongside MD5/SHA-1 with the same update/digest API; no npm hash library needed.",
+          "worse": "MD4 is cryptographically broken and rarely used; keep only for legacy protocol compatibility.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/MD4",
+          "tags": [
+            "hash",
+            "md4",
+            "legacy",
+            "incremental"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/reference/bun/MD4"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: class MD4 extends CryptoHashInterface<MD4>, byteLength 16"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new Bun.MD4().update('hello').digest().length === 16"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "secrets-csrf",
+      "title": "OS keychain secrets and CSRF tokens",
+      "when": "Open when storing credentials in the OS keychain with Bun.secrets or issuing/verifying Bun.CSRF tokens.",
+      "entries": [
+        {
+          "id": "bun-crypto:Bun.secrets.get",
+          "api": "Bun.secrets.get({ service: string, name: string }): Promise<string | null>",
+          "what": "Read a credential from the OS keychain (macOS Keychain, Linux libsecret, Windows Credential Manager).",
+          "replaces": [
+            "keytar"
+          ],
+          "better": "OS-encrypted storage outside env/files; returns null when missing; no native addon needed.",
+          "worse": "Experimental; requires the OS secret service (Keychain/libsecret/Credential Manager); local-tool oriented, not for deployment secrets.",
+          "since": "1.3.0",
+          "docsUrl": "https://bun.sh/docs/runtime/secrets#bun-secrets-get-options",
+          "tags": [
+            "secrets",
+            "keychain",
+            "libsecret",
+            "credential-manager",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/secrets#bun-secrets-get-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Bun.secrets.get({service, name}): Promise<string | null>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Object.keys(Bun.secrets) => ['get','set','delete']; get.length === 1"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.secrets.set",
+          "api": "Bun.secrets.set({ service: string, name: string, value: string, allowUnrestrictedAccess?: boolean, persist?: 'local' | 'enterprise' }): Promise<void>",
+          "what": "Store or replace an OS keychain credential; Windows persist scope and macOS allowUnrestrictedAccess options.",
+          "replaces": [
+            "keytar"
+          ],
+          "better": "OS encrypts the value; replaces an existing service/name entry; supports Windows local/enterprise scope and macOS access option.",
+          "worse": "Experimental; max value length varies by platform (typically 2048-4096 bytes); requires OS secret service and short service/name strings.",
+          "since": "1.3.0",
+          "docsUrl": "https://bun.sh/docs/runtime/secrets#bun-secrets-set-options",
+          "tags": [
+            "secrets",
+            "keychain",
+            "libsecret",
+            "credential-manager",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/secrets#bun-secrets-set-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Bun.secrets.set options incl. allowUnrestrictedAccess?, persist?: 'local' | 'enterprise'"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.secrets.set === 'function', length 2"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.secrets.delete",
+          "api": "Bun.secrets.delete({ service: string, name: string }): Promise<boolean>",
+          "what": "Delete a stored credential from the OS keychain; returns true if deleted, false if not found.",
+          "replaces": [
+            "keytar"
+          ],
+          "better": "Boolean result distinguishes a deleted credential from a missing one; delegates removal to the OS keychain.",
+          "worse": "Experimental; returns false when absent; relies on the platform keychain service being available.",
+          "since": "1.3.0",
+          "docsUrl": "https://bun.sh/docs/runtime/secrets#bun-secrets-delete-options",
+          "tags": [
+            "secrets",
+            "keychain",
+            "libsecret",
+            "credential-manager",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/secrets#bun-secrets-delete-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: Bun.secrets.delete({service, name}): Promise<boolean>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.secrets.delete === 'function', length 1"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.CSRF.generate",
+          "api": "Bun.CSRF.generate(secret?: string, options?: { expiresIn?, encoding?, algorithm?, sessionId? }): string",
+          "what": "Generate a signed CSRF token (nonce, issue time, expiry, HMAC); base64url encoding and 24h expiry by default.",
+          "replaces": [
+            "csurf",
+            "csrf"
+          ],
+          "better": "Built-in HMAC CSRF tokens with configurable expiry, encoding, algorithm, and 1.4 sessionId binding; no npm csrf package.",
+          "worse": "Omitting secret uses a per-thread random secret (fails across workers/restarts); omitting sessionId lets tokens replay across users.",
+          "since": "1.3.0",
+          "docsUrl": "https://bun.sh/docs/runtime/csrf#bun-csrf-generate",
+          "tags": [
+            "csrf",
+            "security",
+            "hmac",
+            "token",
+            "session"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/csrf#bun-csrf-generate"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: CSRF.generate(secret?, CSRFGenerateOptions), sessionId?, CSRFAlgorithm"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: generate('my-secret',{sessionId:'u'}) returns ~86-char token; sessionId binding works; hex/base64 and all 6 algorithms verify"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.CSRF.verify",
+          "api": "Bun.CSRF.verify(token: string, options?: { secret?, maxAge?, encoding?, algorithm?, sessionId? }): boolean",
+          "what": "Verify CSRF token HMAC, expiry/optional maxAge, encoding, algorithm and sessionId binding; returns boolean.",
+          "replaces": [
+            "csurf",
+            "csrf"
+          ],
+          "better": "Self-contained HMAC check with maxAge override and 1.4 sessionId binding; no server-side token store required.",
+          "worse": "Encoding/algorithm must match generate(); a token generated without sessionId fails verification when a sessionId is supplied.",
+          "since": "1.3.0",
+          "docsUrl": "https://bun.sh/docs/runtime/csrf#bun-csrf-verify",
+          "tags": [
+            "csrf",
+            "security",
+            "hmac",
+            "token",
+            "verify"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/csrf#bun-csrf-verify"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: CSRF.verify(token, CSRFVerifyOptions)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: valid token true; wrong secret/tampered/expired false; sessionId bound token fails wrong or missing sid; unbound token fails with sid"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:Bun.CSRF-default-secret",
+          "api": "Bun.CSRF.generate() + Bun.CSRF.verify(token) (no secret)",
+          "what": "Omit secret to use a per-thread random default secret; tokens do not survive restarts or cross workers.",
+          "replaces": [],
+          "better": "Zero-config for single-threaded local apps; generate() and verify() share the same per-thread in-memory secret.",
+          "worse": "Tokens fail across workers/restarts/servers; always pass an explicit shared secret in production.",
+          "since": "1.3.0",
+          "docsUrl": "https://bun.sh/docs/runtime/csrf#default-secret",
+          "tags": [
+            "csrf",
+            "default-secret",
+            "per-thread",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/csrf#default-secret"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: CSRF.generate(secret?: string), CSRF.verify options.secret?"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.CSRF.verify(Bun.CSRF.generate()) === true with no secret passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "web-node-crypto",
+      "title": "Web Crypto and node:crypto compatibility",
+      "when": "Open when using crypto.subtle, crypto.getRandomValues, or node:crypto in Bun, or checking supported algorithms.",
+      "entries": [
+        {
+          "id": "bun-crypto:crypto.getRandomValues",
+          "api": "crypto.getRandomValues<T extends ArrayBufferView>(array: T): T",
+          "what": "Fill an integer TypedArray with cryptographically secure random values using the global Web Crypto method.",
+          "replaces": [
+            "node:crypto randomBytes",
+            "node:crypto randomFillSync"
+          ],
+          "better": "Global in Bun (and Node 19+); works with any integer TypedArray; no import; fills in place.",
+          "worse": "Bun 1.5 does not enforce the 65,536-byte quota (QuotaExceededError is unimplemented); synchronous; no callback or promise.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#crypto",
+          "tags": [
+            "crypto",
+            "random",
+            "web-crypto",
+            "getRandomValues"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#crypto"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof crypto.getRandomValues === 'function'; 65,537-byte and 16 MiB Uint8Array fills succeed (nodejs-compat lists QuotaExceededError as not implemented); Float64Array throws TypeMismatchError"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:SubtleCrypto",
+          "api": "crypto.subtle (SubtleCrypto)",
+          "what": "Web Crypto SubtleCrypto: digest, sign/verify, encrypt/decrypt, key import/export/derive, ML-DSA, ML-KEM.",
+          "replaces": [
+            "node:crypto webcrypto",
+            "node:crypto createHash/sign/verify"
+          ],
+          "better": "Built in globally without node:crypto webcrypto or npm crypto libs; BoringSSL-backed; includes SHA3-*, ML-DSA, ML-KEM-768/1024.",
+          "worse": "Missing Ed448, X448, AES-OCB, Argon2*, cSHAKE*, KMAC*, KT128/256, TurboSHAKE*, ML-KEM-512; no supports(); ChaCha20 raw import/export fails.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#subtlecrypto",
+          "tags": [
+            "crypto",
+            "subtle",
+            "web-crypto",
+            "ml-kem",
+            "ml-dsa",
+            "sha3"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#subtlecrypto"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#crypto"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 globals.d.ts: Crypto exposes subtle; no supports() declaration"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof crypto.webcrypto === 'undefined'; crypto.subtle.supports === undefined; SHA-256/SHA3-256 digest ok; Ed25519/X25519/AES-GCM ok; ML-KEM-768/1024 encapsulateKey ok; Ed448/X448/ML-KEM-512 fail NotSupportedError; ChaCha20-Poly1305 generateKey/jwk ok but importKey('raw') fails 'The algorithm is not supported'"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:node:crypto",
+          "api": "import crypto from 'node:crypto' (createHash, createHmac, cipher, KDFs, key pairs, X509, DiffieHellman)",
+          "what": "BoringSSL-backed Node crypto: hashes, HMAC, ciphers, scrypt/pbkdf2, key pairs, X509, DiffieHellman, 1.5 argon2.",
+          "replaces": [
+            "node:crypto"
+          ],
+          "better": "Drop-in for most Node crypto; 1.5 adds argon2/argon2Sync, 62 hashes, case-insensitive digest names, crypto.hash options.",
+          "worse": "BoringSSL gaps: ed448/x448/rsa-pss/dsa/secp256k1, CCM/OCB/XTS ciphers; no encapsulate/decapsulate; setEngine throws; setFips no-op.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-crypto",
+          "tags": [
+            "crypto",
+            "node-crypto",
+            "boringssl",
+            "compat",
+            "argon2"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#node-crypto"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: createHash/createHmac work; crypto.argon2Sync & argon2 functions; getHashes().length === 62; digest('SHA256') works; crypto.webcrypto.subtle exists"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:node:crypto.argon2Sync",
+          "api": "crypto.argon2Sync(algorithm, { message, nonce, parallelism, tagLength, memory, passes }): Buffer",
+          "what": "Node 26-compatible Argon2 KDF (Bun 1.5): hashes message with nonce/params; async crypto.argon2 variant.",
+          "replaces": [
+            "argon2",
+            "node:crypto crypto.argon2"
+          ],
+          "better": "Implemented in Bun 1.5 without a native addon, matching Node 26's crypto.argon2 API; sync and callback async forms.",
+          "worse": "Low-level raw parameters (nonce, memory, passes, parallelism); for password hashing use Bun.password.hash instead.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-crypto",
+          "tags": [
+            "crypto",
+            "argon2",
+            "argon2Sync",
+            "node-crypto",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#node-crypto"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof crypto.argon2Sync === 'function'; argon2Sync('argon2id',{message,nonce:Uint8Array(16),parallelism:1,tagLength:32,memory:8,passes:1}) => Buffer(32)"
+            }
+          ]
+        },
+        {
+          "id": "bun-crypto:node:crypto.hash",
+          "api": "crypto.hash(algorithm, data, { outputEncoding?, outputLength? } | encoding?): string | Buffer",
+          "what": "One-shot node:crypto hash; 1.5 accepts { outputEncoding, outputLength } options (e.g. shake256 custom length).",
+          "replaces": [
+            "node:crypto createHash"
+          ],
+          "better": "No createHash() object needed; 1.5 adds outputEncoding/outputLength options (e.g. shake256) and case-insensitive digest names.",
+          "worse": "Synchronous one-shot only; algorithm coverage follows Bun's node:crypto hash list.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-crypto",
+          "tags": [
+            "crypto",
+            "hash",
+            "node-crypto",
+            "shake256",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#node-crypto"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: crypto.hash('sha256','hello',{outputEncoding:'hex'}) => 2cf24d...; crypto.hash('shake256','hello',{outputEncoding:'hex',outputLength:16}) returns 16-byte hex"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,776 @@
+{
+  "skill": "bun-file-io",
+  "title": "Files, globs, archives & images",
+  "summary": "Bun's native file APIs: lazy BunFile handles, fast Bun.write, incremental writers, globbing, tar/zip archives, and built-in image processing.",
+  "description": "Bun file I/O: `Bun.file`/`BunFile`, `Bun.write` (incl. Response/stream streaming), `FileSink`, `Bun.stdin/stdout/stderr`, `Bun.fileURLToPath`/`Bun.pathToFileURL`, `Bun.Glob`, `Bun.Archive` (tar/zip), `Bun.Image`, `Bun.mmap`, `Bun.ArrayBufferSink`, and `with { type: \"file\" }` imports. Use when reading/writing/copying/streaming files, listing directories with globs, creating/extracting zip or tar archives, resizing/converting images, memory-mapping files, or replacing `node:fs`, `fs-extra`, `sharp`, `tar`, `zip`, or `fast-glob`.",
+  "guidance": [
+    "Prefer `Bun.file(path)` + Blob readers over `fs.readFile*`; use `node:fs` for `mkdir`, `readdir`, `rm`, `cp`, `watch`.",
+    "Prefer `Bun.write(dest, data)`; pass `{ createPath: false }` when a missing parent must fail, and do not rely on `mode` for string writes in 1.5.0.",
+    "Stream large transfers: `Bun.write(path, response)` or `file.writer()`/FileSink instead of buffering; call `flush()`/`end()` to persist.",
+    "Use `new Bun.Glob(pattern).scan({ cwd })` for recursive matching and `fs.glob` for Node-style pattern arrays/exclude; avoid shelling out to `find`.",
+    "Use `Bun.Archive` for tar.gz/zip (zip is new in 1.5.0) and `Bun.Image` for image work; await `bytes()`/`blob()` before putting an image in a `Response`.",
+    "Anchor paths with `new URL(\"./asset\", import.meta.url)` or `Bun.fileURLToPath`; `with { type: \"file\" }` yields an absolute path at runtime and a hashed asset path in bundles.",
+    "`Bun.mmap` is live memory: no empty files, and never truncate or delete a mapped file; prefer `Bun.file` for ordinary reads."
+  ],
+  "related": [
+    {
+      "skill": "bun-code",
+      "kind": "requires",
+      "why": "Path anchoring uses `import.meta.url`/`dir`; runtime utilities and stream helpers live there."
+    },
+    {
+      "skill": "bun-build",
+      "kind": "see-also",
+      "why": "Loaders and `with { type: \"file\" }` asset hashing/`publicPath` are configured in the bundler."
+    },
+    {
+      "skill": "bun-s3",
+      "kind": "see-also",
+      "why": "`Bun.write`, `file.writer()` and `Bun.Image.write` interoperate with `S3File` objects."
+    },
+    {
+      "skill": "bun-http",
+      "kind": "see-also",
+      "why": "`Response(Bun.file)` Range/conditional handling and static routes belong to Bun.serve."
+    },
+    {
+      "skill": "bun-node-compatibility",
+      "kind": "see-also",
+      "why": "`node:fs`, `node:zlib` and other Node module compatibility status is tracked there."
+    }
+  ],
+  "notes": [
+    "`Bun.open` does not exist in Bun 1.5.0: Object.keys(Bun) has no `open` (only `Bun.openInEditor`); opening files is via `Bun.file`, `node:fs`, or `file.writer()`.",
+    "`with { type: \"bytes\" }` returned a Uint8Array in a 1.5.0 runtime probe but is not documented on the loaders page, so only `with { type: \"file\" }` is catalogued.",
+    "Bun.write `mode` behavior was inconsistent in probes: string writes produced 0644 while BunFile-to-path copies honored 0600; entry text avoids claiming universal mode support.",
+    "The file-io docs page also covers FileSystemRouter and data-format loaders (JSON/TOML/YAML/XML/JSON5); those belong to bun-http/bun-build/bun-code and are not duplicated here. `Bun.CryptoHasher` belongs to bun-crypto."
+  ],
+  "references": [
+    {
+      "slug": "files-and-writers",
+      "title": "Files, writers & byte streams",
+      "when": "Working with Bun.file/BunFile, Bun.write, FileSink, stdin/stdout, mmap, ArrayBufferSink, or file import attributes.",
+      "entries": [
+        {
+          "id": "bun-file-io:Bun.file",
+          "api": "Bun.file(path: string | URL | Uint8Array | ArrayBufferLike | number, options?: BlobPropertyBag): BunFile",
+          "what": "Lazy Blob-like handle to a file: accepts path, file: URL, path bytes, or fd; no I/O until read.",
+          "replaces": ["node:fs", "fs.readFile", "fs.open", "fs-extra"],
+          "better": "Lazy reads via `text()/json()/bytes()/stream()`; composes with `Bun.write`, `Response`, and `Bun.s3.file`.",
+          "worse": "Not a Node FileHandle: no positional read/write; use `file.writer()` or `node:fs` for low-level I/O.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file",
+          "tags": ["file", "blob", "bunfile", "read"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts: function file(path: string | URL, options?: BlobPropertyBag): BunFile, plus ArrayBufferLike/Uint8Array and fd number overloads" },
+            { "type": "runtime", "note": "bun -e: Bun.file('/etc/hosts') is a BunFile (Blob); path, URL, Uint8Array path and fd constructors accepted" }
+          ]
+        },
+        {
+          "id": "bun-file-io:BunFile.text",
+          "api": "file.text() / file.json() / file.bytes() / file.arrayBuffer() / file.stream()",
+          "what": "Read a BunFile as string, parsed JSON, Uint8Array, ArrayBuffer, or a web ReadableStream.",
+          "replaces": ["fs.readFile", "fs.readFileSync", "fs/promises readFile"],
+          "better": "Web Blob API with native fast reads; `stream()` yields a native ReadableStream for large files.",
+          "worse": "`text()`/`json()`/`bytes()` load the whole file; `text()` has no encoding option (UTF-8).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file",
+          "tags": ["read", "blob", "stream", "json"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts: BunFile extends Blob with text/json/bytes/arrayBuffer/stream" },
+            { "type": "runtime", "note": "probe: text/json/bytes/arrayBuffer/stream returned expected values; stream() is a ReadableStream" }
+          ]
+        },
+        {
+          "id": "bun-file-io:BunFile.slice",
+          "api": "file.slice(begin?: number, end?: number, contentType?: string): BunFile",
+          "what": "Return a lazy BunFile view of a byte range without opening or copying the file.",
+          "replaces": [],
+          "better": "Zero-copy lazy view; composes with `Bun.write` and `Response` without reading the source first.",
+          "worse": "No validation until read; content type defaults to the source file's MIME type.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file",
+          "tags": ["file", "slice", "blob"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts: BunFile.slice(begin?, end?, contentType?): BunFile overloads" },
+            { "type": "runtime", "note": "probe: slice over a file returned a BunFile reading only the requested byte range" }
+          ]
+        },
+        {
+          "id": "bun-file-io:BunFile.metadata",
+          "api": "file.size: number; file.type: string; file.name?: string; file.lastModified: number",
+          "what": "Lazy metadata on a BunFile: size in bytes, MIME type, path/name, and last-modified time in ms.",
+          "replaces": ["fs.stat", "mime-types"],
+          "better": "No explicit stat call; `type` is inferred from extension; override with `Bun.file(path, { type })`.",
+          "worse": "Per types, `size` is not valid until contents are read once; `type` is extension-guessed (no sniffing).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file",
+          "tags": ["file", "metadata", "mime", "size"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts BunFile: readonly name?, lastModified, size/type via Blob; doc comment: size not valid until read" },
+            { "type": "runtime", "note": "probe: file.type guessed from extension; size/name/lastModified exposed as properties" }
+          ]
+        },
+        {
+          "id": "bun-file-io:BunFile.exists",
+          "api": "await file.exists(): Promise<boolean>; await file.stat(): Promise<fs.Stats>",
+          "what": "Check whether the referenced file exists, or read its Node-compatible fs.Stats.",
+          "replaces": ["fs.existsSync", "fs.stat", "fs.access"],
+          "better": "Async and safe on missing files; a BunFile may point at a nonexistent path without throwing.",
+          "worse": "`stat()` rejects with ENOENT when missing; `exists()` returns false (does not throw).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file",
+          "tags": ["file", "stat", "exists"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts BunFile: exists(): Promise<boolean>; stat(): Promise<fs.Stats>" },
+            { "type": "runtime", "note": "probe: exists() false for missing and true after write; stat() returned Stats" }
+          ]
+        },
+        {
+          "id": "bun-file-io:BunFile.delete",
+          "api": "await file.delete(): Promise<void>; await file.unlink(): Promise<void>",
+          "what": "Delete the file a BunFile references; `delete()` and `unlink()` are equivalent aliases.",
+          "replaces": ["fs.unlink", "fs.rm", "fs-extra.remove"],
+          "better": "One call on the file reference; no path or options object needed.",
+          "worse": "No recursive or force options; use `node:fs` `rm` for directories.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#deleting-files-file-delete",
+          "tags": ["file", "delete", "unlink"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#deleting-files-file-delete" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts BunFile: unlink()/delete(): Promise<void>" },
+            { "type": "runtime", "note": "probe: delete() and unlink() removed the target file and resolved void" }
+          ]
+        },
+        {
+          "id": "bun-file-io:BunFile.write",
+          "api": "await file.write(data: BlobPart | Response | BunFile | ReadableStream, options?: { highWaterMark?: number }): Promise<number>",
+          "what": "Write data to this BunFile's path; equivalent to `Bun.write(file, data)` and returns bytes written.",
+          "replaces": ["fs.writeFile", "fs.promises.writeFile"],
+          "better": "Same fast syscall paths and input types as `Bun.write`, including Response and stream inputs.",
+          "worse": "Takes a destination-backed BunFile; see `Bun.write` caveats for `createPath`/`mode`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#writing-files-bun-write",
+          "tags": ["file", "write"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#writing-files-bun-write" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts BunFile.write(data, options?): Promise<number>" },
+            { "type": "runtime", "note": "probe: file.write('x') wrote content and resolved the byte count" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.write",
+          "api": "Bun.write(dest: string | URL | BunFile, data: string | Blob | TypedArray | ArrayBufferLike | ReadableStream | Response | BunFile | Archive, options?: { mode?: number; createPath?: boolean }): Promise<number>",
+          "what": "Write strings, buffers, blobs, streams, Responses, BunFiles, or Archives to a path; returns bytes written.",
+          "replaces": ["fs.writeFile", "fs.copyFile", "fs-extra.outputFile"],
+          "better": "One API for all payloads; picks the fastest syscall per pair; creates parent dirs (`createPath: true` default).",
+          "worse": "`mode` was not applied to string writes in a 1.5.0 probe; `createPath: true` can silently create dirs on typos.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#writing-files-bun-write",
+          "tags": ["write", "file", "copy", "stream"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#writing-files-bun-write" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Bun.write overloads for Blob/TypedArray/string/Archive/ReadableStream, Response/Request, and BunFile copy; createPath default true" },
+            { "type": "runtime", "note": "probe: string/Uint8Array/Blob/ReadableStream/Response/BunFile/Archive inputs wrote; createPath true created dirs, false gave ENOENT; mode not honored for string writes" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.write-streaming",
+          "api": "await Bun.write(path, response | request | readableStream): Promise<number>",
+          "what": "Stream a Response, Request, or ReadableStream body straight to disk instead of buffering it in memory (1.4.1).",
+          "replaces": ["fs.writeFile + response.arrayBuffer", "stream/promises pipeline"],
+          "better": "1.4.1: a 128 MiB download adds ~4 MB peak memory vs 137 MB in 1.4.0 (blog).",
+          "worse": "Only Response/Request/ReadableStream inputs stream; other payload types are written in one shot.",
+          "since": "1.4.1",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#writing-files-bun-write",
+          "tags": ["write", "stream", "fetch", "memory"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#writing-files-bun-write" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.5#bun-write-path-response-streams-to-disk" },
+            { "type": "runtime", "note": "probe: Bun.write(path, new Response(stream)) wrote all chunks to disk" }
+          ]
+        },
+        {
+          "id": "bun-file-io:BunFile.writer",
+          "api": "file.writer(options?: { highWaterMark?: number }): FileSink; sink.write(chunk); sink.flush(); sink.end(); sink.start(); sink.ref(); sink.unref()",
+          "what": "Incremental buffered file writer: `write()` chunks, `flush()` to disk, `end()` to close; tune `highWaterMark`.",
+          "replaces": ["fs.createWriteStream", "fs.appendFile"],
+          "better": "Synchronous buffered chunk writes with explicit `flush()`/`end()`; no Node stream events; `highWaterMark` tuning.",
+          "worse": "Must `flush()` or `end()` to persist; one writer per file; `end()` finalizes the sink.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#incremental-writing-with-filesink",
+          "tags": ["write", "stream", "filesink", "incremental"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#incremental-writing-with-filesink" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts FileSink: write/flush/end/start/ref/unref; BunFile.writer({ highWaterMark? })" },
+            { "type": "runtime", "note": "probe: writer().write/flush/end worked; start/ref/unref/close present; flush returned flushed byte count" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.stdin",
+          "api": "Bun.stdin: BunFile; Bun.stdout: BunFile; Bun.stderr: BunFile",
+          "what": "Process standard streams exposed as BunFile instances (stdin read-only, stdout/stderr writable).",
+          "replaces": ["process.stdin", "process.stdout", "process.stderr"],
+          "better": "Use Blob/BunFile methods and `Bun.write(Bun.stdout, data)` with zero imports.",
+          "worse": "No interactive TTY controls; use `process.stdin` or `Bun.Terminal` for raw terminal work.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file",
+          "tags": ["stdin", "stdout", "stderr", "terminal", "stream"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/file-io#reading-files-bun-file" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts: stdin/stdout/stderr: BunFile" },
+            { "type": "runtime", "note": "bun -e: Bun.stdin/stdout/stderr instanceof Blob true; Bun.write(Bun.stdout, ...) works" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.mmap",
+          "api": "Bun.mmap(path: string, opts?: { sync?: boolean; shared?: boolean; offset?: number; size?: number }): Uint8Array",
+          "what": "Map a file into a live Uint8Array without copying; writes update the file and reads see file changes.",
+          "replaces": ["mmap-io"],
+          "better": "Zero-copy shared mapping (`shared: true` default); `offset`/`size` window into large files.",
+          "worse": "No empty files (EINVAL); truncating/deleting the file segfaults Bun; `sync` is Linux-only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/mmap",
+          "tags": ["mmap", "memory", "file"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/mmap" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts: mmap(path, opts?: MMapOptions): Uint8Array; shared default true, offset 0, size rest of file" },
+            { "type": "runtime", "note": "probe: writes through mmap view persisted; offset/size window honored; shared default true" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.ArrayBufferSink",
+          "api": "new Bun.ArrayBufferSink(); sink.start(options?); sink.write(chunk); sink.flush(); sink.end()",
+          "what": "Fast incremental writer that builds an ArrayBuffer (or Uint8Array) of unknown size from chunks.",
+          "replaces": ["Buffer.concat"],
+          "better": "Chunked buffering with `stream: true` to flush repeatedly into a WritableStream; no manual resizing.",
+          "worse": "`end()` finalizes the sink; after it no more writes; type docs warn the API may split into Uint8ArraySink.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/streams#bun-arraybuffersink",
+          "tags": ["stream", "buffer", "sink", "memory"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/streams#bun-arraybuffersink" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts class ArrayBufferSink: start/write/flush/end; doc comment notes possible API change" },
+            { "type": "runtime", "note": "probe: start/write/flush/end worked with stream and asUint8Array options" }
+          ]
+        },
+        {
+          "id": "bun-file-io:import-file-attribute",
+          "api": "import assetPath from \"./asset.png\" with { type: \"file\" }",
+          "what": "Import a file as its path: runtime resolves the absolute path; bundler copies it and returns the output path.",
+          "replaces": ["require.resolve + fs.copyFile", "file-loader"],
+          "better": "No manual copying or path resolution; bundler emits hashed assets and honors `publicPath`.",
+          "worse": "Runtime checks the file exists; in a bundle the import is a relative/hashed URL, not the source path.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#file",
+          "tags": ["import", "asset", "bundler", "file"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/bundler/loaders#file" },
+            { "type": "runtime", "note": "probe: bun run returned the absolute path; bun build --outdir emitted a hashed asset and a relative path import" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "glob-and-paths",
+      "title": "Globbing & path conversion",
+      "when": "Scanning directories with patterns, matching paths, using fs.glob compatibility, converting file URLs/paths, or falling back to node:fs.",
+      "entries": [
+        {
+          "id": "bun-file-io:Bun.Glob",
+          "api": "new Bun.Glob(pattern: string)",
+          "what": "Compiled glob pattern object for recursive directory scans (`scan`, `scanSync`) and path matching (`match`).",
+          "replaces": ["fast-glob", "globby", "node:fs readdir recursive"],
+          "better": "Built in; supports `**`, `?`, `[...]`, `{a,b}`, extglob and brace ranges; no npm dependency.",
+          "worse": "One pattern per instance; for a plain non-pattern directory listing use `node:fs.readdir`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/glob#quickstart",
+          "tags": ["glob", "filesystem", "pattern"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/glob#quickstart" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts class Glob: constructor(pattern: string); scan/scanSync/match" },
+            { "type": "runtime", "note": "probe: new Bun.Glob('**/*.ts').scanSync() yielded matching paths" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Glob.scan",
+          "api": "glob.scan(rootOrOptions?: string | { cwd?: string; dot?: boolean; absolute?: boolean; followSymlinks?: boolean; onlyFiles?: boolean; throwErrorOnBrokenSymlink?: boolean }): AsyncIterableIterator<string>; glob.scanSync(...): IterableIterator<string>",
+          "what": "Recursively scan a root/cwd for matching entries as an async iterator; options for dotfiles, absolute, symlinks, onlyFiles.",
+          "replaces": ["fast-glob", "glob", "fs.readdir recursive"],
+          "better": "Streams results lazily (`for await`); `onlyFiles: true` default; `absolute`, `dot`, `followSymlinks` options.",
+          "worse": "Throws ENOTDIR if cwd is not a directory; `scanSync` blocks; one root per call.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/glob#quickstart",
+          "tags": ["glob", "scan", "async", "directory"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/glob#quickstart" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts GlobScanOptions: cwd, dot (false), absolute (false), followSymlinks (false), throwErrorOnBrokenSymlink (false), onlyFiles (true)" },
+            { "type": "runtime", "note": "probe: scan with cwd/dot/absolute/onlyFiles/followSymlinks options exercised; scanSync iterator worked" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Glob.match",
+          "api": "glob.match(path: string): boolean",
+          "what": "Test a path string against the glob pattern in memory; no filesystem access.",
+          "replaces": ["minimatch", "picomatch"],
+          "better": "Same pattern syntax as `scan` with no filesystem I/O; useful for filtering lists and routes.",
+          "worse": "Matches the string as given; no path normalization or existence check.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/glob#quickstart",
+          "tags": ["glob", "match", "pattern"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/glob#quickstart" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Glob.match(str: string): boolean" },
+            { "type": "runtime", "note": "probe: glob.match('index.ts') true/false; '**/*.ts' matched nested path" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Glob-extglob",
+          "api": "new Bun.Glob(\"**/!(*.test).ts\"); new Bun.Glob(\"shard-{1..3}.json\")",
+          "what": "Pattern syntax additions: extended globs (`!(*)`, `@(...)`, `+(...)`) and numeric/char brace ranges (`{1..3}`).",
+          "replaces": ["minimatch extglob", "fast-glob extglob"],
+          "better": "Covers extglob and brace ranges natively; release notes say they also power `--filter`, workspaces and `files` matching.",
+          "worse": "Parentheses outside extglob operators are literal; only the documented pattern grammar is supported.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/glob#a-b-extended-glob-patterns",
+          "tags": ["glob", "extglob", "pattern", "1.5"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/glob#a-b-extended-glob-patterns" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.5#also-new" },
+            { "type": "runtime", "note": "probe: extglob !(*.test).ts and shard-{1..3}.json matched; literal parentheses handled" }
+          ]
+        },
+        {
+          "id": "bun-file-io:fs.glob",
+          "api": "import { glob, globSync, promises } from \"node:fs\"; promises.glob([\"**/*.ts\", \"**/*.js\"], { exclude: [\"node_modules/**\"] })",
+          "what": "Node.js-compatible `fs.glob`, `fs.globSync`, `fs.promises.glob` backed by Bun's glob engine; pattern arrays and `exclude`.",
+          "replaces": ["fast-glob", "globby", "node:fs"],
+          "better": "Drop-in Node 22 API; accepts arrays of patterns and `exclude` patterns; no dependencies.",
+          "worse": "`fs.promises.glob` returns an async iterator, not an array (probe: awaiting it resolves to the iterator).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/glob#node-js-fs-glob-compatibility",
+          "tags": ["glob", "node:fs", "scan"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/glob#node-js-fs-glob-compatibility" },
+            { "type": "runtime", "note": "probe: promises.glob returned an async iterator; array patterns and exclude accepted; globSync worked" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.fileURLToPath",
+          "api": "Bun.fileURLToPath(url: URL | string): string",
+          "what": "Convert a `file://` URL (URL object or string) to an absolute filesystem path.",
+          "replaces": ["node:url fileURLToPath", "url.fileURLToPath"],
+          "better": "Built in; accepts URL or string; no `node:url` import.",
+          "worse": "",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-fileurltopath",
+          "tags": ["url", "path", "file"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/utils#bun-fileurltopath" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts: function fileURLToPath(url: URL | string): string" },
+            { "type": "runtime", "note": "probe: round-tripped with Bun.pathToFileURL" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.pathToFileURL",
+          "api": "Bun.pathToFileURL(path: string): URL",
+          "what": "Convert an absolute filesystem path to a `file://` URL object.",
+          "replaces": ["node:url pathToFileURL", "url.pathToFileURL"],
+          "better": "Built in; returns a URL object; pairs with `Bun.fileURLToPath` and `Bun.file(url)`.",
+          "worse": "",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-pathtofileurl",
+          "tags": ["url", "path", "file"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/utils#bun-pathtofileurl" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts: function pathToFileURL(path: string): URL" },
+            { "type": "runtime", "note": "probe: Bun.pathToFileURL(abs) returned file:// URL; Bun.file(url) accepted it" }
+          ]
+        },
+        {
+          "id": "bun-file-io:node-fs",
+          "api": "import fs from \"node:fs\"; import { mkdir, readdir, copyFile, watch } from \"node:fs/promises\"",
+          "what": "Bun's nearly complete `node:fs`: use it for mkdir, readdir, copyFile, rm, watch — operations Bun.file does not cover.",
+          "replaces": ["node:fs", "fs-extra"],
+          "better": "No Node runtime needed; 98% of Node's fs tests pass (compat docs); sync, callback and promises APIs.",
+          "worse": "`Stats` lacks `Temporal.Instant` getters (`atimeInstant` and friends) per compat docs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-fs",
+          "tags": ["node:fs", "filesystem", "directory", "compat"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#node-fs" },
+            { "type": "runtime", "note": "probe: node:fs/promises readdir/mkdir/stat and fs.glob worked" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "archives",
+      "title": "Tar & zip archives",
+      "when": "Creating, extracting, listing, or reading `.tar`, `.tar.gz`, and `.zip` archives with Bun.Archive, including modes and encrypted zip input.",
+      "entries": [
+        {
+          "id": "bun-file-io:Bun.Archive",
+          "api": "new Bun.Archive(data: Record<string, BlobPart | { data: BlobPart; mode?: number }> | Blob | TypedArray | ArrayBuffer, options?: { format?: \"tar\"; compress?: \"gzip\"; level?: number } | { format: \"zip\"; compress?: \"deflate\" | \"store\" | \"zstd\"; level?: number })",
+          "what": "Create or read tar/tar.gz/zip archives natively: from a file map, or existing bytes/Blob; format is auto-detected on read.",
+          "replaces": ["tar", "tar-fs", "adm-zip", "zip", "unzip"],
+          "better": "No dependencies; multi-threaded; tar gzip levels 1-12; 1.5 adds zip create/extract with deflate/store/zstd.",
+          "worse": "Collection/buffer API: no entry-by-entry streaming; zip password support is read-only; Windows skips symlinks.",
+          "since": "1.3.6",
+          "docsUrl": "https://bun.sh/docs/runtime/archive#creating-archives",
+          "tags": ["archive", "tar", "zip", "compression"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/archive#creating-archives" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.4#also-built-in" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.5#zip-files-in-bun-archive" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Archive/ArchiveOptions/ZipArchiveOptions/ArchiveInput" },
+            { "type": "runtime", "note": "probe: new Bun.Archive from object and from bytes; tar, gzip, zip and store/zstd creation worked" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Archive.write",
+          "api": "await Bun.Archive.write(path, files, options?): Promise<void>; await Bun.write(path, archive)",
+          "what": "Create and write an archive to disk in one call; object input defaults to zip when path ends in `.zip`.",
+          "replaces": ["tar -czf", "zip -r"],
+          "better": "Extension infers format for object maps (`.zip` means zip unless compress is gzip); one await; compression options.",
+          "worse": "Existing `Archive` objects and existing archive data keep their own format; no append/update.",
+          "since": "1.3.6",
+          "docsUrl": "https://bun.sh/docs/runtime/archive#writing-archives-to-disk",
+          "tags": ["archive", "tar", "zip", "write"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/archive#writing-archives-to-disk" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Archive.write static; doc comment: .zip path infers zip for object maps unless compress gzip" },
+            { "type": "runtime", "note": "probe: Archive.write and Bun.write(path, archive) wrote tar/zip; .zip extension inferred zip" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Archive.extract",
+          "api": "await archive.extract(path: string, options?: { glob?: string | string[]; mtime?: boolean }): Promise<number>",
+          "what": "Extract archive entries to a directory (creating it), optionally filter with glob patterns, return entry count.",
+          "replaces": ["tar -xf", "unzip"],
+          "better": "Glob include/`!` exclude filters; restores mtimes by default (`mtime: false` optional); validates paths against escapes.",
+          "worse": "Overwrites existing files; Windows skips symlinks; expansion ratio over 1032x is rejected (zip-bomb guard).",
+          "since": "1.3.6",
+          "docsUrl": "https://bun.sh/docs/runtime/archive#extracting-to-disk",
+          "tags": ["archive", "extract", "tar", "zip"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/archive#extracting-to-disk" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Archive.extract(path, options?: ArchiveExtractOptions): Promise<number>; mtime default true" },
+            { "type": "runtime", "note": "probe: extract returned entry count; glob filter applied; mtime:false accepted; directory entries rejected as expected" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Archive.files",
+          "api": "await archive.files(glob?: string | string[]): Promise<Map<string, File>>",
+          "what": "List archive entries without extracting: a Map of entry path to File; optional glob filter.",
+          "replaces": ["tar -tf", "unzip -l"],
+          "better": "Read entry contents directly in memory; same glob syntax as Bun.Glob; works for tar and zip.",
+          "worse": "Decodes selected entries; no random-access stream; archive expansion ratio guard applies.",
+          "since": "1.3.6",
+          "docsUrl": "https://bun.sh/docs/runtime/archive#get-all-files",
+          "tags": ["archive", "list", "files", "tar", "zip"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/archive#get-all-files" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Archive.files(glob?): Promise<Map<string, File>>" },
+            { "type": "runtime", "note": "probe: files() returned a Map of entries; files('*.txt') filtered" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Archive.bytes",
+          "api": "await archive.bytes(): Promise<Uint8Array>; await archive.blob(): Promise<Blob>",
+          "what": "Serialize an archive to bytes or a Blob using its format and compression settings.",
+          "replaces": ["tar-stream", "archiver"],
+          "better": "Feed `Bun.write`, a `Response`, or an upload directly; no temp file.",
+          "worse": "Materializes the whole archive in memory.",
+          "since": "1.3.6",
+          "docsUrl": "https://bun.sh/docs/runtime/archive#getting-archive-bytes",
+          "tags": ["archive", "bytes", "blob"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/archive#getting-archive-bytes" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Archive.bytes(): Promise<Uint8Array>; blob(): Promise<Blob>" },
+            { "type": "runtime", "note": "probe: bytes()/blob() produced tar and gzipped tar bytes" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Archive.mode",
+          "api": "new Bun.Archive({ \"bin/run.sh\": { data: \"#!/bin/sh\", mode: 0o755 } })",
+          "what": "Set POSIX permissions per entry with `{ data, mode }`; extraction restores modes and mtimes.",
+          "replaces": ["tar --mode", "zip -X chmod"],
+          "better": "Executable bits survive tar/zip round trips; `mode` accepts Unix permission bits (lowest nine bits used).",
+          "worse": "Windows cannot represent POSIX modes and skips symlinks; extraction mtime restore can be disabled.",
+          "since": "1.3.6",
+          "docsUrl": "https://bun.sh/docs/runtime/archive#file-permissions",
+          "tags": ["archive", "permissions", "mode", "tar", "zip"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/archive#file-permissions" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts ArchiveEntryInit { data: BlobPart; mode?: number }" },
+            { "type": "runtime", "note": "probe: mode 0o755 preserved through tar creation and extraction" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Archive-zip",
+          "api": "new Bun.Archive(files, { format: \"zip\", compress: \"deflate\" | \"store\" | \"zstd\", level? }); new Bun.Archive(data, { password?, encoding? })",
+          "what": "1.5 zip support: create and extract `.zip` on several threads; detect format on read; decrypt with `password`.",
+          "replaces": ["adm-zip", "yauzl", "jszip", "zip", "unzip"],
+          "better": "1.5.0: format auto-detected on read; blog benchmark 227 ms create / 153 ms extract vs seconds for 7z, bsdtar, zip.",
+          "worse": "Password is read-only (cannot create encrypted zips); `encoding` option handles legacy non-UTF-8 entry names.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/archive#zip-archives",
+          "tags": ["zip", "archive", "password", "1.5"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/archive#zip-archives" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.5#zip-files-in-bun-archive" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts ZipArchiveOptions compress deflate|store|zstd; ZipArchiveReadOptions password?, encoding?" },
+            { "type": "runtime", "note": "probe: zip create and extract worked; store and zstd compress options accepted; format auto-detected on read" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "images",
+      "title": "Image processing",
+      "when": "Reading image metadata, resizing/converting/encoding images, generating placeholders, clipboard images, or choosing Bun.Image backends.",
+      "entries": [
+        {
+          "id": "bun-file-io:Bun.Image",
+          "api": "new Bun.Image(input: string | ArrayBuffer | TypedArray | Blob, options?: { maxPixels?: number; autoOrient?: boolean }); Bun.file(path).image()",
+          "what": "Chainable image pipeline: decode, auto-orient, resize, rotate/flip, modulate, encode JPEG/PNG/WebP/HEIC/AVIF.",
+          "replaces": ["sharp", "jimp", "imagemagick", "squoosh"],
+          "better": "Built in, no native install; chainables record settings and run off-thread at terminal; 1.38x faster than sharp (blog).",
+          "worse": "HEIC/AVIF need OS codecs; BMP/TIFF/GIF decode-only (first GIF frame); chain order is fixed, not call order.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#input",
+          "tags": ["image", "resize", "encode", "1.4"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#input" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.4#bun-image" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts namespace Image + class Image; Blob.image() exists in globals.d.ts/bun.d.ts" },
+            { "type": "runtime", "note": "probe: Bun.file(img).image() and new Bun.Image; metadata/resize/png/webp/dataurl worked; backend 'system'" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.metadata",
+          "api": "await image.metadata(): Promise<{ width: number; height: number; format: Format }>",
+          "what": "Decode just enough of the header to read width, height and format.",
+          "replaces": ["image-size", "probe-image-size"],
+          "better": "Cheap header probe without allocating pixels; no native dependency.",
+          "worse": "Does not validate full decode; unsupported/corrupt input rejects with `ERR_IMAGE_*` codes.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#metadata",
+          "tags": ["image", "metadata", "dimensions"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#metadata" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.Metadata { width, height, format }" },
+            { "type": "runtime", "note": "probe: metadata() returned width/height/format for generated PNG" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.resize",
+          "api": "image.resize(width: number, height?: number, options?: { fit?: \"fill\" | \"inside\"; withoutEnlargement?: boolean; filter?: Filter }): this",
+          "what": "Set target dimensions (omit height to keep aspect ratio); fit `fill` or `inside`; 10 resampling filters.",
+          "replaces": ["sharp.resize", "jimp.resize", "canvas drawImage"],
+          "better": "SIMD resize kernels; default `lanczos3`; `withoutEnlargement` prevents upscaling; chainable.",
+          "worse": "Only `fill`/`inside` fit modes (no cover/outside); resizing runs when a terminal is awaited.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#resize",
+          "tags": ["image", "resize", "filter"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#resize" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.ResizeOptions: filter (default lanczos3), fit fill|inside (default fill), withoutEnlargement" },
+            { "type": "runtime", "note": "probe: resize(16, 16, { fit: 'inside', ... }) produced expected dimensions" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.rotate",
+          "api": "image.rotate(degrees: number).flip().flop()",
+          "what": "Rotate by multiples of 90 degrees, mirror vertically (`flip`) or horizontally (`flop`).",
+          "replaces": ["sharp.rotate", "sharp.flip", "sharp.flop"],
+          "better": "Chained with resize/modulate; EXIF auto-orient is on by default (`autoOrient: true`).",
+          "worse": "Rotation is limited to multiples of 90 degrees (types); no arbitrary-angle rotation.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#rotate-flip",
+          "tags": ["image", "rotate", "flip"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#rotate-flip" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image: rotate(degrees), flip(), flop(); doc: rotate by multiple of 90" },
+            { "type": "runtime", "note": "probe: rotate/flip/flop chainable and changed output dimensions/bytes" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.modulate",
+          "api": "image.modulate(options: { brightness?: number; saturation?: number }): this",
+          "what": "Adjust brightness and saturation multipliers (1 leaves unchanged; saturation 0 is greyscale).",
+          "replaces": ["sharp.modulate"],
+          "better": "One chained call in the native pipeline; no extra dependency.",
+          "worse": "Only brightness/saturation controls; no hue, contrast or gamma options.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#modulate",
+          "tags": ["image", "modulate", "brightness"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#modulate" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.ModulateOptions { brightness?: number; saturation?: number }" },
+            { "type": "runtime", "note": "probe: modulate({ brightness, saturation }) accepted and altered output" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.jpeg",
+          "api": "image.jpeg(options?: { quality?: number; progressive?: boolean; maxBytes?: number }): this",
+          "what": "Set JPEG output: quality 1-100 (default 80), progressive scan, optional `maxBytes` size budget (1.5).",
+          "replaces": ["sharp.jpeg", "imagemin-mozjpeg"],
+          "better": "1.5 `jpeg({ maxBytes })` lowers quality to fit a byte budget (up to 5 tries, no re-decode).",
+          "worse": "`maxBytes` is a soft target: if no try fits, the smallest one is returned over budget.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#output-formats",
+          "tags": ["image", "jpeg", "encode"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#output-formats" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.5#also-new" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.jpeg quality/progressive/maxBytes; doc: maxBytes soft limit, up to five tries" },
+            { "type": "runtime", "note": "probe: jpeg({ quality, maxBytes }) accepted; tighter maxBytes reduced output size" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.png",
+          "api": "image.png(options?: { compressionLevel?: number; palette?: boolean; colors?: number; dither?: boolean }): this",
+          "what": "Set PNG output: zlib compression level, optional indexed palette quantisation (colors 2-256) and dithering.",
+          "replaces": ["sharp.png", "pngquant", "optipng"],
+          "better": "Built-in palette/indexed PNG with Floyd-Steinberg dither; libspng codec rewritten in Rust for 1.5 (1.5x faster, blog).",
+          "worse": "`dither` only applies with `palette: true`; compression level trades CPU for size.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#output-formats",
+          "tags": ["image", "png", "encode", "palette"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#output-formats" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.png compressionLevel/palette/colors/dither; colors default 256" },
+            { "type": "runtime", "note": "probe: png() and png({ compressionLevel, palette }) produced valid PNG output" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.webp",
+          "api": "image.webp(options?: { quality?: number; lossless?: boolean }): this; image.heic({ quality? }): this; image.avif({ quality? }): this",
+          "what": "Set WebP (lossy/lossless) or HEIC/AVIF output where the OS provides an encoder.",
+          "replaces": ["sharp.webp", "sharp.heif", "cwebp"],
+          "better": "WebP built in with quality/lossless; HEIC/AVIF use OS codecs when present.",
+          "worse": "HEIC/AVIF reject with `ERR_IMAGE_FORMAT_UNSUPPORTED` without OS codecs (e.g. Linux, older Macs).",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#output-formats",
+          "tags": ["image", "webp", "heic", "avif", "encode"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#output-formats" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.webp quality/lossless; heic/avif quality; OS codec error codes" },
+            { "type": "runtime", "note": "probe: webp({ quality, lossless }) and avif worked on macOS; unsupported format rejects with ERR_IMAGE_FORMAT_UNSUPPORTED" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.terminal",
+          "api": "image.bytes(): Promise<Uint8Array>; image.buffer(): Promise<Buffer>; image.blob(): Promise<Blob>; image.toBase64(): Promise<string>; image.dataurl(): Promise<string>; image.write(dest): Promise<number>",
+          "what": "Run the pipeline and return bytes, Buffer, Blob, base64/data URL, or write to path/BunFile/S3File/fd.",
+          "replaces": ["sharp.toBuffer", "sharp.toFile"],
+          "better": "Runs decode/transform/encode on a worker thread; `width`/`height` populate after first terminal; write infers format from extension.",
+          "worse": "As a `Response`/`Request` body the image encodes on the calling thread; await `bytes()`/`blob()` first to avoid blocking.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#terminals",
+          "tags": ["image", "encode", "output", "response"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#terminals" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image terminals: bytes/buffer/toBuffer/write/dataurl/blob/toBase64/metadata; Response body encodes on calling thread" },
+            { "type": "runtime", "note": "probe: bytes/buffer/blob/dataurl/toBase64/write worked; Response(Bun.file.image().png()) set image content-type" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.placeholder",
+          "api": "await image.placeholder(as?: \"dataurl\"): Promise<string>",
+          "what": "ThumbHash-rendered low-quality placeholder of the source image as a small `data:image/png;base64,...` URL.",
+          "replaces": ["thumbhash", "plaiceholder", "blurhash"],
+          "better": "~400-700 byte blur with average colour/aspect for `<img src>` or Next `blurDataURL`; no client decoder.",
+          "worse": "Placeholder is always of the source image, not the resized/re-encoded output.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#placeholders",
+          "tags": ["image", "placeholder", "thumbhash", "lqip"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#placeholders" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.placeholder(as?: 'dataurl'): Promise<string>; ThumbHash-rendered source placeholder" },
+            { "type": "runtime", "note": "probe: placeholder() returned a data:image/png;base64 string" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.clipboard",
+          "api": "Bun.Image.fromClipboard(): Image | null; Bun.Image.hasClipboardImage(): boolean; Bun.Image.clipboardChangeCount(): number",
+          "what": "Read a clipboard image on macOS/Windows, probe whether one exists, and poll a monotone change counter.",
+          "replaces": ["clipboardy"],
+          "better": "Cheap availability probe (`hasClipboardImage`) and change counter avoid reading clipboard on every poll.",
+          "worse": "Linux always returns `null` / `-1`; use `wl-paste`/`xclip` and pass bytes to `new Bun.Image`.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#clipboard",
+          "tags": ["image", "clipboard", "macos", "windows"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#clipboard" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.fromClipboard/hasClipboardImage/clipboardChangeCount; Linux null/-1 documented" }
+          ]
+        },
+        {
+          "id": "bun-file-io:Bun.Image.backend",
+          "api": "Bun.Image.backend: \"system\" | \"bun\"",
+          "what": "Process-global codec backend: `system` (OS codecs/Accelerate/ImageIO) or `bun` (static codecs + Highway).",
+          "replaces": [],
+          "better": "`system` uses Accelerate/vImage and OS HEIC/AVIF on macOS/Windows; `bun` gives byte-identical output across OSes.",
+          "worse": "Switching backend changes encoded JPEG/PNG/WebP bytes; `bun` rejects HEIC/AVIF; applies when pipelines are scheduled.",
+          "since": "1.3.14",
+          "docsUrl": "https://bun.sh/docs/runtime/image#platform-backends",
+          "tags": ["image", "backend", "codec", "platform"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/image#platform-backends" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts Image.backend: 'system' | 'bun'; doc explains system vs bun codecs" },
+            { "type": "runtime", "note": "probe: Bun.Image.backend === 'system' on macOS" }
+          ]
+        }
+      ]
+    }
+  ]
+}

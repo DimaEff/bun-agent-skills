@@ -1,0 +1,187 @@
+{
+  "skill": "bun-backend-test",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 28,
+    "confirmed": 28,
+    "fixed": 0,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-backend-test:ephemeral-port",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#api-server-setup; probe: Bun.serve({ port: 0 }) yields server.port > 0 and server.url http://localhost:<port>/. Docs lifecycle example uses a startServer placeholder, so entry correctly points at Bun.serve.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:server-lifecycle",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#api-server-setup beforeAll/afterAll example (placeholder helpers); probe confirmed real server start in beforeAll and stop(true) in afterAll.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:network-fetch",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#api-server-setup fetch(new URL(path, server.url)) pattern; probe real fetch against routes returned expected JSON.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:server-fetch-caveat",
+      "verdict": "confirmed",
+      "notes": "Probe: server with routes and fetch handler; server.fetch(new Request('http://localhost/api/hello')) returned the fetch fallback instead of dispatching the route, while real fetch hit the route. Claim confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:route-handler-call",
+      "verdict": "confirmed",
+      "notes": "Probe: routes handler received (req, srv) with srv.upgrade function; reversed (server, req) args would fail server.upgrade is not a function; direct handler call bypasses Bun.serve routing. Claim confirmed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:websocket-test",
+      "verdict": "confirmed",
+      "notes": "Probe: route '/ws': (req, srv) => srv.upgrade(req) plus WebSocket client on ws://localhost:<port>/ws echoed message; Bun.serve needs a websocket handler object (probe confirmed).",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:streaming-test",
+      "verdict": "confirmed",
+      "notes": "Probe: route returned ReadableStream; res.body.getReader() + TextDecoder read streamed chunks from fetch against Bun.serve.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:request-ip-test",
+      "verdict": "confirmed",
+      "notes": "Probe: server.requestIP(req) returned { address: '::1', family: 'IPv6', port } inside a route handler.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:server-fixture",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#fixtures and bun-v1.5#vitest-compatibility test.extend server fixture with Bun.serve({port:0}) and stop; probes confirmed fixture setup/teardown; bun-types Bun.Server type exists.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:worker-resources",
+      "verdict": "confirmed",
+      "notes": "docs parallel#worker-environment and probe: under --parallel=2 workers saw BUN_TEST_WORKER_ID/JEST_WORKER_ID/VITEST_POOL_ID/VITEST_WORKER_ID set; without --parallel only VITEST_* = '1' and BUN_TEST_WORKER_ID/JEST_WORKER_ID are unset. Duplicates bun-test:worker-env (see metaIssues).",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:concurrent-server-tests",
+      "verdict": "confirmed",
+      "notes": "docs test#concurrent-test-execution live; probe confirmed test.concurrent/test.serial modes; overlaps bun-test:test.concurrent/--concurrent entries.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:integration-timeout",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#timeouts live: timeout arg, { timeout }, --timeout flag (default 5000ms); duplicates bun-test:timeouts/timeout-flag.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:preload-db-migrations",
+      "verdict": "confirmed",
+      "notes": "docs configuration#preload-scripts live: preload runs before every test file; --isolate re-runs preload per file; beforeAll/afterAll usable inside preload (lifecycle global setup docs).",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:sqlite-memory",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#database-setup pattern; bun-types sqlite Database accepts ':memory:'; probes created, migrated and closed per-test in-memory DB.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:sqlite-fixture",
+      "verdict": "confirmed",
+      "notes": "docs writing-tests#fixtures test.extend DB fixture; bun-v1.5#vitest-compatibility; probe passed fixture setup/use/close with :memory: Database.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:sqlite-temp-file",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#database-setup; probe created tmpdir SQLite file with worker/random name, closed it and deleted via Bun.file(path).delete().",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:aroundEach-transaction",
+      "verdict": "confirmed",
+      "notes": "docs lifecycle#wrapping-tests and bun-types use aroundEach(async runTest => { await db.transaction(runTest); }); bun:sqlite db.transaction callback must be synchronous, so only async-capable DB wrappers work (entry worse).",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:bun-sql-memory",
+      "verdict": "confirmed",
+      "notes": "Probe: new Bun.SQL('sqlite://:memory:') ran CREATE/INSERT/SELECT and close(); Bun.SQL.SQLite is undefined; statics are error classes (SQL/MySQL/Postgres/SQLite errors) and camel/pascal/kebab helpers only; docs lifecycle#database-setup; since 1.4.4 per release notes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:mock-bun-sqlite",
+      "verdict": "confirmed",
+      "notes": "Probe: mock.module('bun:sqlite', () => ({ Database: Fake })) made importers receive the fake Database class and method; docs mocks#module-mocks-with-mock-module.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:mock-bun-global-limitation",
+      "verdict": "confirmed",
+      "notes": "Probe: mock.module('bun', () => ({ SQL: Fake })) left both import('bun').SQL and global Bun.SQL as the real SQL class; docs mocks#module-mocks-with-mock-module; limitation confirmed for Bun 1.5.0.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:mock-external-service",
+      "verdict": "confirmed",
+      "notes": "docs mocks#mocking-external-dependencies and bun-v1.5#vi-mock-and-jest-mock-are-hoisted; probes confirmed hoisted vi.mock/jest.mock and vi.hoisted factory values.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:external-http-fake-server",
+      "verdict": "confirmed",
+      "notes": "docs mocks#mocking-external-dependencies; probe used a local Bun.serve port-0 fake server over real fetch.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:stub-fetch",
+      "verdict": "confirmed",
+      "notes": "docs mocks#stubs-and-waiting and bun-v1.5#vitest-compatibility; probe vi.stubGlobal('fetch', vi.fn(...)) and vi.unstubAllGlobals worked.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:env-isolation",
+      "verdict": "confirmed",
+      "notes": "docs runtime-behavior#environment-variables; probe confirmed .env.test auto-loaded and NODE_ENV=test; vi.stubEnv/unstubAllEnvs present (1.5).",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:isolate-modules-backend",
+      "verdict": "confirmed",
+      "notes": "docs parallel#isolate-modules and bun-v1.5#bun-test-isolate-is-faster; probes --isolate and --isolate=modules passed; built-in module exports shared in modules mode.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:json-api-snapshots",
+      "verdict": "confirmed",
+      "notes": "docs snapshots#basic-snapshots, #property-matchers and #file-snapshots; probes confirmed snapshot creation and property matchers; 1.5 reads Jest/Vitest .snap files.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:test-bun-cron",
+      "verdict": "confirmed",
+      "notes": "docs dates-times#choose-what-to-fake states Bun.cron follows the fake clock when setTimeout is faked; runtime only confirmed typeof Bun.cron === 'function' (no full cron fake-clock probe).",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend-test:global-preload-mocks",
+      "verdict": "confirmed",
+      "notes": "docs mocks#when-to-use-preload: preload mocks apply to every file; --isolate re-runs preloads; probe confirmed --preload mocks ran before test files.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "Bun.serve and Bun.SQL APIs are owned by bun-http and bun-sql, but entries for Bun.serve (ephemeral-port, server-lifecycle, network-fetch, server-fetch-caveat, route-handler-call, websocket-test, streaming-test, request-ip-test) and Bun.SQL (bun-sql-memory) must link generic lifecycle anchors (#api-server-setup, #database-setup) because the docs examples use placeholder helpers. Keep these as pattern entries with the ownership pointer in worse (most already have it) rather than growing full API reference content here.",
+    "Cross-skill duplication with bun-test: `worker-resources` duplicates `bun-test:worker-env` (same four env vars, same #worker-environment anchor); `concurrent-server-tests` duplicates `bun-test:test.concurrent`/`concurrent-flag`; `integration-timeout` duplicates `bun-test:timeouts`/`timeout-flag`; `isolate-modules-backend` overlaps `bun-test:isolate-modules`; `json-api-snapshots` overlaps the bun-test snapshot entries; `global-preload-mocks` overlaps bun-test preload/mocks entries. Keep them as application patterns with a pointer or merge into bun-test.",
+    "`test-bun-cron`: the claim that Bun.cron follows the fake clock is sourced from the dates-times docs; the runtime probe only confirmed typeof Bun.cron === 'function'. Add a fake-clock probe or keep the docs citation explicit.",
+    "`aroundEach-transaction`: docs/types show `aroundEach(async runTest => { await db.transaction(runTest); })`, which only works with an async-capable DB wrapper — bun:sqlite's db.transaction callback must be synchronous. Consider naming an async SQL client in the api example so readers don't copy it onto bun:sqlite.",
+    "Evidence hygiene: several entries cite bare https://bun.sh/blog/bun-v1.5 for 1.5.0 claims even though section anchors exist (#vitest-compatibility, #vi-mock-and-jest-mock-are-hoisted, #bun-test-isolate-is-faster); anchor them or label as general blog citations."
+  ]
+}

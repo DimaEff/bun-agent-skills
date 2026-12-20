@@ -1,0 +1,241 @@
+{
+  "skill": "bun-ssr",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 13,
+    "confirmed": 9,
+    "fixed": 4,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-ssr:HTMLBundle",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/http/server#html-imports and fullstack#html-imports-as-routes live; fullstack says AOT HTML bundling as of v1.2.17 and plugins work in Bun.build JS API but not yet CLI; runtime import page from index.html served production hashed chunk and dev script with --hot.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ssr:html-routes",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs fullstack#html-routes and html-static#single-page-apps-spa live; runtime routes {'/': page, '/api/*': handler} served HTML and API; per-method maps on HTML routes follow same Routes type; dev vs prod error behavior verified.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ssr:html-processing",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs html-static#what-gets-processed and fullstack#html-processing-example live; runtime HTML import bundled app.ts/CSS into hashed chunks; bunfig [serve.static] cssTarget/env/sourcemap docs verified.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ssr:react-renderToReadableStream",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs guides/ecosystem/ssr-react live; runtime react@19.3.1/react-dom@19.3.1 renderToReadableStream returned ReadableStream accepted by Response (200 '<h1>Hello SSR</h1>'); react-dom/server.browser fallback export exists.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ssr:react-hydrateRoot",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime react-dom@19.3.1 exports hydrateRoot (function) from react-dom/client; react-dom/server renderToString also available. Docs gap confirmed: no hydrateRoot mention anywhere in Bun docs (only a lint rule), so guide ssr-react remains closest live page and fullstack#react-integration is cited; worse accurately says docs have no hydrateRoot section.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ssr:ssr-fetch",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs fullstack#current-limitations live (no built-in SSR API/framework adapter; docs state SSR is not built in); runtime Bun.serve fetch returning Response(stream) served 200 text/html. Worse 'auto-discovery API routes and SSR helpers not implemented' consistent with limitations.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ssr:dev-mode",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs fullstack#development-mode and #development-mode-features live; v1.5 release notes production default unless --hot/--watch and NODE_ENV=development not enabling dev; runtime bun --hot -> development true + dev script; plain bun / NODE_ENV=development -> false.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ssr:dev-options",
+      "verdict": "fixed",
+      "notes": "Fixed what/better/worse: raw claimed hmr:false stops hot reload/rebundling/Origin checks and caches assets like production. Probes show hmr:false still rebundles on each request, serves unminified/mapped hashed assets without immutable caching, keeps the error overlay, and disables the entire Host check (docs: 'no dev server, and no Host check'); docs say console logs use the existing HMR WebSocket, so console:true needs HMR. Docs advanced config + html-static console section verified.",
+      "corrected": {
+        "id": "bun-ssr:dev-options",
+        "api": "Bun.serve({ development: { hmr?: boolean; console?: boolean } })",
+        "what": "Tune dev mode: `hmr: false` disables HMR/dev server and Host check; `console: true` echoes browser logs.",
+        "replaces": [
+          "browser-sync",
+          "vite console plugins"
+        ],
+        "better": "`hmr: false` keeps source maps, unminified assets, error overlay and per-request rebundling; `console: true` echoes logs over HMR.",
+        "worse": "Only active in development mode; `console: true` needs HMR (not with `hmr: false`); `hmr: false` gets no production asset caching.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler/fullstack#advanced-development-configuration",
+        "tags": [
+          "development",
+          "hmr",
+          "console",
+          "options"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/fullstack#advanced-development-configuration"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/html-static#echo-console-logs-from-browser-to-terminal"
+          },
+          {
+            "type": "runtime",
+            "note": "development:{hmr:false,console:true} probe: server.development true, no /_bun/client dev script, __bun dev attrs absent, Host evil.com 200 (no Host check), hashed but unminified JS/CSS with SourceMap header + .map, no immutable Cache-Control, errors still served ~50 KB dev overlay, asset chunk hash changed after editing app.ts (rebundled every request); console logs travel over the HMR WebSocket (docs)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-ssr:html-dev-vs-prod",
+      "verdict": "fixed",
+      "notes": "Fixed evidence URL: runtime/http/error-handling#error-handling anchor does not exist (only #error-callback); changed to bare page. Development vs production feature matrix, NODE_ENV/--hot matrix and runtime output verified.",
+      "corrected": {
+        "id": "bun-ssr:html-dev-vs-prod",
+        "api": "bun server.ts (production) vs bun --hot server.ts (development) vs NODE_ENV=production bun --hot server.ts (production)",
+        "what": "HTML routes: prod bundles minified, no HMR/source maps; dev bundles fresh, unminified, mapped, hot-reloaded.",
+        "replaces": [
+          "NODE_ENV branching between dev middleware and production build output"
+        ],
+        "better": "Bun 1.5 treats plain `bun server.ts` as production automatically; `NODE_ENV=production` forces production even when `--hot` is passed.",
+        "worse": "Breaking vs 1.4: scripts relying on NODE_ENV or no flags for dev now serve production HTML; NODE_ENV=development does not turn dev mode on.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/bundler/fullstack#development-vs-production",
+        "tags": [
+          "production",
+          "development",
+          "breaking",
+          "html"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/fullstack#development-vs-production"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/error-handling"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+          },
+          {
+            "type": "runtime",
+            "note": "plain bun: prod 249-char HTML, minified hashed chunks, no SourceMap; bun --hot: 561-char HTML with /_bun client script, SourceMap header + .map; NODE_ENV=development bun -> prod; NODE_ENV=production bun --hot -> prod"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-ssr:error-overlay",
+      "verdict": "fixed",
+      "notes": "Fixed worse/what/better: dev overlay is not limited to HTML routes — docs show it for a throwing fetch handler and probes returned the overlay for HTML route errors, fetch fallback errors, and a fetch-only server in development mode. Fixed dead evidence anchor runtime/http/error-handling#error-handling -> bare page. docsUrl blog v1.4.4 anchor valid; since pre-1.5 kept because the overlay predates 1.4.4 (redesign in 1.4.4 gives grouping/themes).",
+      "corrected": {
+        "id": "bun-ssr:error-overlay",
+        "api": "development mode browser error page; Bun.serve({ error }) overrides it",
+        "what": "Dev error page: message, stack, source context for uncaught errors; redesigned in 1.4.4 (grouping, themes).",
+        "replaces": [
+          "webpack error-overlay plugins",
+          "vite-error-overlay",
+          "react-error-overlay"
+        ],
+        "better": "Built into the dev server for handler errors; production stays a plain 500; a custom `error` handler response replaces it.",
+        "worse": "Shown for any uncaught handler error in dev (fetch fallback and fetch-only too); production returns plain 500; details in release notes.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/blog/release-notes/bun-v1.4.4#redesigned-error-overlay-in-the-dev-server",
+        "tags": [
+          "development",
+          "errors",
+          "overlay",
+          "devserver"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#redesigned-error-overlay-in-the-dev-server"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#redesigned-error-overlay"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/error-handling"
+          },
+          {
+            "type": "runtime",
+            "note": "development:true server: HTML route error and fetch-fallback error both -> 500 text/html ~50 KB overlay containing message; fetch-only server (no HTML routes) with development:true -> same overlay; production (default/development:false) -> 500 text/plain 21 B 'Something went wrong!'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-ssr:allowedHosts",
+      "verdict": "fixed",
+      "notes": "Fixed what/better/worse: docs say the Host check runs only when HMR is on and covers HTML routes, bundled /_bun/* assets and the HMR WebSocket; hmr:false disables the dev server and Host check entirely (probe: allowedHosts+hmr:false let evil.com through); HMR WebSocket Origin check is separate and unchanged by allowedHosts. since 1.5.0 verified via v1.5 release notes (#50402). Detail: probe confirms API/fetch-only responses are not Host-gated.",
+      "corrected": {
+        "id": "bun-ssr:allowedHosts",
+        "api": "development: { allowedHosts?: string[] | true } / bunfig [serve.static] allowedHosts = [\"mybox.local\", \".ngrok-free.app\"]",
+        "what": "Dev host allow-list: localhost, *.localhost, IPs, own hostname by default; other Hosts get 403 on HTML routes, /_bun/* assets, HMR WS.",
+        "replaces": [
+          "manual Host header allow-list middleware for dev servers"
+        ],
+        "better": "Built-in 1.5 DNS-rebinding protection that permits tunnels/LAN via allowedHosts; leading `.` matches subdomains; `true` disables the check.",
+        "worse": "Only applies while HMR is on; `hmr: false` disables Host checks; HMR WebSocket Origin check is separate and unaffected by allowedHosts.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/bundler/fullstack#allowed-hosts",
+        "tags": [
+          "development",
+          "security",
+          "hosts",
+          "devserver"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/fullstack#allowed-hosts"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/html-static#reach-the-dev-server-by-another-name"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5"
+          },
+          {
+            "type": "runtime",
+            "note": "development:{allowedHosts:['example.com']}: HTML route Host evil.com -> 403, example.com -> 200; allowedHosts:['.example.com'] allowed a.example.com/example.com/a.b.example.com, blocked evil.com; allowedHosts:true -> evil.com 200; API route /api/* with Host evil.com -> 200; fetch-only dev server ignored allowedHosts (evil.com 200); allowedHosts+hmr:false -> evil.com 200"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-ssr:aot-bundling",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs fullstack#ahead-of-time-bundling-recommended (since v1.2.17, bun build/Bun.build --target=bun --production) and #production-build live; plugins apply in Bun.build but not yet CLI; sourcemaps off by default per bundler docs; runtime prod bundle produced hashed immutable assets without SourceMap.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ssr:runtime-bundling",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs fullstack#runtime-bundling live (lazily bundles on first request to .html, caches in memory until restart, enables Cache-Control/ETag, minifies); runtime plain bun prod served hashed immutable minified chunks/cached build, no SourceMap header or sourceMappingURL.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "Ownership duplicate (dev error overlay): SCHEMA #15 assigns the 'development error overlay' to bun-frontend, and bun-ssr:error-overlay covers the same feature. Recommend bun-frontend canonically own it and bun-ssr drop the entry or keep a pointer; if retained, the corrected entry here fixes two wrong claims (overlay is not HTML-routes-only; hmr:false/Host details) and the dead evidence anchor.",
+    "Ownership overlap (1.5 production defaults): bun-ssr:dev-mode and html-dev-vs-prod restate the cross-cutting 1.5 Bun.serve/build production default that bun-backend:production-defaults (canonical) and bun-node-compatibility also cover. Keep HTML/route-specific output differences in bun-ssr and reference bun-backend rather than duplicating deploy-default claims.",
+    "Docs anchor audit: all raw URLs round-tripped against live pages; the only dead anchor was runtime/http/error-handling#error-handling (only #error-callback exists), used by html-dev-vs-prod and error-overlay — fixed to bare page. error-overlay docsUrl stays https://bun.sh/blog/release-notes/bun-v1.4.4#redesigned-error-overlay-in-the-dev-server (live anchor, blog-only per SCHEMA fallback) and bun-v1.5#redesigned-error-overlay is live. hydrateRoot has no section in any Bun doc (only a lint mention): guide https://bun.sh/docs/guides/ecosystem/ssr-react remains the closest live page and the entry says so; fullstack#react-integration covers React integration. aot-bundling since 1.2.17 matches fullstack docs ('As of Bun v1.2.17').",
+    "dev-options correction summary: hmr:false does NOT stop rebundling (asset hash changed on edit during probe), does NOT cache like production (no immutable Cache-Control), does keep source maps/unminified assets/error overlay, and disables the entire Host check (evil Host returned 200); docs add that console logs go over the HMR WebSocket. Keep guidance wording aligned: '--hot server.ts or development: true' also works via --watch, and allowedHosts 403 gating applies to HTML routes, /_bun/* assets and HMR WS (not fetch-only/API routes); with hmr:false there is no Host check.",
+    "Raw top-level notes verification: no built-in SSR API/framework adapter confirmed (docs fullstack Current Limitations); [serve.static] plugins/env/sourcemap/cssTarget remain pointers to bun-config (no separate entries); hydrateRoot docs gap confirmed; error-overlay SCHEMA fallback blog anchor confirmed. Overlap with bun-frontend noted above.",
+    "Related/guidance: related mixes requires bun-http and see-also bun-config/bun-build/bun-frontend/bun-backend (5 links, within schema 2-5). Guidance correctly emphasizes bun-backend for production ops; suggest replacing 'non-allowed Hosts get 403 on HTML routes and HMR' with the docs-accurate 'HTML routes, /_bun/* assets and HMR WebSocket (only while HMR is on)' and noting production 500 body is plain 'Something went wrong!'."
+  ]
+}

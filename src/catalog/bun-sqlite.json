@@ -1,0 +1,1381 @@
+{
+  "skill": "bun-sqlite",
+  "title": "bun:sqlite synchronous SQLite driver",
+  "summary": "Bun's built-in synchronous SQLite3 driver: Database, cached Statements, transactions, UDFs, update hooks, serialization and typed errors.",
+  "description": "Synchronous SQLite3 access via bun:sqlite: new Database() with readonly/create/readwrite/strict/safeIntegers options, db.query()/db.prepare(), Statement .get/.all/.run/.values/.raw/.iterate/.as/.finalize, positional and named bindings, transactions and savepoints, WAL pragmas, user-defined functions and aggregates, update hooks, serialize/deserialize, close/using, SQLiteError and SQLite constants. Use when a task mentions bun:sqlite, better-sqlite3, SQLite, :memory:, WAL, prepared statements, db.query, SQLITE_CONSTRAINT, or embedded/edge persistence in Bun.",
+  "guidance": [
+    "Prefer `db.query(sql)` for repeated parameterized SQL (cached Statement) and `db.prepare(sql)` for one-off or re-entrant SQL; never re-run a `db.query()` statement inside its own `.iterate()` loop.",
+    "Keep transactions synchronous: `db.transaction(fn)` must not be `async` — code after an `await` runs outside the transaction.",
+    "Bind values with positional args (`?`) or a named object (`$name`/`:name`/`@name`, prefix optional); never interpolate user input into SQL text.",
+    "Enable WAL mode with `db.run(\"PRAGMA journal_mode = WAL;\")` for concurrent readers; clean macOS sidecar files with `fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0)`.",
+    "Use `:memory:` databases in tests, and `using db = new Database(...)` or `db.close(true)` in teardown.",
+    "New in 1.4.4: `db.function()`/`db.aggregate()` and `onInsert`/`onUpdate`/`onDelete` hooks run JS inside SQLite; they cannot query the same Database while executing.",
+    "Set `{ safeIntegers: true }` (or `stmt.safeIntegers(true)`) when 64-bit integers may exceed 2^53 — values become `bigint`.",
+    "Catch `SQLiteError` and branch on `err.code` (e.g. `SQLITE_CONSTRAINT_UNIQUE`), `err.errno` or `err.byteOffset`."
+  ],
+  "related": [
+    {
+      "skill": "bun-sql",
+      "kind": "see-also",
+      "why": "Bun.SQL offers a Promise-based SQLite adapter plus Postgres/MySQL/MariaDB through one tagged-template API."
+    },
+    {
+      "skill": "bun-backend-test",
+      "kind": "see-also",
+      "why": "Per-test :memory: databases and cleanup patterns for backend tests."
+    },
+    {
+      "skill": "bun-node-compatibility",
+      "kind": "see-also",
+      "why": "node:sqlite DatabaseSync and better-sqlite3 compatibility notes."
+    }
+  ],
+  "references": [
+    {
+      "slug": "database",
+      "title": "Database, lifecycle, pragmas & transactions",
+      "when": "When opening or closing a SQLite database, choosing access options, running SQL, configuring WAL/pragmas, managing transactions, serializing, or loading extensions.",
+      "entries": [
+        {
+          "id": "bun-sqlite:Database",
+          "api": "new Database(filename?: string, options?: number | DatabaseOptions)",
+          "what": "Open or create a SQLite3 database; ':memory:', '' or no filename opens an in-memory database.",
+          "replaces": [
+            "better-sqlite3",
+            "sqlite3",
+            "node:sqlite DatabaseSync"
+          ],
+          "better": "Built into Bun; docs benchmark ~3–6x faster than better-sqlite3 for reads; `using` calls close(true).",
+          "worse": "Synchronous only — blocks the event loop during long queries; macOS system SQLite disables extensions.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#database",
+          "tags": [
+            "sqlite",
+            "database",
+            "memory"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#database"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: Database @since v0.0.83; constructor(filename?, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new Database(':memory:') works; db.filename === ':memory:'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.open",
+          "api": "Database.open(filename: string, options?: number | DatabaseOptions): Database",
+          "what": "Static factory equivalent to `new Database(filename, options)`.",
+          "replaces": [],
+          "better": "Explicit factory for creating a Database without `new`.",
+          "worse": "",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#database",
+          "tags": [
+            "sqlite",
+            "constructor"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#database"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts line 141: static open(filename, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Database.open(':memory:') returned a usable Database"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:DatabaseOptions",
+          "api": "new Database(path, { readonly?, create?, readwrite? } | SQLITE_OPEN_* flags)",
+          "what": "Access-mode options: readonly, create, readwrite, or numeric SQLITE_OPEN_* flags; default is readwrite + create.",
+          "replaces": [
+            "better-sqlite3 options",
+            "sqlite3 OPEN_* constants"
+          ],
+          "better": "Contradictory options throw TypeError; `create: false` refuses to create a missing file.",
+          "worse": "`{ readonly: true, create: true }` is an error (read-only implies not create/readwrite).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#database",
+          "tags": [
+            "sqlite",
+            "options",
+            "readonly"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#database"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: DatabaseOptions {readonly?, create?, readwrite?, safeIntegers?, strict?}"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: {readonly:true, create:true} threw TypeError; readonly write threw SQLITE_READONLY errno 8; numeric flags worked"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:strict",
+          "api": "new Database(path, { strict: true })",
+          "what": "Strict parameter mode: a missing bound parameter throws instead of binding NULL.",
+          "replaces": [
+            "better-sqlite3 strict option"
+          ],
+          "better": "Catches missing named keys early; with both prefixed and unprefixed keys, the unprefixed key wins.",
+          "worse": "Default is non-strict, where missing parameters silently bind NULL.",
+          "since": "1.1.14",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#strict-mode",
+          "tags": [
+            "sqlite",
+            "parameters",
+            "options"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#strict-mode"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: strict option @since v1.1.14"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: strict DB binding {} to SELECT $a threw 'Missing parameter \"a\"' ; non-strict bound NULL"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:import-attribute",
+          "api": "import db from \"./mydb.sqlite\" with { type: \"sqlite\" }",
+          "what": "Import a SQLite database file directly as a Database instance using an import attribute.",
+          "replaces": [],
+          "better": "Equivalent to `new Database('./mydb.sqlite')`; no manual open code.",
+          "worse": "Opens eagerly at module import; requires import-attribute-aware tooling.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#load-via-es-module-import",
+          "tags": [
+            "sqlite",
+            "import",
+            "module"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#load-via-es-module-import"
+            },
+            {
+              "type": "runtime",
+              "note": "bun probe.ts importing ./data.sqlite with { type: 'sqlite' } returned rows; non-DB file threw SQLITE_NOTADB"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:WAL mode",
+          "api": "db.run(\"PRAGMA journal_mode = WAL;\")",
+          "what": "Enable WAL journal mode (recommended with `PRAGMA synchronous = NORMAL;`) for concurrent readers and one writer.",
+          "replaces": [],
+          "better": "Docs: dramatically improves performance with many concurrent readers and a single writer.",
+          "worse": "Creates `-wal`/`-shm` sidecar files; on macOS they persist after close unless cleaned with fileControl.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#wal-mode",
+          "tags": [
+            "sqlite",
+            "pragma",
+            "wal",
+            "concurrency"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#wal-mode"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: file DB PRAGMA journal_mode = WAL then query PRAGMA journal_mode => {journal_mode:'wal'}; synchronous NORMAL ok"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:WAL sidecar cleanup",
+          "api": "db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0); db.run(\"PRAGMA wal_checkpoint(TRUNCATE);\")",
+          "what": "macOS WAL cleanup: stop persisting sidecar files, checkpoint, then close to remove `-wal`/`-shm`.",
+          "replaces": [],
+          "better": "Prevents leftover `-wal`/`-shm` files on macOS where SQLite keeps them after close.",
+          "worse": "SQLite/OS specific; other platforms may not need it (doc focuses on macOS).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#wal-sidecar-file-cleanup",
+          "tags": [
+            "sqlite",
+            "wal",
+            "macos",
+            "filecontrol"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#wal-sidecar-file-cleanup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: file DB fileControl(10, 0) returned 0 (SQLITE_OK); PRAGMA wal_checkpoint(TRUNCATE) row {busy:0,log:0,checkpointed:0}"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.query",
+          "api": "db.query(sql: string): Statement",
+          "what": "Compile and cache a Statement; identical SQL returns the same object (LRU, default 20, SQL >64 KB not cached).",
+          "replaces": [
+            "better-sqlite3 prepare (cached usage)"
+          ],
+          "better": "Cached compiled statements reused across calls with different bindings; LRU-bounded.",
+          "worse": "Shared cursor: re-running the same statement during its own iteration throws — use `prepare()` there.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#query",
+          "tags": [
+            "sqlite",
+            "statement",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#query"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: query(sql: string): Statement; clearQueryCache; MAX_QUERY_CACHE_SIZE"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: db.query(s) === db.query(s) true; after clearQueryCache() returns a new object"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.clearQueryCache",
+          "api": "db.clearQueryCache(): void; Database.MAX_QUERY_CACHE_SIZE = 20",
+          "what": "Finalize cached `db.query()` statements and empty the LRU query cache; default capacity 20.",
+          "replaces": [],
+          "better": "Deterministic cache cleanup instead of waiting for LRU eviction or GC.",
+          "worse": "Finalizes cached statements — existing `db.query()` references throw 'Statement has finalized'; the next `query()` compiles a fresh Statement.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#query",
+          "tags": [
+            "sqlite",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#query"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: static MAX_QUERY_CACHE_SIZE: number; clearQueryCache(): void"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Database.MAX_QUERY_CACHE_SIZE === 20; clearQueryCache() prevented same-object cache hit"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: st = db.query('SELECT 1 AS v'); db.clearQueryCache(); st.isFinalized === true and st.get() throws Error 'Statement has finalized'; next db.query() returns a fresh Statement"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.prepare",
+          "api": "db.prepare(sql: string, params?): Statement",
+          "what": "Compile a fresh, uncached Statement; recommended for one-off or re-entrant SQL.",
+          "replaces": [
+            "better-sqlite3 prepare"
+          ],
+          "better": "Fresh statement avoids shared-cursor conflicts inside loops; optional initial bindings in constructor.",
+          "worse": "Recompiles each call; no cache like `db.query()`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#statements",
+          "tags": [
+            "sqlite",
+            "statement"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#statements"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: prepare(sql: string, params?: SQLQueryBindings | SQLQueryBindings[]): Statement"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: db.prepare(s) !== db.prepare(s); prepare('SELECT ? AS v', [7]).get() => {v:7}"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.run",
+          "api": "db.run(sql: string, ...bindings): Changes",
+          "what": "Execute SQL without reading rows; returns `{ changes, lastInsertRowid }`; supports multi-statement strings.",
+          "replaces": [
+            "better-sqlite3 db.run",
+            "node:sqlite db.exec"
+          ],
+          "better": "Runs `;`-separated statements; since 1.4.4 throws at the first failing statement and skips the later ones.",
+          "worse": "`changes` counts only rows changed by the statement itself (no triggers/cascades); after a failure the remaining statements do not run.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#database",
+          "tags": [
+            "sqlite",
+            "write",
+            "changes",
+            "multi-statement"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#database"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: run<Params>(sql, ...bindings): Changes; Changes {changes, lastInsertRowid}"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: INSERT db.run => {changes:1,lastInsertRowid:1}; multi 'SELECT 1; SELECT 2' works; changes counts own rows only"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: db.run('CREATE TABLE t(a); INSERT bad; INSERT INTO t VALUES (1)') throws at the failing statement and skips the later INSERT; DB unchanged; changes counts the statement's own rows only"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.exec",
+          "api": "db.exec(sql: string, ...bindings): Changes",
+          "what": "Alias of `db.run()` (same function): executes SQL without returning rows.",
+          "replaces": [
+            "better-sqlite3 db.exec"
+          ],
+          "better": "Returns `{ changes, lastInsertRowid }` like `run`.",
+          "worse": "In better-sqlite3 `exec` returns nothing and takes no bindings; here it is identical to `run`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#database",
+          "tags": [
+            "sqlite",
+            "exec",
+            "alias"
+          ],
+          "status": "deprecated",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#database"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: exec alias of run, marked @deprecated Prefer Database.run"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Database.prototype.exec === Database.prototype.run is true"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.transaction",
+          "api": "db.transaction(fn) -> fn with .deferred, .immediate, .exclusive",
+          "what": "Wrap a sync function in BEGIN/COMMIT, rolling back on throw; nested calls become savepoints.",
+          "replaces": [
+            "better-sqlite3 transaction"
+          ],
+          "better": "Variants `.deferred`/`.immediate`/`.exclusive`; nested transactions are savepoints; args/return pass through.",
+          "worse": "Callback must be synchronous — `await` inside lets later code run outside the transaction.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#transactions",
+          "tags": [
+            "sqlite",
+            "transaction",
+            "savepoint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#transactions"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: transaction<F>(fn: F): Transaction<F> with deferred/immediate/exclusive"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: tx(5) committed; throwing rolled back; nested inner rollback kept outer row; variants are functions"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:using-statement",
+          "api": "using db = new Database(\":memory:\")",
+          "what": "Database implements Disposable: the using block calls `close(true)` when it exits.",
+          "replaces": [
+            "try/finally db.close()"
+          ],
+          "better": "Automatic cleanup; finalizes outstanding statements on exit.",
+          "worse": "Requires explicit-resource-management `using` support (Symbol.dispose).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#using-statement",
+          "tags": [
+            "sqlite",
+            "dispose",
+            "using",
+            "lifecycle"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#using-statement"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: class Database implements Disposable; [Symbol.dispose]()"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: `using x = new Database(':memory:')` ran without error"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.close",
+          "api": "db.close(throwOnError: boolean = false): void",
+          "what": "Close the database; `close(true)` finalizes outstanding `.prepare()` statements and throws on close errors.",
+          "replaces": [
+            "better-sqlite3 close"
+          ],
+          "better": "`close(false)` keeps prepared statements usable until finalized; repeated close is safe.",
+          "worse": "After `close(true)` prepared statements throw 'Database has closed'; `toString()` returns ''.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#close-throwonerror-boolean-false",
+          "tags": [
+            "sqlite",
+            "close",
+            "lifecycle"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#close-throwonerror-boolean-false"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: close(throwOnError?: boolean): void"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: after close(false) prepared .get() worked; close(true) then .get() threw 'Database has closed'; toString() ''"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.serialize",
+          "api": "db.serialize(name?: string): Buffer",
+          "what": "Serialize the database (or attached database `name`, default 'main') to bytes via sqlite3_serialize.",
+          "replaces": [
+            "better-sqlite3 db.serialize"
+          ],
+          "better": "Snapshot an in-memory or file database to a Buffer for transport or restore.",
+          "worse": "Materializes the whole database in memory.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#serialize",
+          "tags": [
+            "sqlite",
+            "serialize",
+            "snapshot"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#serialize"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: serialize(name?: string): Buffer"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new Database(':memory:').serialize() returned a Buffer (8192 bytes for empty DB)"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.deserialize",
+          "api": "Database.deserialize(bytes, options?: boolean | { readonly?, strict?, safeIntegers? }): Database",
+          "what": "Create a Database from serialized bytes; options boolean (readonly) or { readonly, strict, safeIntegers }.",
+          "replaces": [
+            "better-sqlite3 deserialize"
+          ],
+          "better": "Restore or open an in-memory database directly from a Buffer.",
+          "worse": "Bytes must be sqlite3_serialize output (db.serialize()); bad bytes still open, then the first query throws SQLiteError 'file is not a database'.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#serialize",
+          "tags": [
+            "sqlite",
+            "deserialize"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#serialize"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: static deserialize(serialized, isReadOnly?) and options overload"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Database.deserialize(db.serialize()) queried rows; {readonly:true} accepted"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Database.deserialize(new Uint8Array([1,2,3,4])) returns a Database; first query throws SQLiteError 'file is not a database' (code SQLITE_NOTADB, errno 26); db.serialize() round-trip preserves rows"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database properties",
+          "api": "db.filename, db.inTransaction, db.handle",
+          "what": "Read-only props: filename string, inTransaction boolean, numeric handle (not an fd).",
+          "replaces": [
+            "better-sqlite3 db.name",
+            "better-sqlite3 db.inTransaction"
+          ],
+          "better": "Cheap state checks: `inTransaction` reflects manual or transaction() BEGINs; `handle` stays stable after close.",
+          "worse": "`handle` is an internal SQLite pointer, not an OS file descriptor.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#database",
+          "tags": [
+            "sqlite",
+            "properties"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#database"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: readonly filename: string; readonly inTransaction: boolean; readonly handle: number"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: db.filename === ':memory:', db.inTransaction === false, typeof db.handle === 'number'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:sqlite-type marker",
+          "api": "db[Symbol.for(\"sqlite-type\")]",
+          "what": "Marker property: 'bun:sqlite' for a Bun Database ('node:sqlite' for a node:sqlite DatabaseSync).",
+          "replaces": [],
+          "better": "New in 1.4.4; libraries can distinguish Bun and Node SQLite handles at runtime.",
+          "worse": "",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#reference",
+          "tags": [
+            "sqlite",
+            "interop",
+            "marker"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#reference"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-sql-and-sqlite"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: db[Symbol.for('sqlite-type')] === 'bun:sqlite'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.loadExtension",
+          "api": "db.loadExtension(extension: string, entryPoint?: string): void",
+          "what": "Load a SQLite extension shared library, with optional entry point symbol.",
+          "replaces": [
+            "better-sqlite3 db.loadExtension"
+          ],
+          "better": "Exposes SQLite extension loading directly.",
+          "worse": "macOS system SQLite lacks extension loading ('This build of sqlite3 does not support dynamic extension loading'); setCustomSQLite first.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#loadextension",
+          "tags": [
+            "sqlite",
+            "extension"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#loadextension"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: loadExtension(extension: string, entryPoint?: string): void"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: db.loadExtension('nonexistent.so') threw Error 'This build of sqlite3 does not support dynamic extension loading'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.setCustomSQLite",
+          "api": "Database.setCustomSQLite(path: string): boolean",
+          "what": "macOS: load a custom SQLite dylib before any Database opens (e.g. Homebrew build with extensions).",
+          "replaces": [],
+          "better": "Keeps Apple's faster default SQLite while allowing a vanilla build for extensions on macOS.",
+          "worse": "Must be called before SQLite loads; docs say this is macOS-only (returns false elsewhere).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#loadextension",
+          "tags": [
+            "sqlite",
+            "macos",
+            "extension"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#loadextension"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts line 368: static setCustomSQLite(path: string): boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Database.setCustomSQLite === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.fileControl",
+          "api": "db.fileControl(op, arg?) / db.fileControl(zDbName, op, arg?)",
+          "what": "Call sqlite3_file_control; arg is number, TypedArray, DataView or null; returns SQLite status (0 OK, 12 NOTFOUND).",
+          "replaces": [
+            "better-sqlite3 fileControl (native C call)"
+          ],
+          "better": "Enables VFS controls from JS, e.g. SQLITE_FCNTL_PERSIST_WAL / SQLITE_FCNTL_RESET_CACHE.",
+          "worse": "Returns 12 (SQLITE_NOTFOUND) for in-memory DBs or VFS without that command.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#filecontrol-cmd-number-value-number-typedarray-null",
+          "tags": [
+            "sqlite",
+            "vfs",
+            "wal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#filecontrol-cmd-number-value-number-typedarray-null"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: fileControl overloads with (op, arg?) and (zDbName, op, arg?)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: :memory: db.fileControl(10, 0) returned 12 (SQLITE_NOTFOUND); file DB returned 0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "statements",
+      "title": "Statements, parameters, results & integers",
+      "when": "When executing prepared statements (get/all/run/values/raw/iterate/as/finalize), binding positional or named parameters, inspecting statement metadata, or dealing with bigint/safeIntegers.",
+      "entries": [
+        {
+          "id": "bun-sqlite:bindings",
+          "api": "stmt.get/all/run/values/raw(...params) | (paramsObject)",
+          "what": "Pass positional args or a named object (`$name`/`:name`/`@name`, prefix optional) to bind SQL parameters.",
+          "replaces": [
+            "better-sqlite3 bind"
+          ],
+          "better": "Named keys work with or without prefix; booleans bind 1/0; numbers bind INTEGER when safe integer else REAL.",
+          "worse": "Missing params bind NULL unless `strict: true`; Date/Map/Promise params throw TypeError (since 1.4.4); plain objects bind named keys.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#binding-values",
+          "tags": [
+            "sqlite",
+            "parameters",
+            "bindings"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#binding-values"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#names-with-and-without-the-prefix"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: named {name} and {:name} both bound; true => 1; 1.5 => REAL; new Date()/new Map() threw 'Binding expected string, TypedArray, boolean, number, bigint or null'"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: plain object {name:'x'} binds named parameters; new Date(), new Map(), Promise.resolve(1) as sole arg throw TypeError"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.all",
+          "api": "stmt.all(...params): T[]",
+          "what": "Execute the statement and return all rows as objects.",
+          "replaces": [
+            "better-sqlite3 stmt.all"
+          ],
+          "better": "Simple typed row objects; accepts positional or named bindings.",
+          "worse": "Loads every row into memory — use `.iterate()` for large result sets.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#all",
+          "tags": [
+            "sqlite",
+            "statement",
+            "query"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#all"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: Statement.all(...params: ParamsType): ReturnType[]"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: prepared .all() returned array of row objects"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.get",
+          "api": "stmt.get(...params): T | null",
+          "what": "Execute the statement and return the first row object, or null if no row matches.",
+          "replaces": [
+            "better-sqlite3 stmt.get"
+          ],
+          "better": "Stops after the first row; cheap for single-row lookups.",
+          "worse": "Returns null (not undefined) when no row matches.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#get",
+          "tags": [
+            "sqlite",
+            "statement",
+            "query"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#get"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: Statement.get(...params): ReturnType | null"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: .get() returned the row object; unmatched SELECT returned null"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.run",
+          "api": "stmt.run(...params): { changes, lastInsertRowid }",
+          "what": "Execute a write statement and return `{ changes, lastInsertRowid }` without building rows.",
+          "replaces": [
+            "better-sqlite3 stmt.run"
+          ],
+          "better": "Reports changed-row count and last insert rowid; rowid is bigint when safeIntegers is on.",
+          "worse": "`changes` excludes trigger/cascade effects (only rows the statement itself changed).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#run",
+          "tags": [
+            "sqlite",
+            "statement",
+            "write"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#run"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: Statement.run(...params): Changes"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: INSERT .run() => {changes:1,lastInsertRowid:1}; UPDATE => {changes:1,lastInsertRowid:0}"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.values",
+          "api": "stmt.values(...params): unknown[][]",
+          "what": "Execute the statement and return all rows as arrays of values in column order.",
+          "replaces": [
+            "better-sqlite3 stmt.values"
+          ],
+          "better": "Preserves duplicate column names; avoid per-row object overhead.",
+          "worse": "No column names — access fields by index.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#values",
+          "tags": [
+            "sqlite",
+            "statement",
+            "query"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#values"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: Statement.values(...params): Array<Array<...>>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: .values() => [[1,'a',1],[2,'b',2]]"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.raw",
+          "api": "stmt.raw(...params): (Uint8Array | null)[][]",
+          "what": "Execute and return rows as arrays of raw `Uint8Array` (or null) values without type decoding.",
+          "replaces": [
+            "better-sqlite3 stmt.raw"
+          ],
+          "better": "Skips JS value conversion; exposes raw bytes for binary data.",
+          "worse": "Values are byte buffers — integers arrive as little-endian byte arrays, not JS numbers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#statements",
+          "tags": [
+            "sqlite",
+            "statement",
+            "raw",
+            "binary"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#statements"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts line 944: raw(...params): Array<Array<Uint8Array | null>>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: .raw() returned rows directly like [[Uint8Array(8), Uint8Array(1), ...]]"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.iterate",
+          "api": "stmt.iterate(...params): IterableIterator<T>",
+          "what": "Iterate rows incrementally without materializing all rows; also usable with `for...of` (`[Symbol.iterator]`).",
+          "replaces": [
+            "better-sqlite3 stmt.iterate"
+          ],
+          "better": "Streams large result sets one row at a time with low memory.",
+          "worse": "Single cursor per Statement: re-running it inside its own loop throws; use `db.prepare()` for same SQL.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#iterate-iterator",
+          "tags": [
+            "sqlite",
+            "statement",
+            "iterator",
+            "stream"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#iterate-iterator"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: iterate(...params): IterableIterator<ReturnType>; [Symbol.iterator]()"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: .iterate().next() yielded rows with done:false"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.as",
+          "api": "stmt.as(Class): Statement<T>",
+          "what": "Map result rows to instances of a class so methods, getters and setters are available.",
+          "replaces": [
+            "manual row mapping",
+            "ORM model hydration"
+          ],
+          "better": "Zero-ORM class mapping; keeps prototype getters/setters.",
+          "worse": "Class constructors and field initializers are not run; private fields are not populated.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#as-class-map-query-results-to-a-class",
+          "tags": [
+            "sqlite",
+            "statement",
+            "class",
+            "orm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#as-class-map-query-results-to-a-class"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: as<T>(Class): Statement<T, ParamsType>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: stmt.as(Movie).get() instanceof Movie true; getter worked; constructor not called"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.finalize",
+          "api": "stmt.finalize(): void",
+          "what": "Destroy the statement and free its SQLite resources; safe to call repeatedly or on a closed database.",
+          "replaces": [
+            "better-sqlite3 stmt.finalize"
+          ],
+          "better": "Deterministic cleanup; sets `isFinalized` true.",
+          "worse": "Using a finalized statement throws 'Statement has finalized' (including `.toJSON()`).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#finalize",
+          "tags": [
+            "sqlite",
+            "statement",
+            "lifecycle"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#finalize"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: finalize(): void; isFinalized: boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: finalize() set isFinalized true; .all() then threw 'Statement has finalized'; second finalize ok"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.toString",
+          "api": "stmt.toString(): string",
+          "what": "Expand the SQL with the most recently bound values (sqlite3_expanded_sql); returns '' after close.",
+          "replaces": [
+            "better-sqlite3 stmt.source"
+          ],
+          "better": "Readable SQL with values inlined for debugging and logging.",
+          "worse": "Expanded text includes bound values — avoid logging sensitive data; '' once database is closed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#tostring",
+          "tags": [
+            "sqlite",
+            "statement",
+            "debug"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#tostring"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: toString(): string"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: toString() => 'SELECT * FROM t'; after close(true) => ''"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement.toJSON",
+          "api": "stmt.toJSON(): { sql, isFinalized, paramsCount, columnNames }",
+          "what": "JSON metadata for a live statement: sql text, isFinalized, paramsCount and columnNames.",
+          "replaces": [],
+          "better": "Snapshot statement metadata for logging or debugging.",
+          "worse": "Throws 'Statement has finalized' once finalized.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite",
+          "tags": [
+            "sqlite",
+            "statement",
+            "metadata"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts line 1125: toJSON(): {sql, isFinalized, paramsCount, columnNames}"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: live toJSON() => {sql:'SELECT * FROM t WHERE x = NULL', isFinalized:false, paramsCount:1, columnNames:['x']}; after finalize threw"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Statement properties",
+          "api": "stmt.columnNames, columnTypes, declaredTypes, paramsCount, reader, readonly, isFinalized, native",
+          "what": "Statement metadata: column names/types, paramsCount, reader/readonly flags, finalized state, native handle.",
+          "replaces": [
+            "better-sqlite3 stmt.columns",
+            "better-sqlite3 stmt.reader"
+          ],
+          "better": "Introspect compiled SQL; `reader` and `readonly` flags new in 1.4.4; `native` exposes the raw handle.",
+          "worse": "`columnTypes` throws on non-read-only statements (INSERT/UPDATE/DELETE).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#reference",
+          "tags": [
+            "sqlite",
+            "statement",
+            "metadata"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#reference"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: columnTypes/declaredTypes @since v1.2.13; reader/readonly in 1.4.4 types"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: columnNames/declaredTypes/columnTypes/paramsCount/reader/readonly printed; columnTypes on INSERT threw"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:integers",
+          "api": "new Database(path, { safeIntegers: true }) / stmt.safeIntegers(enabled?)",
+          "what": "64-bit integer mode: default returns JS numbers; safeIntegers returns bigint and range-checks bigint binds.",
+          "replaces": [
+            "better-sqlite3 safeIntegers"
+          ],
+          "better": "Avoids silent precision loss beyond 2^53; per-statement override via `stmt.safeIntegers(bool)` (getter returns boolean).",
+          "worse": "With safeIntegers off, >53-bit integers are rounded; out-of-range bigint bindings throw only in safeIntegers mode.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#integers",
+          "tags": [
+            "sqlite",
+            "bigint",
+            "integers"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#integers"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: safeIntegers option @since v1.1.14; Statement.safeIntegers(enabled): this / (): boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: safeIntegers DB returned bigint for large ints; stmt.safeIntegers(true) === stmt; getter true"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:datatypes",
+          "api": "string->TEXT, number->INTEGER/REAL, boolean->INTEGER, Uint8Array/Buffer/ArrayBuffer->BLOB, bigint->INTEGER, null->NULL",
+          "what": "JS to SQLite binding and result conversion table; BLOBs read back as Uint8Array.",
+          "replaces": [
+            "better-sqlite3 type mapping"
+          ],
+          "better": "Booleans bind as 1/0; numbers bind INTEGER when Number.isSafeInteger, else REAL.",
+          "worse": "No Date/JSON mapping: Date/Map throw TypeError (since 1.4.4), plain objects bind named keys; store ISO text or JSON and convert in JS.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#datatypes",
+          "tags": [
+            "sqlite",
+            "types",
+            "blob"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#datatypes"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof(1)='integer', typeof(1.5)='real', true=>1; new Date()/new Map() bindings threw TypeError"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: plain object {name:'x'} binds named keys; Date/Map bindings throw TypeError; booleans bind 1/0; safe integers INTEGER, other numbers REAL"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "advanced",
+      "title": "UDFs, aggregates, update hooks, errors & constants",
+      "when": "When defining JS-backed SQL functions or aggregates, listening for row changes via update hooks, handling SQLiteError codes, or importing SQLite constants.",
+      "entries": [
+        {
+          "id": "bun-sqlite:Database.function",
+          "api": "db.function(name, fn) / db.function(name, options, fn)",
+          "what": "JS-backed SQL function; arity from fn.length or varargs; options: varargs, deterministic, directOnly, safeIntegers.",
+          "replaces": [
+            "better-sqlite3 db.function"
+          ],
+          "better": "New in 1.4.4; better-sqlite3-compatible signatures; thrown JS errors propagate to the query.",
+          "worse": "Cannot query the same Database inside fn (busy TypeError); returning objects/promises throws TypeError.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#function",
+          "tags": [
+            "sqlite",
+            "udf",
+            "function"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#function"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#user-defined-functions-in-bun-sqlite"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: function(name, fn) / function(name, options: FunctionOptions, fn): this"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: db.function('add2',(a,b)=>a+b) returned db; SELECT add2(2,3) => 5; varargs/deterministic/directOnly accepted"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:Database.aggregate",
+          "api": "db.aggregate(name, { start, step, inverse?, result?, ...FunctionOptions })",
+          "what": "Define a JS aggregate/window function from start, step, optional inverse and result callbacks.",
+          "replaces": [
+            "better-sqlite3 db.aggregate"
+          ],
+          "better": "New in 1.4.4; better-sqlite3-compatible options; `inverse` supports window frames; returns db.",
+          "worse": "`start` should be a factory for object/array accumulators so groups don't share mutated state.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#aggregate",
+          "tags": [
+            "sqlite",
+            "udf",
+            "aggregate",
+            "window"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#aggregate"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#user-defined-functions-in-bun-sqlite"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: aggregate(name, options: AggregateOptions): this"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: aggregate sumall => {s:3}; list with inverse OVER (ROWS 1 PRECEDING) => ['1'],['1+2'],['2+3']"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:update-hooks",
+          "api": "db.onInsert = (database, tableName, rowid, schemaName) => void (also onUpdate, onDelete)",
+          "what": "Per-row insert/update/delete hooks; set the property to null to remove a hook.",
+          "replaces": [
+            "better-sqlite3 update hooks (unavailable there)"
+          ],
+          "better": "New in 1.4.4; one update hook with table, rowid and schema name; `this` is the Database.",
+          "worse": "Cannot use the Database inside the hook (queueMicrotask); hook exceptions become uncaught but the statement continues.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#update-hooks",
+          "tags": [
+            "sqlite",
+            "hooks",
+            "change-tracking"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#update-hooks"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#update-hooks-in-bun-sqlite"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: onInsert/onUpdate/onDelete: UpdateHook | null"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: onInsert hook fired with ('t', 200, 'main', db); setting null removed it"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:SQLiteError",
+          "api": "error instanceof SQLiteError -> { name, message, code?, errno, byteOffset }",
+          "what": "Error class thrown by bun:sqlite; `code` is SQLite code name, `errno` extended code, `byteOffset` token offset.",
+          "replaces": [
+            "better-sqlite3 SqliteError"
+          ],
+          "better": "Extended result codes (e.g. SQLITE_CONSTRAINT_UNIQUE 2067) and byteOffset for locating SQL syntax errors.",
+          "worse": "`code` is optional; cannot be constructed from JS (`new SQLiteError` throws) — catch it from queries, instanceof still works.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite",
+          "tags": [
+            "sqlite",
+            "errors",
+            "constraint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sqlite.d.ts: class SQLiteError extends Error {code?, errno, byteOffset} @since v1.0.21"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: UNIQUE violation threw SQLiteError code SQLITE_CONSTRAINT_UNIQUE errno 2067; syntax error code SQLITE_ERROR errno 1 byteOffset 0"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new SQLiteError('m','SQLITE_ERROR',1) throws Error 'SQLiteError can only be constructed by bun:sqlite'; caught constraint error instanceof SQLiteError is true, name 'SQLiteError', code/errno/byteOffset own"
+            }
+          ]
+        },
+        {
+          "id": "bun-sqlite:constants",
+          "api": "import { constants } from \"bun:sqlite\"",
+          "what": "Flag constants for Database options, fileControl, deserialize (SQLITE_OPEN_*, SQLITE_FCNTL_*, ...).",
+          "replaces": [
+            "sqlite3 OPEN_* constants from npm bindings"
+          ],
+          "better": "Ships 67 constants (open flags, FCNTL codes, prepare/deserialize flags) — no magic numbers.",
+          "worse": "Only a few appear in the docs (SQLITE_OPEN_READONLY/READWRITE/CREATE, SQLITE_FCNTL_PERSIST_WAL/RESET_CACHE).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sqlite#wal-sidecar-file-cleanup",
+          "tags": [
+            "sqlite",
+            "constants",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sqlite#wal-sidecar-file-cleanup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: constants.SQLITE_OPEN_READONLY=1, OPEN_READWRITE=2, OPEN_CREATE=4; 67 keys total"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1963 @@
+{
+  "skill": "bun-run",
+  "title": "Running files and scripts with bun",
+  "summary": "The bun CLI for executing TypeScript/JS files, package.json scripts, workspaces, one-liners, stdin, watch/hot modes, type checking, debugging, and module setup.",
+  "description": "The bun runner CLI: `bun <file>`, `bun run <script>`, script listing, pre/post hooks, `bun run --filter`, workspaces, --parallel/--sequential, `-e`/`-p`, stdin `-`, shebangs, --watch vs --hot, --check and --aot, --bun, --shell, --silent, --if-present, --preload, --conditions, --cwd, --env-file, auto-install and --install/--no-install, --prefer-offline/--prefer-latest, --smol, --inspect*/--inspect-wait, profiling and runtime flags, and exit codes including the 1.5 top-level-await exit code 13. Use when running a .ts/.js file or package.json script with bun, choosing between bun run and bun <name>, passing script arguments, running scripts across workspaces with --filter/--parallel, streaming code from stdin or using -e/-p, wiring watch or hot reload, type-checking with --check, running node CLIs under Bun with --bun, configuring env files/preloads/conditions, or debugging exit codes and top-level await behavior.",
+  "guidance": [
+    "Flags before the command: `bun --watch run dev`, not `bun run dev --watch`. Arguments after a script name go to the script (a `--` separator is stripped and they land in process.argv.slice(2)).",
+    "1.5 breaking: a top-level await that can never settle now prints a warning and exits with code 13 (like Node.js); --watch and --hot are not affected. Servers and timers keep the process alive, signal listeners do not - use a timer if you need to stay alive.",
+    "Resolution for `bun <name>` and `bun run <name>`: package.json script -> source file -> local node_modules/.bin -> system command; built-in bun commands win over same-named scripts, so use `bun run <script>` to force the script. ./paths and allowed extensions always run as files.",
+    "Package scripts run in the system shell by default on POSIX (Bun Shell on Windows); pass --shell=bun for cross-platform syntax. 1.5 Bun Shell changes (A=1 scoped to one command, unclosed quotes error) apply to scripts run with --shell=bun.",
+    "Use --watch for hard restarts (loses state) and --hot for in-process soft reloads (globalThis persists; require cache and ESM registry reset; full re-transpile). Bun.serve() defaults to production unless --watch/--hot is set (see bun-http).",
+    "`bun run --check <file>` (or --watch --check) type checks before executing and needs @types/bun installed for Bun globals. --aot is experimental: it runs bun compile's checks and then runs the program from source.",
+    "Auto-install only activates when no node_modules exists up-tree; `-i`/`--install=fallback` covers missing packages in a project that has node_modules, and --no-install fails fast with 'Cannot find package'. Auto-install is off when a security scanner is configured.",
+    "Use --bun to force node-shebang CLIs and `node` commands onto Bun; pass --silent to hide echoed `$ command` lines. pre/post lifecycle hooks run automatically and a failing pre-script stops the chain, propagating its exit code."
+  ],
+  "related": [
+    {
+      "skill": "bun-shell",
+      "kind": "see-also",
+      "why": "Bun Shell runs .sh files and `bun exec`; package scripts with --shell=bun use it."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "bunfig.toml [run] shell/bun/silent defaults and [install] auto/prefer settings drive bun run."
+    },
+    {
+      "skill": "bun-package-manager",
+      "kind": "see-also",
+      "why": "bun install populates the node_modules and lockfile that bun run and auto-install read."
+    },
+    {
+      "skill": "bun-tools",
+      "kind": "see-also",
+      "why": "`bun check` is the standalone type checker; bun test/build accept --check and --watch."
+    },
+    {
+      "skill": "bun-frontend",
+      "kind": "see-also",
+      "why": "Browser HMR and import.meta.hot live in the frontend skill; bun --hot is server-side soft reload."
+    }
+  ],
+  "references": [
+    {
+      "slug": "scripts",
+      "title": "Package.json scripts, workspaces, and filtering",
+      "when": "Running or listing package.json scripts, lifecycle hooks, choosing the shell, forcing Node CLIs onto Bun, or running scripts across workspaces with --filter/--parallel.",
+      "entries": [
+        {
+          "id": "bun-run:bun-run-script",
+          "api": "bun run <script> [args]",
+          "what": "Run a package.json script in a subshell with node_modules/.bin on PATH; extra arguments pass through to the script.",
+          "replaces": [
+            "npm run",
+            "yarn run",
+            "pnpm run"
+          ],
+          "better": "Docs benchmark: ~6ms startup vs ~170ms for npm run on Linux; pre/post hooks run automatically; Bun Shell built-ins with --shell=bun.",
+          "worse": "Uses the system shell for scripts on POSIX by default; flags after the script name go to the script, not to Bun.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#run-a-package-json-script",
+          "tags": [
+            "cli",
+            "scripts",
+            "package-json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#run-a-package-json-script"
+            },
+            {
+              "type": "runtime",
+              "note": "bun run hello ran prehello/hello/posthello; printed $ <cmd> unless --silent"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:bun-run-shortcut",
+          "api": "bun <script> [args]",
+          "what": "Shortcut for `bun run <script>`: runs a matching package.json script, local file, or package binary.",
+          "replaces": [
+            "npm run shorthand (not available in npm)"
+          ],
+          "better": "Saves typing and resolves scripts, local binaries, and executables from one command.",
+          "worse": "A built-in bun command (e.g. bun test) takes precedence over a same-named script - write `bun run <script>` explicitly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#run-a-package-json-script",
+          "tags": [
+            "cli",
+            "scripts",
+            "shortcut"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#run-a-package-json-script"
+            },
+            {
+              "type": "runtime",
+              "note": "bun hello behaved like bun run hello (pre/main/post hooks)"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:bun-run-list",
+          "api": "bun run (no arguments)",
+          "what": "Print usage and list package.json scripts as 'package.json scripts (N found):' with the command for each.",
+          "replaces": [
+            "npm run (list output)",
+            "cat package.json | jq .scripts"
+          ],
+          "better": "Shows every script and its exact command without running anything.",
+          "worse": "Plain list: no grouping, descriptions, or filtering.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#run-a-package-json-script",
+          "tags": [
+            "cli",
+            "scripts",
+            "discovery"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "bun run with no args printed usage then 'package.json scripts (N found):' with commands"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:pre-post-scripts",
+          "api": "pre<name>, <name>, post<name>",
+          "what": "Lifecycle hooks: `bun run main` runs premain, then main, then postmain; a failing pre-script stops the chain.",
+          "replaces": [
+            "npm lifecycle pre/post scripts"
+          ],
+          "better": "npm-compatible ordering; probe showed a failing premain (exit 3) skipped main and exited 3.",
+          "worse": "Each hook is a separate process; no post hook runs if the main script fails.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#run-a-package-json-script",
+          "tags": [
+            "cli",
+            "scripts",
+            "lifecycle"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#run-a-package-json-script"
+            },
+            {
+              "type": "runtime",
+              "note": "bun run hello ran prehello -> hello -> posthello; premain 'exit 3' skipped main and exited 3"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--bun",
+          "api": "bun run --bun <script> / -b",
+          "what": "Force node-shebang CLIs and `node` commands in the script to run with Bun instead of Node (symlinks node to bun).",
+          "replaces": [
+            "PATH/node switching",
+            "switching node version managers per script"
+          ],
+          "better": "Probe: a node-shebang node_modules/.bin script printed runtime=bun only with --bun; `bun run --bun node -e` also ran Bun.",
+          "worse": "Exposes Bun's Node compatibility gaps to those tools; only affects node commands inside the run.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "scripts",
+            "node-compat"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            },
+            {
+              "type": "runtime",
+              "note": "node-shebang bin printed runtime=node normally, runtime=bun with bun run --bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--shell",
+          "api": "--shell=<bun|system>",
+          "what": "Choose the shell for package.json scripts: system (bash/sh/zsh on POSIX, default) or Bun Shell (bun).",
+          "replaces": [
+            "sh -c wrappers in package.json scripts",
+            "cross-env-style portability hacks"
+          ],
+          "better": "Bun Shell gives cross-platform syntax; system keeps bash-only features (probe: bash-only quote worked with system, failed with --shell=bun).",
+          "worse": "System shell is the default, so scripts are not cross-platform; Bun Shell is a bash subset and 1.5 makes unclosed quotes an error.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "scripts",
+            "shell"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            },
+            {
+              "type": "runtime",
+              "note": "Script `echo Don't`: default/system exited 2 (bash syntax error); --shell=bun exited 1 with unclosed single quote"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--silent",
+          "api": "bun run --silent <script>",
+          "what": "Suppress echoing the command itself ($ <command>) while still showing the script's own output.",
+          "replaces": [
+            "npm run --silent",
+            "manual >/dev/null of npm banner"
+          ],
+          "better": "Cleaner CI logs; accepted for `bun run --silent <script>` (probe).",
+          "worse": "Hides which command is running, making failing script chains harder to trace.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#general-execution-options",
+          "tags": [
+            "cli",
+            "scripts",
+            "output"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#general-execution-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun run --silent args2 ran without the $ line; --silent after the script name was passed to the script"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--if-present",
+          "api": "bun run --if-present <script>",
+          "what": "Exit 0 without error when the requested script, file, or workspace script is missing.",
+          "replaces": [
+            "npm run --if-present"
+          ],
+          "better": "Safe for optional CI steps: probe `bun --if-present run ./nope.ts` exited 0.",
+          "worse": "A missing script silently does nothing, so typos go unnoticed; without the flag a missing file errors.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#general-execution-options",
+          "tags": [
+            "cli",
+            "scripts",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#general-execution-options"
+            },
+            {
+              "type": "runtime",
+              "note": "--if-present run ./nope.ts exited 0; without it: Module not found exit 1"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--filter",
+          "api": "bun run --filter <pattern> <script> / -F",
+          "what": "Run a script only in workspace packages matched by package name, path glob, directory, or dependency relation.",
+          "replaces": [
+            "pnpm --filter",
+            "lerna run --scope"
+          ],
+          "better": "Rich patterns: name globs, path globs, {dir}, dependency relations; pairs with --parallel/--sequential.",
+          "worse": "Requires a workspace setup; --elide-lines truncates only on a TTY (piped/CI output is full); flags after the script go to it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/filter#running-scripts-with-filter",
+          "tags": [
+            "cli",
+            "workspaces",
+            "monorepo"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/filter#running-scripts-with-filter"
+            },
+            {
+              "type": "runtime",
+              "note": "bun run --filter 'pkg-*' script matched workspace packages by name glob"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--workspaces",
+          "api": "bun run --workspaces <script>",
+          "what": "Run a script in every workspace package; any package lacking the script errors exit 1 unless --if-present.",
+          "replaces": [
+            "pnpm -r run",
+            "npm run --workspaces"
+          ],
+          "better": "Runs a script across a monorepo in one command; pair --if-present to skip packages that lack the script.",
+          "worse": "Packages lacking the script abort the run ('Missing <script> script' exit 1) unless --if-present; cannot pick packages by name.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/filter#running-scripts-in-workspaces",
+          "tags": [
+            "cli",
+            "workspaces",
+            "monorepo"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/filter#running-scripts-in-workspaces"
+            },
+            {
+              "type": "runtime",
+              "note": "bun run --workspaces build with packages a,b having build and c lacking it: exit 1 \"Missing 'build' script at .../packages/c\"; --workspaces --if-present build: exit 0 ran pkg-b then pkg-a; --workspaces build pkg-a and --workspaces pkg-a build still errored on c; --workspaces --filter pkg-a build did not narrow"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--parallel",
+          "api": "--parallel",
+          "what": "Run filtered or workspace scripts concurrently instead of sequentially.",
+          "replaces": [
+            "concurrently",
+            "npm-run-all -p"
+          ],
+          "better": "Faster for independent packages; 1.5 blog: with bun test --parallel you get one profile file per worker.",
+          "worse": "Output from concurrent scripts interleaves and order is nondeterministic.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/filter#parallel-and-sequential-mode",
+          "tags": [
+            "cli",
+            "workspaces",
+            "parallel"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/filter#parallel-and-sequential-mode"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-test",
+              "note": "With --parallel you get one profile file per worker"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--sequential",
+          "api": "--sequential",
+          "what": "Run workspace or filtered scripts one at a time with prefixed output.",
+          "replaces": [
+            "npm-run-all -s",
+            "sequential package loops"
+          ],
+          "better": "Non-interleaved, deterministic output one package at a time; unlike default --filter runs, probe did not keep dependency order.",
+          "worse": "Slower than --parallel since each package waits; probe ran pkg-a before its dependency pkg-b - order not guaranteed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/filter#parallel-and-sequential-mode",
+          "tags": [
+            "cli",
+            "workspaces",
+            "sequential"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/filter#parallel-and-sequential-mode"
+            },
+            {
+              "type": "runtime",
+              "note": "pkg-a depends on pkg-b; --sequential --filter '*' dep ran pkg-a fully (A-START/A-END) before pkg-b, while plain --filter '*' dep ran pkg-b fully then pkg-a"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--no-exit-on-error",
+          "api": "--no-exit-on-error",
+          "what": "Keep running the remaining scripts when one fails (for parallel workspace runs).",
+          "replaces": [
+            "npm-run-all --continue-on-error"
+          ],
+          "better": "Surfaces failures from all packages in one run instead of stopping at the first.",
+          "worse": "A failure no longer aborts the batch, so you must inspect all output for errors.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#workspace-management",
+          "tags": [
+            "cli",
+            "workspaces",
+            "errors"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#workspace-management"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--elide-lines",
+          "api": "bun run --elide-lines=<n> --filter <pattern> <script>",
+          "what": "Truncate each filtered script's output to its last N lines (default 0 = all); works only when stdout is a TTY.",
+          "replaces": [
+            "| head",
+            "| tail wrappers",
+            "head/tail around workspace output"
+          ],
+          "better": "On a terminal, shows only the last N lines per package plus '[M lines elided]' without per-package redirection.",
+          "worse": "TTY only: piped/CI output prints every line untruncated; placed after the script name the flag goes to the script.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#workspace-management",
+          "tags": [
+            "cli",
+            "workspaces",
+            "output"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#workspace-management"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-the-cli",
+              "note": "1.5 blog: bun run --filter prints all output; pass --elide-lines to shorten"
+            },
+            {
+              "type": "runtime",
+              "note": "Non-TTY probe --elide-lines=3 --filter '*' printed all 10 lines; under a TTY (script -q /dev/null) printed '[7 lines elided]' plus the last 3 lines; placed after the script name the flag goes to the script"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "files-and-eval",
+      "title": "Running files, one-liners, stdin, and module setup",
+      "when": "Running .ts/.js files or shebang scripts, resolution order, stdin code, -e/-p, preloads, env files, conditions, auto-install flags, or module resolution options.",
+      "entries": [
+        {
+          "id": "bun-run:bun-file",
+          "api": "bun <file> / bun run ./script.ts",
+          "what": "Execute a TypeScript, JSX, or JavaScript file directly with Bun's runtime and tsconfig support, no build step.",
+          "replaces": [
+            "node",
+            "tsx",
+            "ts-node",
+            "babel-node"
+          ],
+          "better": "Runs .ts/.tsx/.js/.mjs/.cjs natively with tsconfig paths; extra args reach process.argv.slice(2).",
+          "worse": "For bare names `bun run <name>` prefers a matching package.json script; use ./path to force a file.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#run-a-file",
+          "tags": [
+            "cli",
+            "runtime",
+            "typescript"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#run-a-file"
+            },
+            {
+              "type": "runtime",
+              "note": "bun run ./hello.ts and bun hello.ts ran TS; args -> process.argv.slice(2) = ['--flag','value']"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:resolution-order",
+          "api": "bun <name> / bun run <name> resolution",
+          "what": "Order: script -> source file -> local node_modules/.bin (bun <name> too) -> system command; built-ins win.",
+          "replaces": [
+            "npm exec / npx resolution guessing"
+          ],
+          "better": "One command covers scripts, local binaries, and executables; ./paths or allowed extensions always run as files.",
+          "worse": "Collisions are subtle: bun hello prefers the script over ./hello.ts and bun test runs the built-in, so use bun run <script> explicitly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#resolution-order",
+          "tags": [
+            "cli",
+            "resolution",
+            "scripts"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#resolution-order"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: same-named script+file resolved to script with bun run; bun hello ran the script"
+            },
+            {
+              "type": "runtime",
+              "note": "Removed node_modules/.bin/nodecli: both bun nodecli and bun run nodecli failed 'Script not found'; restored: both ran node_modules/.bin/nodecli. bun test ran built-in test runner; bun run test ran the script"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:stdin",
+          "api": "bun run - / bun -",
+          "what": "Read the program from standard input, treating all input as TypeScript with JSX support.",
+          "replaces": [
+            "cat code.ts | tsx",
+            "ts-node -e with piped code"
+          ],
+          "better": "Full TS and JSX parsing on stdin without a temp file; ideal for generated code and pipes.",
+          "worse": "Always treats input as code - no package.json script resolution or file-based import.meta.path.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#bun-run-to-pipe-code-from-stdin",
+          "tags": [
+            "cli",
+            "stdin",
+            "eval"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#bun-run-to-pipe-code-from-stdin"
+            },
+            {
+              "type": "runtime",
+              "note": "echo 'const x: number = 1; console.log(x)' | bun run - ran as TS"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:-e",
+          "api": "bun -e 'code' / --eval",
+          "what": "Evaluate inline JavaScript or TypeScript without a file.",
+          "replaces": [
+            "node -e",
+            "ts-node -e",
+            "tsx -e"
+          ],
+          "better": "TypeScript syntax works with no flags (probe: `const x: number = 5` ran); handles multi-statement snippets.",
+          "worse": "Does not print the final expression result - use -p/--print for expression values.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#general-execution-options",
+          "tags": [
+            "cli",
+            "eval",
+            "oneline"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#general-execution-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e with TS annotation ran; --preload also runs with -e"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:-p",
+          "api": "bun -p 'expr' / --print",
+          "what": "Evaluate an expression, await promises, and print the result; objects are pretty-printed.",
+          "replaces": [
+            "node -p",
+            "node --print"
+          ],
+          "better": "Auto-awaits promises (Promise.resolve(7) printed 7) and pretty-prints objects for quick inspection.",
+          "worse": "Prints only the expression value; use -e for statements that produce no output.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#general-execution-options",
+          "tags": [
+            "cli",
+            "eval",
+            "print"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#general-execution-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -p 'Promise.resolve(7)' printed 7; object expressions pretty-printed"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:shebang",
+          "api": "#!/usr/bin/env bun (executable script)",
+          "what": "Make a TS/JS script directly executable with `#!/usr/bin/env bun`; `./script.ts` and `bun ./script.ts` both work.",
+          "replaces": [
+            "#!/usr/bin/env node",
+            "#!/usr/bin/env ts-node"
+          ],
+          "better": "Env-portable shebang; .ts files can be chmod +x and run like any CLI (probe worked).",
+          "worse": "Windows ignores shebangs - invoke with `bun ./script.ts` there; the bun binary must be on PATH.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#run-a-file",
+          "tags": [
+            "cli",
+            "shebang",
+            "executable"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#run-a-file"
+            },
+            {
+              "type": "runtime",
+              "note": "./myscript.ts with #!/usr/bin/env bun and bun ./myscript.ts both ran"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--preload",
+          "api": "--preload ./pre.ts / -r / --require / --import",
+          "what": "Load modules before the entrypoint in the order given; -r, --require and --import are aliases; also runs with -e.",
+          "replaces": [
+            "node -r",
+            "require hooks in a wrapper file",
+            "dotenv/config imports"
+          ],
+          "better": "1.5: entry starts as soon as the last preload has loaded; async work inside a preload must be awaited (like node --import).",
+          "worse": "Runs on every invocation including -e and watch restarts; an error or hang in a preload blocks startup.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#dependency-module-resolution",
+          "tags": [
+            "cli",
+            "preload",
+            "modules"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#dependency-module-resolution"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-the-cli",
+              "note": "Entry starts as soon as the last --preload script loaded; await async work in preloads"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: --preload ./preload.ts ran before entry; --require/--import aliases worked; preload runs with -e"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--conditions",
+          "api": "--conditions=<condition>",
+          "what": "Add custom package.json 'exports' conditions when resolving modules.",
+          "replaces": [
+            "node --conditions",
+            "resolve.exports condition flags"
+          ],
+          "better": "Probe: a custom export condition resolved the package's custom entry (printed custom instead of default).",
+          "worse": "Conditions that no package exports simply never match; resolution depends on each package's exports order.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#dependency-module-resolution",
+          "tags": [
+            "cli",
+            "resolution",
+            "exports"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#dependency-module-resolution"
+            },
+            {
+              "type": "runtime",
+              "note": "--conditions=mycond resolved the custom exports branch in a fixture package"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--env-file",
+          "api": "--env-file ./file.env / --env-file=...",
+          "what": "Load environment variables from a file before running; repeatable; 1.5 also reads pipes, FIFOs and /dev/stdin.",
+          "replaces": [
+            "dotenv-cli",
+            "dotenv/config",
+            "cross-env with file loading"
+          ],
+          "better": "Built-in loader; probe: --env-file=/dev/stdin and process substitution worked; explicit files load alongside automatic .env.",
+          "worse": "A pipe can be read only once - under --watch it reloads empty and a FIFO waits for a new writer; relative paths resolve after --cwd.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#manually-specifying-env-files",
+          "tags": [
+            "cli",
+            "env",
+            "dotenv"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#manually-specifying-env-files"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#also-new",
+              "note": "--env-file: reads pipes, FIFOs and /dev/stdin"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: --env-file ./env.custom and --env-file=/dev/stdin and <(echo VAR=x) all loaded values"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--no-env-file",
+          "api": "--no-env-file",
+          "what": "Disable automatic loading of .env files while still loading files explicitly passed with --env-file.",
+          "replaces": [
+            "manual .env unloading",
+            "BUN_CONFIG_NO_DOTENV-style hacks"
+          ],
+          "better": "Explicit control in tests/CI: probe saw the automatic value undefined while explicit files still loaded.",
+          "worse": "Does not stop explicit --env-file; when invoked as node (bun --bun / node symlink) Bun already disables automatic .env loading.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/environment-variables#disabling-automatic-env-loading",
+          "tags": [
+            "cli",
+            "env",
+            "dotenv"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/environment-variables#disabling-automatic-env-loading"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: --no-env-file left automatic .env value undefined while explicit --env-file loaded"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:auto-install",
+          "api": "import 'pkg' with no node_modules directory",
+          "what": "No node_modules up-tree: Bun auto-installs imports into the global cache on the fly, creating no node_modules.",
+          "replaces": [
+            "npm install before running a script",
+            "npx / pnpm dlx"
+          ],
+          "better": "Zero-install scripts; probe imported left-pad with no node_modules and cached left-pad@1.3.0 for later runs.",
+          "worse": "No IDE types, no patch-package or git deps, one project per process; off with a security scanner; first uncached import blocks the thread.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/auto-install",
+          "tags": [
+            "cli",
+            "dependencies",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/auto-install"
+            },
+            {
+              "type": "runtime",
+              "note": "Isolated cache probe: import left-pad without node_modules auto-installed and cached; with an empty node_modules dir default mode did NOT auto-install"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:auto-install-version-specifiers",
+          "api": "import { z } from 'zod@3.0.0' | 'zod@next' | 'zod@^3.20.0'",
+          "what": "Pin a version, npm tag, or semver range in the import specifier to bypass package.json/lockfile version resolution.",
+          "replaces": [
+            "package.json dependency pinning for one-off scripts",
+            "npx pkg@version"
+          ],
+          "better": "Self-contained scripts with exact deps and no package.json needed; lockfile and package.json ranges are bypassed.",
+          "worse": "Bun-only non-standard import syntax; other tools and editors will not resolve `pkg@version` specifiers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/auto-install#version-specifiers",
+          "tags": [
+            "cli",
+            "dependencies",
+            "auto-install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/auto-install#version-specifiers"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--install",
+          "api": "--install / -i / --install=<auto|fallback|force>",
+          "what": "Auto-install mode: auto (default, only without node_modules), fallback (missing only, = -i), force (always).",
+          "replaces": [
+            "npx for running with uninstalled packages",
+            "pnpm dlx"
+          ],
+          "better": "fallback/-i auto-installs missing packages in a project with node_modules (probe: -i worked with empty node_modules); force always resolves.",
+          "worse": "Does not re-enable auto-install when it is disabled by a security scanner or unparseable config; force always consults the registry.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#dependency-module-resolution",
+          "tags": [
+            "cli",
+            "dependencies",
+            "auto-install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#dependency-module-resolution"
+            },
+            {
+              "type": "runtime",
+              "note": "With empty node_modules, default and --install=auto failed 'Cannot find package'; -i succeeded and auto-installed"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--no-install",
+          "api": "--no-install",
+          "what": "Disable auto-installing missing packages; imports fail with 'Cannot find package' instead of downloading.",
+          "replaces": [
+            "offline npm ci + hope",
+            "pnpm --offline wrapper"
+          ],
+          "better": "Deterministic offline runs: probe exited 1 with 'Cannot find package' for an uninstalled import.",
+          "worse": "Does not run bun install - you must install dependencies first.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#dependency-module-resolution",
+          "tags": [
+            "cli",
+            "dependencies",
+            "offline"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#dependency-module-resolution"
+            },
+            {
+              "type": "runtime",
+              "note": "--no-install with an uninstalled import: 'Cannot find package ...' exit 1"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--prefer-offline",
+          "api": "--prefer-offline",
+          "what": "Resolve auto-install versions from cached registry metadata, asking the registry only for packages not in the cache.",
+          "replaces": [
+            "npm --prefer-offline",
+            "yarn --prefer-offline"
+          ],
+          "better": "Probe reused cached left-pad; faster against flaky networks; can be set with install.prefer = 'offline'.",
+          "worse": "May pick an outdated 'latest' from old cached metadata; relies on what is already cached.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/auto-install#cache-behavior",
+          "tags": [
+            "cli",
+            "dependencies",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/auto-install#cache-behavior"
+            },
+            {
+              "type": "runtime",
+              "note": "Second run with --prefer-offline used the cached left-pad install without downloading"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--prefer-latest",
+          "api": "--prefer-latest",
+          "what": "Always check npm for the latest during auto-install instead of trusting cached metadata (default caches latest 24h).",
+          "replaces": [
+            "npm install pkg@latest before running",
+            "manual cache busting"
+          ],
+          "better": "Guarantees fresh versions during auto-install without deleting the cache.",
+          "worse": "Extra registry request on each run - slower and requires network access.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#dependency-module-resolution",
+          "tags": [
+            "cli",
+            "dependencies",
+            "auto-install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#dependency-module-resolution"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--preserve-symlinks",
+          "api": "--preserve-symlinks / --preserve-symlinks-main",
+          "what": "Do not resolve symlinks to real paths when resolving modules (or the main entrypoint with -main).",
+          "replaces": [
+            "node --preserve-symlinks",
+            "NODE_OPTIONS=--preserve-symlinks"
+          ],
+          "better": "Node-compatible flag for pnpm-style linked workspaces where realpath changes package identity.",
+          "worse": "Can create duplicate module instances when the same package is reached via link and realpath.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#dependency-module-resolution",
+          "tags": [
+            "cli",
+            "resolution",
+            "symlinks"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#dependency-module-resolution"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --preserve-symlinks accepted and ran in probe"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--extension-order",
+          "api": "--extension-order <list> / --main-fields <field>",
+          "what": "Override extension precedence (docs default .tsx,.ts,.jsx,...) and which package.json main fields resolve.",
+          "replaces": [
+            "webpack resolve.extensions/mainFields",
+            "node --experimental-* resolution hacks"
+          ],
+          "better": "Match legacy bundler layouts via main fields without tsconfig edits; probe: --main-fields=module/custom picked the matching entry.",
+          "worse": "1.5.0 probe: --extension-order (.js,.ts) changed nothing (always .ts over .js); comma lists failed for --main-fields; repeat it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#dependency-module-resolution",
+          "tags": [
+            "cli",
+            "resolution",
+            "modules"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#dependency-module-resolution"
+            },
+            {
+              "type": "runtime",
+              "note": "--extension-order .js,.ts (also js,ts and = forms) never changed resolution: runtime import, ./base entrypoint and bun build all picked base.ts over base.js. --main-fields=module/custom worked; --main-fields=custom,module and =module,main failed; repeating --main-fields worked"
+            },
+            {
+              "type": "types",
+              "note": "bun --help: --extension-order 'Defaults to: .tsx,.ts,.jsx,.js,.json'; docs table lists .tsx,.ts,.jsx,.cts,.cjs,.js,.mjs,.mts,.json,.node"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--tsconfig-override",
+          "api": "--tsconfig-override <path>",
+          "what": "Load tsconfig compiler options from the given file instead of the nearest tsconfig.json.",
+          "replaces": [
+            "TS_NODE_PROJECT-style env vars",
+            "swapping tsconfig files manually"
+          ],
+          "better": "Lets CI or alternate builds pick different paths/jsx config per invocation.",
+          "worse": "Bypasses automatic tsconfig discovery for the entire run.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#transpilation-language-features",
+          "tags": [
+            "cli",
+            "typescript",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#transpilation-language-features"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--cwd",
+          "api": "--cwd <dir> / --cwd=<dir> (absolute path)",
+          "what": "Resolve files, entrypoints, and relative paths from an absolute directory; also changes the process cwd.",
+          "replaces": [
+            "cd dir && bun run ...",
+            "npm --prefix"
+          ],
+          "better": "Runs a script as if started elsewhere (probe: --cwd /tmp/probe-run run ./hello.ts worked); 1.5 no longer mistakes its value for a command.",
+          "worse": "1.5 breaking: ambiguous `bun --cwd publish install` is now an error - write --cwd=publish.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#global-configuration-context",
+          "tags": [
+            "cli",
+            "cwd",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#global-configuration-context"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes",
+              "note": "A flag's value is no longer mistaken for a command; write --cwd=publish for ambiguous values"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --cwd /tmp/probe-run run ./hello.ts and --cwd=... worked"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "dev-and-debug",
+      "title": "Watch, hot reload, type checking, AOT, debugger, and runtime flags",
+      "when": "Setting up watch or hot reload, type checking with --check, running --aot, using the inspector or profilers, or tuning other bun runtime/transpilation flags.",
+      "entries": [
+        {
+          "id": "bun-run:--watch",
+          "api": "bun --watch <file> / bun --watch run dev",
+          "what": "Hard-restart Bun when imported files change (native kqueue/inotify watchers); works with bun test and bun build too.",
+          "replaces": [
+            "nodemon",
+            "ts-node-dev",
+            "onchange"
+          ],
+          "better": "Native watchers, no polling; restarts with same CLI args and env; --watch --check type checks before each restart (waits on errors).",
+          "worse": "Put flags before the command (`bun --watch run dev`, not `bun run dev --watch`); restarts lose process state - use --hot to keep globalThis.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/watch-mode#watch-mode",
+          "tags": [
+            "cli",
+            "watch",
+            "dev"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/watch-mode#watch-mode"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --watch ./watchme.ts stayed alive and re-ran after editing an imported dep (v1 -> v2); no leftover child after kill"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--watch-kill-signal",
+          "api": "--watch-kill-signal <SIG> (default SIGTERM)",
+          "what": "Signal sent to the old process before each --watch restart; the script's registered handlers run before restart.",
+          "replaces": [
+            "custom nodemon signal config"
+          ],
+          "better": "Graceful shutdown between reloads (e.g. SIGINT for Ctrl-C semantics); default matches Node's watched-process signal.",
+          "worse": "Only effective if the app registers handlers for that signal.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/watch-mode#watch-mode",
+          "tags": [
+            "cli",
+            "watch",
+            "signal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/watch-mode#watch-mode"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--no-clear-screen",
+          "api": "--no-clear-screen",
+          "what": "Keep the terminal contents between watch rebuilds, like TypeScript's --preserveWatchOutput.",
+          "replaces": [
+            "tsc --preserveWatchOutput"
+          ],
+          "better": "Multiple concurrent watchers do not wipe each other's error output (e.g. bun build --watch --no-clear-screen).",
+          "worse": "Logs accumulate; default watch mode clears the screen.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/watch-mode#watch-mode",
+          "tags": [
+            "cli",
+            "watch",
+            "output"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/watch-mode#watch-mode"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--hot",
+          "api": "bun --hot <file>",
+          "what": "Soft reload: re-evaluate imported files on change without restarting; globalThis persists, caches and ESM registry reset.",
+          "replaces": [
+            "nodemon with preserved state",
+            "custom dev servers with module reload"
+          ],
+          "better": "HTTP servers and global state survive reloads; probe kept a globalThis counter and picked up the edited dep value.",
+          "worse": "Full re-transpile from scratch, synchronous GC each reload, not incremental; browser import.meta.hot is a separate bun-frontend feature.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/watch-mode#hot-mode",
+          "tags": [
+            "cli",
+            "hot",
+            "dev"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/watch-mode#hot-mode"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --hot ./hotme.ts after editing hotdep.ts re-ran with persisted globalThis counter (1 -> 2)"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#upgrading-to-1-5",
+              "note": "Bun.serve() defaults to production unless --hot or --watch is set (belongs to bun-http)"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--check",
+          "api": "bun run --check <file> / bun test --check / bun build --check",
+          "what": "Type check the file and its imports first: on a type error Bun prints diagnostics and exits 1 without executing.",
+          "replaces": [
+            "tsc --noEmit && node",
+            "ts-node type-check wrapper"
+          ],
+          "better": "Works with --watch (waits for the next change after an error) and across bun run/test/build; the 1.5 blog lists it as v1.4.3.",
+          "worse": "Needs @types/bun (or type defs) installed: probe without them failed on console/Bun globals; type error still skips the run.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime#check",
+          "tags": [
+            "cli",
+            "typescript",
+            "check"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#check"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#check-for-bun-run-bun-test-and-bun-build",
+              "note": "1.4.3: --check type checks before running/testing/building"
+            },
+            {
+              "type": "runtime",
+              "note": "ok2.ts passed exit 0; a type error exited 1 without running; missing @types/bun produced TS2584 guidance"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--runExternalCode",
+          "api": "--check --runExternalCode",
+          "what": "With --check, run node_modules programs listed by tsconfig contentMappers to check .vue/.svelte files (bun check).",
+          "replaces": [
+            "vue-tsc / svelte-check separate commands"
+          ],
+          "better": "Extends bun check's type checking to non-TS file types via TS 7 content mappers (bun check).",
+          "worse": "Executes third-party mapper programs from node_modules during checking - only enable for trusted projects.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/check#vue-svelte-astro-and-other-file-types",
+          "tags": [
+            "cli",
+            "typescript",
+            "check"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#vue-svelte-astro-and-other-file-types"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-check-targets-typescript-7-1",
+              "note": "v1.5.0 section: bun check content mappers can check .vue/.svelte if you set one up and pass --runExternalCode"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--aot",
+          "api": "bun --aot <file>",
+          "what": "EXPERIMENTAL: run the same checks as bun compile, then run the program from source with built-in objects read-only.",
+          "replaces": [
+            "bun build --compile validation runs",
+            "manual smoke tests of compiled binaries"
+          ],
+          "better": "Catches compile-time issues without shipping a binary (probe: ran ok.ts, rejected a type error exit 1); 1.5 addition.",
+          "worse": "Experimental; runtime import() only loads code that was in the build unless --aot-allow-code-from-disk; extra validation overhead.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "aot",
+            "compile",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-compile",
+              "note": "bun run --aot runs the same checks and then runs your program from source"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --help: '(EXPERIMENTAL) Check the program like bun compile does, then run it with built-in objects read-only'; probe ran ok.ts and failed type-error.ts exit 1"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--aot-allow-code-from-disk",
+          "api": "--aot-allow-code-from-disk (with --aot)",
+          "what": "With --aot: let import() and require() load code from disk that was not part of the build; the build takes longer.",
+          "replaces": [
+            "bundling all dynamic imports for AOT runs"
+          ],
+          "better": "Lets programs with dynamic imports run under --aot without bundling everything.",
+          "worse": "Requires --aot (probe without it exited 1 'requires --aot'); longer build; weakens the compiled-code guarantee.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "aot",
+            "compile",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#before-you-ship-with-bun-compile",
+              "note": "import() only loads code that was in the build, unless you pass --aot-allow-code-from-disk"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --aot-allow-code-from-disk alone errored 'requires --aot' exit 1"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--smol",
+          "api": "--smol",
+          "what": "Reduce JavaScriptCore heap sizes so garbage collection runs more often, lowering memory use at some CPU cost.",
+          "replaces": [
+            "node --max-old-space-size tuning for small containers"
+          ],
+          "better": "One flag lowers RSS for memory-constrained environments; probe accepted it.",
+          "worse": "Trades throughput for memory; no exact target size - JSC decides heuristics.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#bun-run-smol",
+          "tags": [
+            "cli",
+            "memory",
+            "runtime"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#bun-run-smol"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --smol ran the probe script"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--inspect",
+          "api": "bun --inspect[=host:port/prefix]",
+          "what": "Start a WebKit Inspector Protocol WebSocket server (debug.bun.sh) on a free port, print its ws URL, and run the program.",
+          "replaces": [
+            "node --inspect",
+            "ts-node --inspect"
+          ],
+          "better": "Node-style flag syntax; accepts port/host/URL prefix (probe --inspect=ws://127.0.0.1:6499/ printed the inspector banner).",
+          "worse": "Speaks WebKit Inspector Protocol, not Chrome DevTools protocol; VSCode support is experimental via the Bun extension.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/debugger#inspect",
+          "tags": [
+            "cli",
+            "debugger",
+            "inspect"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/debugger#inspect"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --inspect=ws://127.0.0.1:6499/ printed Bun Inspector banner with ws URL and debug.bun.sh link, then ran code"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--inspect-wait",
+          "api": "bun --inspect-wait[=host:port/prefix]",
+          "what": "Like --inspect but does not execute any code until a debugger attaches.",
+          "replaces": [
+            "node --inspect-wait"
+          ],
+          "better": "Lets you attach before any startup code runs; unlike --inspect-brk it waits for a debugger before starting.",
+          "worse": "The process sits idle until a debugger connects; requires manual attachment.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/debugger#inspect-wait",
+          "tags": [
+            "cli",
+            "debugger",
+            "inspect"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/debugger#inspect-wait"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--inspect-brk",
+          "api": "bun --inspect-brk[=host:port/prefix]",
+          "what": "Start the inspector and inject a breakpoint at the first line so execution pauses for the debugger.",
+          "replaces": [
+            "node --inspect-brk"
+          ],
+          "better": "Guarantees control before user code runs in the debugger.",
+          "worse": "Waits for a debugging session to resume; not for unattended runs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/debugger#inspect-brk",
+          "tags": [
+            "cli",
+            "debugger",
+            "inspect"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/debugger#inspect-brk"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--cpu-prof",
+          "api": "--cpu-prof / --cpu-prof-dir / --cpu-prof-name / --cpu-prof-interval / --cpu-prof-md",
+          "what": "Write a V8-format .cpuprofile on exit (interval default 1000us); --cpu-prof-md writes markdown for LLM analysis.",
+          "replaces": [
+            "node --cpu-prof",
+            "clinic.js",
+            "0x"
+          ],
+          "better": "Probe wrote CPU.<timestamp>.<pid>.0.001.cpuprofile; 1.5 blog: one file per worker with bun test --parallel; --cpu-prof-md is grep-friendly.",
+          "worse": "Listed only in bun --help in 1.5 (not in bun.sh docs flag tables); sampling overhead affects hot loops.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#debugging",
+          "tags": [
+            "cli",
+            "profiling",
+            "cpu"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "bun --cpu-prof --cpu-prof-dir=... wrote CPU.<timestamp>.<pid>.0.001.cpuprofile; --cpu-prof-md ran; flags listed in bun --help"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-test",
+              "note": "--cpu-prof and --heap-prof work with bun test; one file per worker under --parallel"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--heap-prof",
+          "api": "--heap-prof / --heap-prof-dir / --heap-prof-name / --heap-prof-interval / --heap-prof-md",
+          "what": "Write a .heapprofile on exit (default interval 524288 bytes); --heap-prof-md writes a markdown report.",
+          "replaces": [
+            "node --heap-prof",
+            "memlab wrappers"
+          ],
+          "better": "Probe wrote a .heapprofile; no external profiler needed; --heap-prof-md is grep-friendly.",
+          "worse": "Listed only in bun --help in 1.5 (not in bun.sh docs flag tables); interval affects accuracy and overhead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#debugging",
+          "tags": [
+            "cli",
+            "profiling",
+            "memory"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "bun --heap-prof --heap-prof-dir=... wrote a .heapprofile; flags listed in bun --help (interval default 524288)"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-test",
+              "note": "--cpu-prof and --heap-prof work with bun test; one file per worker under --parallel"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--console-depth",
+          "api": "--console-depth=<n> / --console-depth <n> (default 2)",
+          "what": "Set how deep console.log inspects objects before printing [Object ...] (default 2).",
+          "replaces": [
+            "util.inspect(obj, { depth })",
+            "console.dir depth option"
+          ],
+          "better": "Probe with 4 printed deeply nested objects without changing call sites.",
+          "worse": "Applies globally to console formatting; large depths can flood logs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#bun-run-console-depth",
+          "tags": [
+            "cli",
+            "console",
+            "debug"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#bun-run-console-depth"
+            },
+            {
+              "type": "runtime",
+              "note": "--console-depth=4 and --console-depth 4 printed deeper nested objects than default depth 2"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--interactive",
+          "api": "--interactive (alone or with -e)",
+          "what": "Start a Node.js-compatible node:repl REPL; with -e it evaluates raw JavaScript.",
+          "replaces": [
+            "node REPL with custom node:repl setup"
+          ],
+          "better": "Probe printed 'Welcome to Bun v1.5.0 (Node.js-compatible REPL, node:repl v26.12.1)' and evaluated expressions.",
+          "worse": "Different from `bun repl` - it targets node:repl compatibility, so Bun-specific REPL features are not its focus.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "repl",
+            "node-compat"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            },
+            {
+              "type": "runtime",
+              "note": "--interactive printed Node.js-compatible REPL banner and evaluated 1+1 -> 2"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--define",
+          "api": "--define <key>:<value> / -d",
+          "what": "Replace identifiers at transpile time with JSON-parsed values, e.g. --define process.env.NODE_ENV:'\"production\"'.",
+          "replaces": [
+            "webpack DefinePlugin",
+            "esbuild --define",
+            "ts-node define hacks"
+          ],
+          "better": "Enables dead-code elimination of branches; probe printed production.",
+          "worse": "Values are JSON so strings need inner quotes; replacement happens at transpile time, so runtime mutations do not affect it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#transpilation-language-features",
+          "tags": [
+            "cli",
+            "transpile",
+            "define"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#transpilation-language-features"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --define process.env.NODE_ENV:'\"production\"' -e 'console.log(process.env.NODE_ENV)' printed production"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--drop",
+          "api": "--drop=console",
+          "what": "Drop calls to listed identifiers such as console or debugger at transpile time.",
+          "replaces": [
+            "babel-plugin-transform-remove-console",
+            "esbuild --drop"
+          ],
+          "better": "Strips logs without runtime overhead; probe --drop=console removed console.log output.",
+          "worse": "Removes every matching call regardless of intent; hiding logs makes debugging harder.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#transpilation-language-features",
+          "tags": [
+            "cli",
+            "transpile",
+            "drop"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#transpilation-language-features"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --drop=console removed console.log output in probe"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--loader",
+          "api": "--loader .<ext>:<loader> / -l",
+          "what": "Map a file extension to a built-in loader: js, jsx, ts, tsx, json, toml, text, file, wasm, or napi.",
+          "replaces": [
+            "ts-node require.extensions hacks",
+            "webpack rule configs"
+          ],
+          "better": "Probe loaded a custom .foo extension as TS with one flag; no config file needed.",
+          "worse": "Cannot add a new language, only remap extensions to built-in loaders; separate from plugins.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#transpilation-language-features",
+          "tags": [
+            "cli",
+            "loader",
+            "modules"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#transpilation-language-features"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --loader .foo:ts loaded a .foo file containing TS in probe"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--title",
+          "api": "--title=<name>",
+          "what": "Set process.title / the process name shown by ps and top.",
+          "replaces": [
+            "process.title = '...' in code",
+            "node --title"
+          ],
+          "better": "Handy for identifying multiple Bun workers or servers (probe verified).",
+          "worse": "Display name only; best-effort on some platforms.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "process",
+            "title"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --title=my-title -e 'console.log(process.title)' printed my-title"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--expose-gc",
+          "api": "--expose-gc",
+          "what": "Expose globalThis.gc() for forcing a garbage collection (probe defined the global).",
+          "replaces": [
+            "node --expose-gc",
+            "Bun.gc(true) call sites"
+          ],
+          "better": "Node-compatible flag for memory tests and scripts.",
+          "worse": "Docs note it has no effect on Bun.gc(); collection heuristics remain JSC's.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "gc",
+            "node-compat"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --expose-gc defined globalThis.gc as a function"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--unhandled-rejections",
+          "api": "--unhandled-rejections=strict|throw|warn|none|warn-with-error-code",
+          "what": "Choose how unhandled promise rejections are handled: strict/throw crash, warn, none, or warn-with-error-code.",
+          "replaces": [
+            "node --unhandled-rejections"
+          ],
+          "better": "Node-compatible policies; probe --unhandled-rejections=strict printed the error and exited 1.",
+          "worse": "Only the exact Node mode names apply; default differs from strict.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "promises",
+            "errors"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --unhandled-rejections=strict with an unhandled rejection printed error and exited 1"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--no-addons",
+          "api": "--no-addons / --no-ffi-cc",
+          "what": "Disable native Node addons (--no-addons) and the cc() C compiler API from bun:ffi (--no-ffi-cc, new in 1.5).",
+          "replaces": [
+            "process.dlopen blocking hooks",
+            "manual FFI lockdown"
+          ],
+          "better": "Hardening for untrusted code: blocks native code loading paths; --no-ffi-cc was added in 1.5.",
+          "worse": "Packages relying on .node addons or cc() fail to load; process-wide switch.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "security",
+            "ffi"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#also-new",
+              "note": "--no-ffi-cc: disables cc() from bun:ffi"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:jsx-flags",
+          "api": "--jsx-factory / --jsx-fragment / --jsx-import-source / --jsx-runtime / --jsx-side-effects",
+          "what": "Override JSX: factory, fragment, import source (default react), runtime (default automatic), and side-effects.",
+          "replaces": [
+            "tsconfig jsx* edits for one-off runs",
+            "babel JSX pragma comments"
+          ],
+          "better": "Per-invocation JSX config without editing tsconfig; matches TypeScript compiler flags.",
+          "worse": "Flags apply to the whole run and override tsconfig; --jsx-side-effects disables removal of side-effect-free expressions.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#transpilation-language-features",
+          "tags": [
+            "cli",
+            "jsx",
+            "transpile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#transpilation-language-features"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--no-macros",
+          "api": "--no-macros",
+          "what": "Disable macro transpilation for the run.",
+          "replaces": [
+            "bundle config disabling macro loaders"
+          ],
+          "better": "Prevents macro expansion and execution of macro modules in untrusted code.",
+          "worse": "Macro imports fail; only matters when macros are used.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#transpilation-language-features",
+          "tags": [
+            "cli",
+            "transpile",
+            "macros"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#transpilation-language-features"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--ignore-dce-annotations",
+          "api": "--ignore-dce-annotations",
+          "what": "Ignore dead-code elimination annotations (such as pure annotations) during transpilation.",
+          "replaces": [
+            "bundler config to turn off pure-annotation removal"
+          ],
+          "better": "Keeps calls that annotations would drop, useful when annotations are wrong.",
+          "worse": "Larger/less optimizable output; rarely needed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#transpilation-language-features",
+          "tags": [
+            "cli",
+            "transpile",
+            "dce"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#transpilation-language-features"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--deprecation-flags",
+          "api": "--no-deprecation / --throw-deprecation",
+          "what": "Silence deprecation warnings or turn them into thrown errors.",
+          "replaces": [
+            "node --no-deprecation / --throw-deprecation"
+          ],
+          "better": "Node-compatible deprecation handling in one flag.",
+          "worse": "--throw-deprecation can break dependencies that still use deprecated APIs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "node-compat",
+            "warnings"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--zero-fill-buffers",
+          "api": "--zero-fill-buffers",
+          "what": "Zero-fill all newly allocated Buffers, matching Node's safer allocation behavior.",
+          "replaces": [
+            "node --zero-fill-buffers"
+          ],
+          "better": "Prevents leaking uninitialized memory in Buffer.allocUnsafe-style allocations.",
+          "worse": "Extra cost on every buffer allocation.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "buffers",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#runtime-process-control"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:--no-orphans",
+          "api": "--no-orphans",
+          "what": "Exit when the parent process dies, and on exit kill every descendant process (from bun --help).",
+          "replaces": [
+            "tini/dumb-init in containers",
+            "manual process-group cleanup"
+          ],
+          "better": "Prevents leaked child processes and orphaned workers in containers and CI wrappers.",
+          "worse": "Kills descendants on normal exit and parent death (probe); a child survived when bun was SIGTERMed; help-only in 1.5 (not in docs).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+          "tags": [
+            "cli",
+            "process",
+            "cleanup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "bun --help and bun run --help: '--no-orphans  Exit when the parent process dies, and on exit kill every descendant.'; probe: child sleep 30 killed on normal exit and on parent-shell death (bun+child dead), but child survived when bun itself was SIGTERMed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "troubleshooting",
+      "title": "Exit codes, top-level await, and run pitfalls",
+      "when": "Debugging why a bun run exited with a particular code, an unsettled top-level await keeping the process alive (or exiting 13), or arguments and flags going to the wrong place.",
+      "entries": [
+        {
+          "id": "bun-run:unsettled-top-level-await-exit-13",
+          "api": "top-level await that can never settle",
+          "what": "1.5: if a top-level await can never settle and nothing keeps the loop alive, Bun warns and exits 13 (like Node).",
+          "replaces": [
+            "older Bun hanging forever on an unsettled top-level await",
+            "node unsettled TLA exit behavior"
+          ],
+          "better": "Fails fast instead of hanging; the warning points at the await; --watch and --hot are unaffected and keep running.",
+          "worse": "A listening server or timer keeps the process alive, but a signal listener does not; use a timer if you awaited only to stay alive.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/blog/bun-v1.5#a-top-level-await-that-can-t-finish-exits-with-code-13",
+          "tags": [
+            "cli",
+            "tla",
+            "exit-code",
+            "breaking"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#a-top-level-await-that-can-t-finish-exits-with-code-13",
+              "note": "1.5.0: prints warning pointing at the await and exits with code 13, like Node.js; --watch and --hot not affected"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe `await new Promise(() => {})` printed 'Warning: Detected unsettled top-level await at file:///...' and exited 13; with setInterval it stayed alive; --watch/--hot stayed running"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:exit-codes",
+          "api": "bun run exit codes",
+          "what": "Exit code from process.exit; uncaught exception, --check type error, missing module/script exit 1; failing hooks propagate.",
+          "replaces": [
+            "node exit code conventions",
+            "npm run error swallowing"
+          ],
+          "better": "Matches Node: probe exit 7 -> 7, throw -> 1, failed premain -> 3, missing ./nope.ts -> 1; unsettled top-level await -> 13 (1.5).",
+          "worse": "Only 13 has special meaning (unsettled top-level await); missing script under --parallel exited 127 in a probe.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#run-a-file",
+          "tags": [
+            "cli",
+            "exit-code",
+            "errors"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "Probes: throw exit 1 with Bun footer; process.exit(7) exit 7; premain exit 3; missing module exit 1; --check type error exit 1; unknown script under --parallel exit 127"
+            }
+          ]
+        },
+        {
+          "id": "bun-run:flag-placement",
+          "api": "bun <flags> run <script> [script args] / bun run <script> -- [args]",
+          "what": "Bun flags go before the command; arguments after a script name go to the script, and a -- separator is stripped.",
+          "replaces": [
+            "npm run <script> -- <args>"
+          ],
+          "better": "Script args pass straight to process.argv.slice(2) (probe: ['--flag','value']); no npm-style -- required.",
+          "worse": "`bun run dev --watch` does not enable watch mode - write `bun --watch run dev`; flags placed after the script name are passed to it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime#watch",
+          "tags": [
+            "cli",
+            "args",
+            "pitfalls"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime#watch"
+            },
+            {
+              "type": "runtime",
+              "note": "bun run args2 -- --flag value -> process.argv.slice(2) = ['--flag','value']; --silent after script name was passed to script"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

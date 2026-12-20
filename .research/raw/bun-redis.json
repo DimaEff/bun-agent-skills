@@ -1,0 +1,1473 @@
+{
+  "skill": "bun-redis",
+  "title": "Redis & Valkey client",
+  "summary": "Bun's native promise-based Redis/Valkey client (Bun.redis, RedisClient) with RESP3 replies, TLS, auto-pipelining, reconnect, binary reads and experimental pub/sub.",
+  "description": "Bun's built-in Redis/Valkey client: Bun.redis, new RedisClient(url, options), supported URL schemes, TLS and checkServerIdentity, reconnect and error codes, string/hash/list/set/sorted-set/stream/geo/bitmap commands, raw send(), 1.5 { buffer: true } binary reads, increx(), getBuffer deprecation, duplicate(), auto-pipelining, and experimental pub/sub. Use when using Bun.redis or RedisClient, connecting to Redis or Valkey over redis:// or rediss://, replacing ioredis or redis, caching, rate limiting, session storage, queues, pub/sub, reading binary values, or debugging ERR_REDIS_* errors.",
+  "guidance": [
+    "Use `import { redis } from \"bun\"` or `new RedisClient(url, options)`; defaults read `REDIS_URL`, then `VALKEY_URL`, then localhost:6379 (empty values ignored).",
+    "Server must be Redis/Valkey 7.2+; Redis Sentinel and Cluster are unsupported — check `limitations-and-future-plans` before designing around them.",
+    "Pass `{ buffer: true }` as the last argument (Bun 1.5) for binary values instead of deprecated `getBuffer()`; `dump()` always returns a Buffer.",
+    "Subscribe on a dedicated connection from `await client.duplicate()`; a subscribed client may only call subscribe/unsubscribe/pubsub/ping.",
+    "Await commands together with `Promise.all` to use automatic pipelining; `MULTI`/`EXEC`/`WATCH` only work through raw `send()` and there is no `pipeline()` method.",
+    "Tune `connectionTimeout` (10000 ms default), `maxRetries` (20 default) and `enableOfflineQueue`; lower `maxRetries` so queued commands do not wait up to ~4 minutes for a dead server.",
+    "Catch typed codes (`ERR_REDIS_SERVER_ERROR`, `ERR_REDIS_AUTHENTICATION_FAILED`, `ERR_REDIS_CONNECTION_TIMEOUT`, etc.); in 1.5 connection errors report the real cause and `error.cause` is the last attempt."
+  ],
+  "related": [
+    {
+      "skill": "bun-config",
+      "kind": "requires",
+      "why": "Connection details come from REDIS_URL/VALKEY_URL env vars or explicit TLS/credential options."
+    },
+    {
+      "skill": "bun-backend",
+      "kind": "see-also",
+      "why": "Caching, rate limiting, session storage and pub/sub patterns in backend services."
+    },
+    {
+      "skill": "bun-backend-test",
+      "kind": "see-also",
+      "why": "Testing code that uses Bun.redis against a real or fake Redis/Valkey server."
+    },
+    {
+      "skill": "bun-s3",
+      "kind": "see-also",
+      "why": "Sibling native client: Bun.s3 has the same built-in, options-driven, env-backed design."
+    }
+  ],
+  "references": [
+    {
+      "slug": "connection",
+      "title": "Connection, options, TLS, reconnect & errors",
+      "when": "When creating Bun.redis or RedisClient, configuring timeouts/retries/TLS, understanding reconnect behavior, supported URL formats, error codes, or connection events.",
+      "entries": [
+        {
+          "id": "bun-redis:Bun.redis",
+          "api": "import { redis, RedisClient } from \"bun\"; redis / new RedisClient(url?, options?)",
+          "what": "Default `redis` client and `RedisClient` class; env `REDIS_URL`/`VALKEY_URL` (else localhost:6379); lazy connect.",
+          "replaces": [
+            "ioredis",
+            "redis"
+          ],
+          "better": "Built into Bun with no npm dependency; typed RESP3 replies; 1.5 pipelined GET runs about 20% fewer instructions.",
+          "worse": "Requires Redis/Valkey server 7.2+; no Sentinel or Cluster support; pub/sub is experimental; no MULTI helper methods.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#getting-started",
+          "tags": [
+            "redis",
+            "valkey",
+            "client",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#getting-started"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.2.9",
+              "note": "Bun 1.2.9 introduced the native Redis client"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 redis.d.ts: declare class RedisClient; export const redis"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.redis instanceof Bun.RedisClient === true; RedisClient.prototype has 214 own props"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:RedisOptions",
+          "api": "new RedisClient(url?, { connectionTimeout, idleTimeout, autoReconnect, maxRetries, enableOfflineQueue, enableAutoPipelining, tls })",
+          "what": "Client options: timeouts, reconnect/retry limits, offline queue, auto-pipelining and TLS; defaults in docs.",
+          "replaces": [
+            "ioredis",
+            "redis"
+          ],
+          "better": "Defaults: connectionTimeout 10000 ms, idleTimeout 0, autoReconnect true, maxRetries 20, offline queue and auto-pipelining enabled.",
+          "worse": "idleTimeout closes the connection and does not auto-reconnect even with autoReconnect: true; no Sentinel/Cluster options.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#connection-options",
+          "tags": [
+            "redis",
+            "options",
+            "timeout",
+            "reconnect",
+            "tls"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#connection-options"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: interface RedisOptions with connectionTimeout, idleTimeout, autoReconnect, maxRetries, enableOfflineQueue, enableAutoPipelining, tls"
+            },
+            {
+              "type": "runtime",
+              "note": "new RedisClient('http://localhost:6379') throws protocol error listing redis/valkey/rediss/valkeys/redis+tls schemes"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:RedisClient.url",
+          "api": "new RedisClient(url) — redis://, rediss://, redis+tls://, redis+unix://, redis+tls+unix:// (runtime also accepts valkey schemes)",
+          "what": "URL formats: host:port, `user:password@`, `/db`, TLS and Unix socket schemes; env fallback when url omitted.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "TLS via `rediss://` or `redis+tls://`, unix sockets, and per-URL database selection without options object.",
+          "worse": "Invalid scheme throws; unknown `/db` on connect() rejects instead of writing db 0 (1.5); `bogus` host is not rejected synchronously.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#supported-url-formats",
+          "tags": [
+            "redis",
+            "url",
+            "tls",
+            "unix-socket"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#supported-url-formats"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "Changes in Bun.redis v1.5.0: empty REDIS_URL treated as unset; refused database makes connect() reject"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: constructor(url?: string | URL, options?: RedisOptions)"
+            },
+            {
+              "type": "runtime",
+              "note": "new RedisClient('http://localhost:6379') throws: Expected url protocol to be one of redis, valkey, rediss, valkeys, redis+tls..."
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:connect/close",
+          "api": "await client.connect(): Promise<void>; client.close(): void; client.connected; client.bufferedAmount",
+          "what": "Manually connect, close, and inspect connection status (`connected` boolean, `bufferedAmount` bytes buffered).",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Lazy connect on first command; `connect()` resolves once connected on the selected database and rejects with the connection error reason.",
+          "worse": "`close()` is synchronous; idleTimeout closes without auto-reconnect; no `quit()` method (use `close()` or raw `send('QUIT', [])`).",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#connection-lifecycle",
+          "tags": [
+            "redis",
+            "connection",
+            "lifecycle",
+            "close"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#connection-lifecycle"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#connection-status-and-monitoring"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: connect(): Promise<void>; close(): void; readonly connected: boolean; readonly bufferedAmount: number"
+            },
+            {
+              "type": "runtime",
+              "note": "RedisClient.prototype.quit === undefined; new RedisClient().connected === false, bufferedAmount === 0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:onconnect/onclose",
+          "api": "client.onconnect = () => {}; client.onclose = (error: Error) => {}",
+          "what": "Connection event callbacks: `onconnect` fires when connected; `onclose` receives the disconnect error.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "`onclose` gets the same error that rejects `connect()` and queued commands; fires after the final failed retry.",
+          "worse": "1.5: don't call `subscribe()` in `onconnect` (Bun resubscribes; patterns not restored); idleTimeout fires `onclose` with no reconnect.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#connection-events",
+          "tags": [
+            "redis",
+            "events",
+            "onconnect",
+            "onclose"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#connection-events"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "Changes in Bun.redis v1.5.0: don't call subscribe() from onconnect; psubscribe patterns not restored"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: onconnect: (() => void) | null; onclose: ((error: Error) => void) | null"
+            },
+            {
+              "type": "runtime",
+              "note": "Object.getOwnPropertyNames(Bun.RedisClient.prototype) includes onconnect, onclose getters"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:reconnection",
+          "api": "autoReconnect (default true); maxRetries (default 20); enableOfflineQueue (default true)",
+          "what": "1.5 reconnect: exponential backoff 50 ms doubling to 2000 ms cap, up to `maxRetries`; offline commands queued.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "1.5 restores the last selected database and resubscribes channels with listeners; retries when the server is silent, busy or at maxclients.",
+          "worse": "1.5: default retries make queued commands wait ~4 min — lower `maxRetries`; WRONGPASS ends retries; patterns not restored.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#reconnection-behavior",
+          "tags": [
+            "redis",
+            "reconnect",
+            "backoff",
+            "retry"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#reconnection-behavior"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#reading-binary-data-with-bun-redis",
+              "note": "1.5 reconnect improvements: restores selected db, resubscribes, retries on silent/busy/maxclients"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "Changes in Bun.redis v1.5.0: retries keep process alive only for command, subscription or handler; ~4 minute wait warning"
+            },
+            {
+              "type": "runtime",
+              "note": "Refused connection 127.0.0.1:1 with connectionTimeout 500, maxRetries 1 rejects ERR_REDIS_CONNECTION_CLOSED 'Max reconnection attempts reached after 52 ms'"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:errors",
+          "api": "error.code: ERR_REDIS_CONNECTION_CLOSED | ERR_REDIS_AUTHENTICATION_FAILED | ERR_REDIS_INVALID_RESPONSE | ERR_REDIS_SERVER_ERROR | ERR_REDIS_CONNECTION_TIMEOUT | ERR_REDIS_IDLE_TIMEOUT",
+          "what": "Typed codes: closed connection, auth failure, invalid response, server error, connect/idle timeout.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "1.5 errors report real cause (`WRONGPASS`, `ECONNREFUSED`); auth/timeout/TLS have own codes; `error.cause` is last attempt.",
+          "worse": "Breaking in 1.5: no longer all `ERR_REDIS_CONNECTION_CLOSED`; server error replies reject with `ERR_REDIS_SERVER_ERROR`.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#error-handling",
+          "tags": [
+            "redis",
+            "errors",
+            "error-handling"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#error-handling"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#reading-binary-data-with-bun-redis",
+              "note": "1.5 connection errors report real cause; errors previously all 'Connection closed'"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "Changes in Bun.redis v1.5.0: auth, timeout, TLS errors each have their own code"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: ReplyOptions JSDoc documents ERR_ENCODING_INVALID_ENCODED_DATA; send() JSDoc documents ERR_REDIS_SERVER_ERROR"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:tls",
+          "api": "new RedisClient(url, { tls: true | { rejectUnauthorized, ca, cert, key, serverName, checkServerIdentity } })",
+          "what": "TLS via `tls: true`/TLSOptions or `rediss://`; `serverName` sets SNI and verified name (default URL host).",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Native TLS with no extra packages; `ca`/`cert`/`key` file paths or values; enforces hostname verification (`ERR_TLS_CERT_ALTNAME_INVALID`).",
+          "worse": "Connecting by IP or a localhost port-forward fails hostname verification unless `serverName` or `rejectUnauthorized: false` is set.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#connection-options",
+          "tags": [
+            "redis",
+            "tls",
+            "certificate",
+            "serverName"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#connection-options"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: RedisOptions.tls?: boolean | TLSOptions with rejectUnauthorized, ca, cert, key, serverName, checkServerIdentity"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.0",
+              "note": "1.3.14: Redis TLS hostname verification (ERR_TLS_CERT_ALTNAME_INVALID), serverName option"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.3",
+              "note": "1.4.3: Redis TLS handshake verification and reconnect fixes"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:checkServerIdentity",
+          "api": "tls: { checkServerIdentity(hostname, cert): undefined | Error }",
+          "what": "1.5 TLS option replacing the hostname check; called once per connection after chain verification, before auth.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Custom certificate identity policy like `node:tls`: return `undefined` to accept, or an `Error`/truthy value (or throw) to refuse.",
+          "worse": "Not called with `rejectUnauthorized: false`; `cert` has no `issuerCertificate`; `this` is undefined; types differ from node:tls.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#connection-options",
+          "tags": [
+            "redis",
+            "tls",
+            "checkServerIdentity",
+            "certificate"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#reading-binary-data-with-bun-redis",
+              "note": "1.5 tls.checkServerIdentity: called once per connection after chain verification before auth; not called with rejectUnauthorized:false; no issuerCertificate; this undefined"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts TLSOptions.checkServerIdentity: (hostname: string, cert: PeerCertificate) => Error | undefined"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#connection-options"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:autoPipelining",
+          "api": "new RedisClient(url, { enableAutoPipelining: true }); await Promise.all([...])",
+          "what": "Automatic pipelining (default true): commands awaited together are batched; some commands disable it.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "No manual pipeline API needed; 1.5 pipelined GET runs about 20% fewer instructions than 1.4.",
+          "worse": "No manual `pipeline()` method; AUTH, INFO, QUIT, MULTI, EXEC, WATCH, SCRIPT, SELECT, SUBSCRIBE, PSUBSCRIBE disable it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#command-execution-and-pipelining",
+          "tags": [
+            "redis",
+            "pipelining",
+            "performance",
+            "promise.all"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#command-execution-and-pipelining"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#type-conversion",
+              "note": "List of commands that disable automatic pipelining"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5",
+              "note": "1.5: pipelined GET ~20% fewer instructions"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts RedisOptions.enableAutoPipelining?: boolean (default true)"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:duplicate",
+          "api": "const sub = await client.duplicate(): Promise<RedisClient>",
+          "what": "Create a new client with the same configuration and its own connection, typically for a pub/sub subscriber.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Lets the subscriber enter subscribed mode while the original client keeps running normal commands.",
+          "worse": "Opens another connection; duplicating a closed client starts fresh (no close history) and reconnects.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#subscriptions",
+          "tags": [
+            "redis",
+            "duplicate",
+            "pubsub",
+            "connection"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#subscriptions",
+              "note": "Note: create a separate connection with .duplicate() for non-pubsub commands"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.0",
+              "note": "1.4.0 fix: duplicate of a closed client"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: duplicate(): Promise<RedisClient>"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.RedisClient.prototype.duplicate === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:--redis-preconnect",
+          "api": "bun --redis-preconnect run ./app.ts",
+          "what": "CLI flag: preconnect to `$REDIS_URL` at startup.",
+          "replaces": [],
+          "better": "Pairs with `bun run` and `bun <file>`; 1.5 makes one quiet startup attempt when no server responds instead of failing loudly.",
+          "worse": "Only targets `$REDIS_URL` (not `VALKEY_URL` or custom clients); requires the flag on the bun command line.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/cli/run#networking-security",
+          "tags": [
+            "redis",
+            "cli",
+            "preconnect",
+            "flag"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/cli/run#networking-security",
+              "note": "Section Networking & Security lists --redis-preconnect: Preconnect to $REDIS_URL at startup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --help prints: --redis-preconnect  Preconnect to $REDIS_URL at startup"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "1.5 fix: --redis-preconnect makes one quiet attempt if no server responds"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "commands",
+      "title": "Commands, raw send(), binary reads & increx()",
+      "when": "When running Redis commands from Bun: string/key/hash/list/set/sorted-set/stream/geo/bitmap/scripting commands, raw send(), { buffer: true } binary replies, increx(), deprecated getBuffer(), or type conversion rules.",
+      "entries": [
+        {
+          "id": "bun-redis:send",
+          "api": "client.send(command: string, args: (string | number | TypedArray | ArrayBufferLike | Blob)[], options?: { buffer: true }): Promise<any>",
+          "what": "Run any raw Redis command; args: strings, numbers, bytes or in-memory `Blob`s; replies converted per RESP3.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Reaches commands without typed wrappers (module commands, MULTI/EXEC/DISCARD, WATCH); `{ buffer: true }` returns Buffers in 1.5.",
+          "worse": "No `raw()`/`pipeline()`/`multi()`/`exec()` methods; `Bun.file()`/`S3File` args throw; null/undefined args that shift throw in 1.5.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#raw-commands",
+          "tags": [
+            "redis",
+            "send",
+            "raw",
+            "commands"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#raw-commands"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "Changes in Bun.redis v1.5.0: Bun.file() args throw; null/undefined shifting args throw; dump() returns Buffer"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: send(command: string, args: readonly (string | number | ArrayBufferView | ArrayBufferLike | Blob)[], options?: ReplyOptions)"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.RedisClient.prototype.send === 'function'; no raw/multi/exec/watch/pipeline/quit props on prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:type-conversion",
+          "api": "RESP3 reply mapping (integers, bulk/simple strings, big numbers, null, arrays, maps, sets, booleans, errors)",
+          "what": "Reply mapping: numbers, strings, bigint, object maps, array sets, null; EXISTS and SISMEMBER return booleans.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Typed JS values out of the box; `EXISTS` and `SISMEMBER` return booleans; errors throw JavaScript errors with codes.",
+          "worse": "UTF-8 decoding by default loses binary data unless `{ buffer: true }` (1.5); non-integer big-number payloads become strings.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#type-conversion",
+          "tags": [
+            "redis",
+            "types",
+            "resp3",
+            "conversion"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#type-conversion"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: Data<AsBuffer> = AsBuffer extends true ? Buffer : string; ReplyOptions<AsBuffer>"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:get",
+          "api": "client.get(key: string | ArrayBufferView | Blob): Promise<string | null>",
+          "what": "Get a key's string value or `null` if missing; key may be string, TypedArray/Buffer or Blob.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Returns `string | null` directly with no wrapper object; accepts binary key types; supports `{ buffer: true }` in 1.5.",
+          "worse": "Decodes replies as UTF-8 by default; use `get(key, { buffer: true })` (1.5) or deprecated `getBuffer()` for bytes.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#string-operations",
+          "tags": [
+            "redis",
+            "get",
+            "string",
+            "key"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#string-operations"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: get(key: RedisClient.KeyLike, options: ReplyOptions<true>): Promise<Buffer | null>; overload returns Promise<string | null>"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.RedisClient.prototype.get is a function"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:set",
+          "api": "client.set(key, value, \"EX\" | \"PX\" | \"EXAT\" | \"PXAT\" | \"NX\" | \"XX\" | \"GET\" | \"KEEPTTL\", ...options): Promise<\"OK\" | string | null>",
+          "what": "Set a string with optional expiry, NX/XX, GET old value or KEEPTTL; options variadic, e.g. `\"NX\", \"PX\", 30000`.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Typed overloads for every SET option; value accepts string, number, TypedArray/Buffer or Blob; returns `\"OK\"`, `null` or the old value.",
+          "worse": "In 1.5 a null/undefined option that would shift another argument throws (e.g. `set(k, v, undefined, \"NX\")`).",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#string-operations",
+          "tags": [
+            "redis",
+            "set",
+            "string",
+            "expiry",
+            "nx"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#string-operations"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: set overloads with EX/PX/EXAT/PXAT/NX/XX/GET/KEEPTTL and RedisClient.KeyLike value types"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "1.5: null/undefined arguments that would shift or drop another throw"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.RedisClient.prototype.set is a function"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:strings",
+          "api": "mget / mset / msetnx / setex / psetex / setnx / getset / getdel / getex / append / strlen / getrange / setrange / substr / lcs",
+          "what": "Other string commands: batch get/set, TTL setters, getdel/getex, ranges, append, LCS; `substr` deprecated.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "All promise-based with typed return values; `getex` supports EX/PX/EXAT/PXAT/PERSIST; reads support `{ buffer: true }` in 1.5.",
+          "worse": "`substr` is deprecated (use `getrange`); in 1.5 null/undefined args that shift others throw; batch commands return arrays/numbers only.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#string-operations",
+          "tags": [
+            "redis",
+            "strings",
+            "mget",
+            "mset",
+            "lcs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#string-operations"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts declares mget, mset, msetnx, setex, psetex, setnx, getset, getdel, getex, append, strlen, getrange, setrange, substr, lcs"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:numeric",
+          "api": "incr(key) / incrby(key, n) / incrbyfloat(key, n) / decr(key) / decrby(key, n)",
+          "what": "Atomic integer and float increments and decrements; `incrbyfloat` returns the new value as a string.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Promise-based atomic counters; `incr`/`incrby`/`decr`/`decrby` return numbers; `incrbyfloat` accepts number or string.",
+          "worse": "No bounds or expiry until Redis 8.8+/Valkey 9.2+ `increx()` (Bun 1.5); integer overflow wraps per Redis semantics.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#numeric-operations",
+          "tags": [
+            "redis",
+            "incr",
+            "counter",
+            "numeric"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#numeric-operations"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: incr(key): Promise<number>; incrbyfloat(key, increment): Promise<string>; decr, decrby"
+            },
+            {
+              "type": "runtime",
+              "note": "All present on Bun.RedisClient.prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:increx",
+          "api": "client.increx(key, ...options): Promise<[value: number, increment: number]>",
+          "what": "1.5: INCREX — increment with bounds and expiry in one command (Redis 8.8+ or Valkey 9.2+).",
+          "replaces": [],
+          "better": "Atomically applies BYINT/BYFLOAT/SATURATE/LBOUND/UBOUND and EX/PX/EXAT/PXAT/PERSIST/ENX (Valkey: NX/XX); returns `[value, increment]`.",
+          "worse": "Requires Redis 8.8+ or Valkey 9.2+; older servers return a server error; options are variadic strings/numbers.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#numeric-operations",
+          "tags": [
+            "redis",
+            "increx",
+            "counter",
+            "1.5",
+            "rate-limit"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#numeric-operations"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#reading-binary-data-with-bun-redis",
+              "note": "1.5 adds increx() for Redis 8.8 / Valkey 9.2"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: increx(key, ...options): Promise<[value: number, increment: number]>"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.RedisClient.prototype.increx === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:binary",
+          "api": "client.get(key, { buffer: true }); client.hget(key, field, { buffer: true }); client.send(\"HGET\", [...], { buffer: true })",
+          "what": "1.5: last-arg `{ buffer: true }` returns bulk/verbatim strings as `Buffer` at any depth; 78 commands plus `send()`.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Binary-safe reads across reading commands; applies to all results of a transaction's `EXEC`; `dump()` returns a Buffer without the option.",
+          "worse": "1.5: hash buffers stored as bytes; non-UTF-8 object keys reject `ERR_ENCODING_INVALID_ENCODED_DATA`; subscriptions ignore option.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#binary-data",
+          "tags": [
+            "redis",
+            "binary",
+            "buffer",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#binary-data"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#reading-binary-data-with-bun-redis",
+              "note": "1.5 buffer: true for send() and 78 reading commands"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: interface ReplyOptions<AsBuffer> { buffer: AsBuffer }; Data<AsBuffer>"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "Changes in Bun.redis v1.5.0: Buffers in hashes stored as bytes; ERR_ENCODING_INVALID_ENCODED_DATA on non-UTF-8 keys"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:getBuffer",
+          "api": "client.getBuffer(key): Promise<Uint8Array<ArrayBuffer> | null>",
+          "what": "Deprecated in 1.5: get a key's value as raw bytes; use `get(key, { buffer: true })` instead.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Simple binary GET for pre-1.5 code; added in Bun 1.2.13 with a dedicated `Uint8Array` return type.",
+          "worse": "Deprecated as of Bun 1.5; only covers GET, while `{ buffer: true }` covers 78 commands and `send()`.",
+          "since": "1.2.13",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#binary-data",
+          "tags": [
+            "redis",
+            "binary",
+            "getBuffer",
+            "deprecated"
+          ],
+          "status": "deprecated",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#binary-data",
+              "note": "getBuffer(key) is deprecated as of Bun 1.5: use get(key, { buffer: true })"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.2.13",
+              "note": "1.2.13 added getBuffer"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: @deprecated getBuffer(key): Promise<Uint8Array<ArrayBuffer> | null>"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.RedisClient.prototype.getBuffer === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:keys",
+          "api": "del / unlink / exists / expire / expireat / pexpire / pexpireat / expiretime / pexpiretime / ttl / pttl / persist / type / keys / randomkey / rename / renamenx / copy / touch / sort / dump",
+          "what": "Key lifecycle and metadata: delete, existence, TTL/expire, type, pattern listing, rename/copy, sort and dump.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Typed returns (`exists` boolean, `type` union, `dump` Buffer); `del` accepts multiple keys; reads support `{ buffer: true }` in 1.5.",
+          "worse": "`keys()` scans the whole keyspace (prefer `scan()` in production); `dump()` always returns a Buffer since 1.5.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "keys",
+            "expire",
+            "ttl",
+            "dump"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts declares all listed key commands, e.g. del(...keys), type(key): Promise<RedisClient.KeyType>, dump(key): Promise<Buffer>"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:scan",
+          "api": "scan(cursor, \"MATCH\", pattern?, \"COUNT\", hint?) / sscan / hscan / zscan",
+          "what": "Cursor-based iteration over the keyspace, sets, hashes and sorted sets; returns `[nextCursor, elements]`.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Typed `[string, string[]]` tuples; accepts MATCH and COUNT options; `{ buffer: true }` returns Buffer elements in 1.5.",
+          "worse": "Cursor is a string and iteration ends only at `\"0\"`, so you must loop manually; results can contain duplicates across iterations.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "scan",
+            "cursor",
+            "iteration"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts: scan(cursor, ...args): Promise<[string, string[]]>; sscan, hscan, zscan overloads with ReplyOptions"
+            },
+            {
+              "type": "runtime",
+              "note": "scan, sscan, hscan, zscan present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "No dedicated scan section; method documented via types/examples"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:hashes",
+          "api": "hset / hsetnx / hget / hmget / hmset / hdel / hexists / hgetall / hkeys / hvals / hlen / hstrlen / hincrby / hincrbyfloat / hrandfield / hscan",
+          "what": "Hash commands: set fields (object or variadic), get, delete, list, count, increment, random field, scan.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "`hset` accepts an object or field/value variadic pairs; `hgetall` returns a plain object; reads support `{ buffer: true }` in 1.5.",
+          "worse": "`hmset` is deprecated (use `hset`); binary values in hashes are stored as bytes since 1.5; `hget` returns `string | null`.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#hash-operations",
+          "tags": [
+            "redis",
+            "hash",
+            "hset",
+            "hget",
+            "hgetall"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#hash-operations"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts declares all listed hash methods; hmset marked @deprecated"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:hash-expiry",
+          "api": "hexpire / hpexpire / hexpireat / hpexpireat / hexpiretime / hpexpiretime / httl / hpttl / hpersist / hsetex / hgetex / hgetdel",
+          "what": "Per-field hash TTLs (Redis 7.4+ HEXPIRE family; 8.0+ HSETEX/HGETEX/HGETDEL) with `FIELDS numfields ...`.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Typed per-field results (`-2` field missing, `-1` no expiry, `1` set, `2` deleted); `hsetex` supports FNX/FXX and EX/PX/KEEPTTL/EXAT/PXAT.",
+          "worse": "Requires Redis 7.4+ (8.0+ for HGETDEL/HGETEX/HSETEX); verbose `FIELDS n field...` argument syntax.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "hash",
+            "hexpire",
+            "hsetex",
+            "ttl"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares hexpire/hpexpire/hexpiretime/httl/hpersist/hsetex/hgetex/hgetdel with JSDoc Redis version notes (7.4+, 8.0+)"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:lists",
+          "api": "lpush / rpush / lpushx / rpushx / lpop / rpop / lrange / llen / lindex / lset / linsert / lrem / ltrim / lpos / lmove / rpoplpush / lmpop / blpop / brpop / blmove / blmpop / brpoplpush",
+          "what": "List commands incl. blocking pops/moves (`blpop`, `brpop`, `blmove`, `blmpop`) and multi-list `lmpop`.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "All promise-based; blocking commands accept fractional-second timeouts (0 blocks forever) and typed options push/pop tuples.",
+          "worse": "Blocking calls hold the client connection until an element arrives or timeout; option and value arguments are variadic strings/numbers.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "list",
+            "lpush",
+            "blpop",
+            "queue"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares all listed list commands including lmpop/blmpop and blocking variants"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:sets",
+          "api": "sadd / srem / smembers / sismember / smismember / scard / sscan / smove / spop / srandmember / sdiff / sdiffstore / sinter / sintercard / sinterstore / sunion / sunionstore",
+          "what": "Set commands: add/remove, membership (`sismember`→boolean), cardinality, random/pop, diff/intersect/union, stores.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Typed boolean membership; variadic `sadd`/`srem`; `smismember` returns a number array; `{ buffer: true }` reads in 1.5.",
+          "worse": "Store variants return only counts; `sismember` boolean conversion differs from raw Redis integer replies.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#set-operations",
+          "tags": [
+            "redis",
+            "set",
+            "sadd",
+            "sinter",
+            "sismember"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#set-operations"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts declares all listed set commands; sismember returns Promise<boolean>"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:zsets",
+          "api": "zadd / zincrby / zrem / zcard / zcount / zlexcount / zscore / zmscore / zrank / zrevrank / zrange / zrevrange / zrangebyscore / zrangebylex / zrevrangebyscore / zrevrangebylex / zrangestore / zremrangebyrank / zremrangebyscore / zremrangebylex / zpopmin / zpopmax / bzpopmin / bzpopmax / zmpop / bzmpop / zrandmember / zdiff / zinter / zunion / zintercard / zscan",
+          "what": "Sorted sets: add/score/rank, range queries (BYSCORE/BYLEX/WITHSCORES/LIMIT), pop, blocking pop, algebra.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "`zrange(..., \"WITHSCORES\")` returns `[member, score]` tuples with numeric scores; overloads for each range variant.",
+          "worse": "Large overload surface; legacy `zrangebyscore`/`zrangebylex` forms coexist with `zrange` options; blocking pops hold the connection.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "zset",
+            "sorted-set",
+            "zadd",
+            "zrange"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares all listed sorted-set commands and WITHSCORES tuple overloads"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:streams",
+          "api": "xadd / xlen / xrange / xrevrange / xread / xreadgroup / xdel / xtrim / xack / xclaim / xautoclaim / xpending / xinfo / xgroup / xsetid",
+          "what": "Streams: append, read/readgroup, trim, ack, claim/autoclaim, pending, consumer groups and info.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Promise wrappers for XADD..XGROUP/XINFO; options passed as variadic strings/numbers; reads accept `{ buffer: true }` in 1.5.",
+          "worse": "Many commands require raw Redis option syntax (`STREAMS`, `COUNT`, `GROUP`, `BLOCK`, `ID`) with little validation.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "streams",
+            "xadd",
+            "xreadgroup",
+            "consumer-group"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares xadd, xlen, xrange, xrevrange, xread, xreadgroup, xdel, xtrim, xack, xclaim, xautoclaim, xpending, xinfo, xgroup, xsetid"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:geo",
+          "api": "geoadd / geodist / geohash / geopos / geosearch / geosearchstore",
+          "what": "Geo commands over sorted sets: add coordinates, distance, geohash, position, search and store.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Promise-based with typed overloads for distance units and geosearch options.",
+          "worse": "Coordinate and option arguments are variadic; requires Redis with geo commands (standard since Redis 3.2).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "geo",
+            "geoadd",
+            "geosearch"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares geoadd, geodist, geohash, geopos, geosearch, geosearchstore"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:bitmaps",
+          "api": "getbit / setbit / bitcount / bitop / bitpos / bitfield",
+          "what": "Bitmap commands: bit get/set, count, bitwise operations (AND/OR/XOR/NOT), bit position search and BITFIELD.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Promise-based typed returns; `setbit` restricts value to `0 | 1`; `bitop` is typed by operation.",
+          "worse": "Bit offsets are numbers; BITFIELD encodings and overflow options are passed as variadic strings/numbers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "bitmap",
+            "setbit",
+            "bitcount",
+            "bitfield"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares getbit, setbit, bitcount, bitop, bitpos, bitfield"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:hll",
+          "api": "pfadd / pfcount / pfmerge",
+          "what": "HyperLogLog commands: add elements, count cardinality and merge sketches.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Promise-based wrappers; `pfcount` accepts multiple keys; `pfmerge` returns `\"OK\"`.",
+          "worse": "Approximate counts; `pfadd` accepts a single element per call; no client-side sketch handling.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "hyperloglog",
+            "pfadd",
+            "pfcount"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares pfadd, pfcount, pfmerge"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:scripting",
+          "api": "eval / evalsha / script / fcall / function",
+          "what": "Lua (`eval`, `evalsha`, `script LOAD/EXISTS/FLUSH`) and Redis Functions (`fcall`, `function LOAD/DELETE`).",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Promise-based wrappers for EVAL/EVALSHA/SCRIPT and FCALL/FUNCTION; `script` supports `{ buffer: true }` in 1.5.",
+          "worse": "Script cache management (`SCRIPT LOAD`/`EXISTS`) is manual; args are variadic strings/numbers with little validation.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "lua",
+            "eval",
+            "evalsha",
+            "functions"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares eval, evalsha, script, fcall, function"
+            },
+            {
+              "type": "runtime",
+              "note": "All listed methods present on Bun.RedisClient.prototype"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis",
+              "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:admin",
+          "api": "ping / echo / select / dbsize / flushdb / flushall / info / time / lastsave / client / config / command / debug / object / wait",
+          "what": "Server: ping, echo, SELECT db, dbsize, flushdb/flushall, info/time, client/config/command/debug/object/wait.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Typed ping returns `\"PONG\"`; flushdb/flushall accept ASYNC/SYNC; 1.5 restores the last successful SELECT database after reconnect.",
+          "worse": "No `quit()` method (use `close()` or raw `send('QUIT', [])`); `select()` exists at runtime but is untyped in bun-types 1.5.0.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis",
+          "tags": [
+            "redis",
+            "admin",
+            "ping",
+            "info",
+            "select"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "redis.d.ts declares ping, echo, dbsize, flushdb, flushall, info, time, lastsave, client, config, command, debug, object, wait; select not declared"
+            },
+            {
+              "type": "runtime",
+              "note": "selected admin methods present on RedisClient.prototype; select is a function; quit is undefined"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#reconnection-behavior",
+              "note": "Client returns to the database of its last successful SELECT"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pubsub",
+      "title": "Pub/Sub (experimental)",
+      "when": "When publishing messages, subscribing to channels, removing listeners, using pattern subscriptions, or inspecting pub/sub state with RedisClient; note pub/sub is experimental and needs a dedicated connection.",
+      "entries": [
+        {
+          "id": "bun-redis:publish",
+          "api": "client.publish(channel, message): Promise<number>; client.spublish(channel, message): Promise<number>",
+          "what": "Publish to a channel (or shard channel via `spublish`); resolves with the number of clients that received it.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Messages accept strings, numbers, Buffers/ArrayBuffers (sent as bytes) and Blobs; `spublish` is typed for shard channels.",
+          "worse": "Pub/Sub is experimental; `spublish` is typed and present at runtime but not shown in docs examples; count reflects only the connected node.",
+          "since": "1.2.23",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#publishing",
+          "tags": [
+            "redis",
+            "pubsub",
+            "publish",
+            "spublish",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#pub-sub",
+              "note": "Warning: Redis Pub/Sub is experimental; added in Bun 1.2.23"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.2.23",
+              "note": "1.2.23 added native Redis Pub/Sub bindings"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: publish(channel, message: KeyLike | ArrayBufferLike | number): Promise<number>; spublish(...)"
+            },
+            {
+              "type": "runtime",
+              "note": "publish and spublish are functions on Bun.RedisClient.prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:subscribe",
+          "api": "await client.subscribe(channel | channels: string[], (message: string, channel: string) => void): Promise<number>",
+          "what": "Subscribe to a channel or array; listener gets `(message, channel)` strings; resolves with subscription count.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Native bindings added in 1.2.23; 1.5 resubscribes to channels that have listeners after reconnect; accepts an array of channels.",
+          "worse": "Experimental; owns connection (use `duplicate()`); only subscribe/unsubscribe/pubsub/ping; RESP2 fails in 1.5; no Buffer listener.",
+          "since": "1.2.23",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#subscriptions",
+          "tags": [
+            "redis",
+            "pubsub",
+            "subscribe",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#subscriptions"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "Changes in Bun.redis v1.5.0: subscribing on RESP2 fails; channels resubscribed after reconnect"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: subscribe(channel: string, listener: StringPubSubListener): Promise<number>; subscribe(channels: string[], listener): Promise<number>"
+            },
+            {
+              "type": "runtime",
+              "note": "subscribe is a function on Bun.RedisClient.prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:unsubscribe",
+          "api": "client.unsubscribe(): Promise<void>; client.unsubscribe(channel); client.unsubscribe(channel, listener); client.unsubscribe(channels: string[])",
+          "what": "Unsubscribe from all, one channel, an array, or one listener by reference; leaves subscribed mode when none remain.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Flexible overloads: remove a single listener by referential equality or all subscriptions at once.",
+          "worse": "Listener removal requires the exact same function reference; returns `Promise<void>`; experimental pub/sub.",
+          "since": "1.2.23",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#subscriptions",
+          "tags": [
+            "redis",
+            "pubsub",
+            "unsubscribe",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#subscriptions"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: unsubscribe(): Promise<void>; unsubscribe(channel, listener?); unsubscribe(channels: string[], listener?)"
+            },
+            {
+              "type": "runtime",
+              "note": "unsubscribe is a function on Bun.RedisClient.prototype"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:psubscribe",
+          "api": "client.psubscribe / client.punsubscribe (runtime methods; untyped in bun-types 1.5.0)",
+          "what": "Pattern subscriptions: named in docs, present at runtime, but untyped in bun-types 1.5.0.",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Part of the native client; docs allow `psubscribe()`/`punsubscribe()` on a subscribed client (with unsubscribe/pubsub/ping).",
+          "worse": "1.5: patterns are not restored after reconnect; not declared in bun-types 1.5.0, so TypeScript needs a cast; experimental.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#subscriptions",
+          "tags": [
+            "redis",
+            "pubsub",
+            "psubscribe",
+            "pattern",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#subscriptions",
+              "note": "Note lists psubscribe()/punsubscribe() as allowed; psubscribe patterns are not restored after reconnect"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "Changes in Bun.redis v1.5.0: psubscribe patterns not restored"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.RedisClient.prototype.psubscribe === 'function'; typeof punsubscribe === 'function'"
+            },
+            {
+              "type": "types",
+              "note": "No psubscribe/punsubscribe declarations in bun-types 1.5.0 redis.d.ts"
+            }
+          ]
+        },
+        {
+          "id": "bun-redis:pubsub",
+          "api": "client.pubsub(subcommand: \"CHANNELS\" | \"NUMPAT\" | \"NUMSUB\" | \"SHARDCHANNELS\" | \"SHARDNUMSUB\", ...args): Promise<any>",
+          "what": "Inspect Pub/Sub state: active channels, pattern count and subscriber counts per channel (plus shard variants).",
+          "replaces": [
+            "ioredis"
+          ],
+          "better": "Allowed alongside subscription methods on a subscribed client; typed subcommand names.",
+          "worse": "Returns `any`; subcommand arguments are variadic; experimental feature.",
+          "since": "1.2.23",
+          "docsUrl": "https://bun.sh/docs/runtime/redis#pub-sub",
+          "tags": [
+            "redis",
+            "pubsub",
+            "channels",
+            "introspection",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/redis#pub-sub",
+              "note": "Note: subscribed client may call subscribe/psubscribe/unsubscribe/punsubscribe, pubsub() and ping()"
+            },
+            {
+              "type": "types",
+              "note": "redis.d.ts: pubsub(subcommand: 'CHANNELS' | 'NUMPAT' | 'NUMSUB' | 'SHARDCHANNELS' | 'SHARDNUMSUB', ...args: string[]): Promise<any>"
+            },
+            {
+              "type": "runtime",
+              "note": "pubsub is a function on Bun.RedisClient.prototype"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Methods `multi()`, `exec()`, `watch()` and `pipeline()` do not exist on RedisClient.prototype in Bun 1.5.0; docs state MULTI/EXEC require raw `send()` commands and pipelining is automatic (auto-pipelining).",
+    "Method `quit()` does not exist in Bun 1.5.0; use `close()` or raw `send(\"QUIT\", [])`.",
+    "No `raw()` method: raw commands use `send()`; raw commands are listed in docs under 'Raw Commands'.",
+    "`psubscribe()` and `punsubscribe()` exist on RedisClient.prototype at runtime and are named in docs, but are not declared in bun-types 1.5.0; documented as not restored after reconnect in 1.5.",
+    "`select()` exists on RedisClient.prototype at runtime but is not declared in bun-types 1.5.0; database selection is documented via the URL `/db` path; last successful SELECT database is restored after reconnect in 1.5.",
+    "`spublish()` is declared in bun-types 1.5.0 and present at runtime but is not shown in docs examples; it is covered inside the `publish` entry.",
+    "Redis Sentinel and Redis Cluster are explicitly unsupported in 1.5.0 (docs Limitations and Future Plans); server version must be 7.2+."
+  ]
+}

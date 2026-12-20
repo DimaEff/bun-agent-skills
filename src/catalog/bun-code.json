@@ -1,0 +1,2165 @@
+{
+  "skill": "bun-code",
+  "title": "Bun runtime essentials",
+  "summary": "Bun's global runtime utilities: identity, args/env, timing, memory, text, hashing, semver, diff, and built-in config/markup/markdown parsers.",
+  "description": "Bun runtime utilities on the global `Bun` object and `import.meta`: runtime identity, argv/env, sleep and timing, memory, UUIDs, promise peeking, stream draining, ANSI colors and widths, inspect/deepEquals, hashing, semver, `Bun.diff` unified patches, and TOML/YAML/JSONC/JSON5/JSONL/XML/Markdown parsers. Use when you need `Bun.version`, `Bun.argv`, `Bun.sleep`, `Bun.hash`, `Bun.color`, `Bun.stringWidth`, `Bun.stripANSI`, `Bun.inspect`, `Bun.deepEquals`, `Bun.diff`, `Bun.TOML`, `Bun.YAML`, `Bun.JSONC`, `Bun.JSON5`, `Bun.JSONL`, `Bun.XML`, `Bun.markdown`, `import.meta.dir`, or `import.meta.main`, or want to replace jsdiff, string-width, strip-ansi, js-yaml, TOML/JSON5/XML packages.",
+  "guidance": [
+    "Prefer Bun globals over npm polyfills: `Bun.sleep`, `Bun.hash`, `Bun.color`, `Bun.stringWidth`, `Bun.deepEquals`, `Bun.diff`, and the TOML/YAML/JSON5/XML parsers are built in.",
+    "`Bun.env`, `import.meta.env`, and `process.env` are live aliases; `.env` loading, `--env-file`, and bunfig env settings belong to bun-config.",
+    "`Bun.argv` and `process.argv` are raw arrays; script args start at index 2. `Bun.main` is the entrypoint, not the current module.",
+    "`Bun.password` and `Bun.CryptoHasher` are cryptographic and owned by bun-crypto; `Bun.hash` is fast non-cryptographic hashing only.",
+    "Shell lookup `Bun.which`, `Bun.$`, and subprocesses live in bun-shell; `Bun.file`, stdin/stdout, and file stream helpers live in bun-file-io.",
+    "`Bun.markdown` is marked unstable: GFM is on by default while autolinks and heading ids are off; pass `reactVersion: 18` for React 18.",
+    "`Bun.diff` is new in 1.5.0 and mirrors jsdiff 9 result shapes, but throws for unsupported jsdiff options; bound large inputs with `maxEditLength`.",
+    "For `Bun.serve`, `Bun.build`, and `import.meta.glob`/`import.meta.hot`, use bun-http, bun-build, and bun-frontend respectively."
+  ],
+  "related": [
+    {
+      "skill": "bun-config",
+      "kind": "requires",
+      "why": "bunfig.toml, `.env` loading precedence and `--env-file` behavior behind `Bun.env` and `import.meta.env`."
+    },
+    {
+      "skill": "bun-file-io",
+      "kind": "see-also",
+      "why": "`Bun.file`, stdin/stdout, mmap, and file-backed stream helpers."
+    },
+    {
+      "skill": "bun-frontend",
+      "kind": "see-also",
+      "why": "`import.meta.glob` and `import.meta.hot` are frontend/bundler APIs."
+    },
+    {
+      "skill": "bun-http",
+      "kind": "see-also",
+      "why": "`Bun.serve`, `BunRequest` and HTTP handlers live in bun-http."
+    },
+    {
+      "skill": "bun-build",
+      "kind": "see-also",
+      "why": "`Bun.build` bundler API and bundling options live in bun-build."
+    }
+  ],
+  "references": [
+    {
+      "slug": "runtime",
+      "title": "Runtime identity, timers, memory, semver & module helpers",
+      "when": "Use for Bun.version/revision/argv/env, sleep and timing, UUIDs, semver compare, peek, GC, heap snapshots, import.meta, process/Buffer, module resolution, and stream-to helpers.",
+      "entries": [
+        {
+          "id": "bun-code:Bun.version",
+          "api": "Bun.version: string",
+          "what": "Current Bun version string, e.g. `\"1.5.0\"`.",
+          "replaces": [],
+          "better": "Built in; no package.json read or import needed.",
+          "worse": "Version string only (for example `1.5.0`); pair with `Bun.revision` for the exact commit.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-version",
+          "tags": [
+            "runtime",
+            "version"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-version"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.version === \"1.5.0\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.revision",
+          "api": "Bun.revision: string",
+          "what": "Git commit SHA the running Bun binary was built from.",
+          "replaces": [],
+          "better": "Built-in build ID for bug reports and CI diagnostics.",
+          "worse": "Commit SHA only; no version or release channel.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-revision",
+          "tags": [
+            "runtime",
+            "version"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-revision"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.revision === \"2af5bdfce96b03a9c33244c80c5138fbe29c6fbb\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.version_with_sha",
+          "api": "Bun.version_with_sha: string",
+          "what": "Version plus short commit SHA, e.g. `\"v1.5.0-canary.1 (2af5bdfce)\"`.",
+          "replaces": [],
+          "better": "One string identifying version and build for logs.",
+          "worse": "May include a canary/build tag that differs from `Bun.version`; format undocumented.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils",
+          "tags": [
+            "runtime",
+            "version"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: const version_with_sha: string"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.version_with_sha === \"v1.5.0-canary.1 (2af5bdfce)\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.main",
+          "api": "Bun.main: string",
+          "what": "Absolute path of the program entrypoint executed by `bun run`.",
+          "replaces": [
+            "require.main.filename",
+            "process.argv[1]"
+          ],
+          "better": "Always an absolute entrypoint path; works with TS and ESM.",
+          "worse": "Entrypoint only, not the current module; use `import.meta.path` for that.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-main",
+          "tags": [
+            "runtime",
+            "entrypoint",
+            "path"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-main"
+            },
+            {
+              "type": "runtime",
+              "note": "script probe: Bun.main === \"/private/tmp/bunprobe_code/probe.ts\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.argv",
+          "api": "Bun.argv: string[]",
+          "what": "Raw args: Bun executable, entrypoint, then script args; runtime flags go to process.execArgv.",
+          "replaces": [
+            "process.argv"
+          ],
+          "better": "Globally available alias of `process.argv`; no import.",
+          "worse": "Same array as `process.argv` (not parsed args); slice from index 2 for script arguments.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/process/argv",
+          "tags": [
+            "runtime",
+            "cli",
+            "arguments"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/process/argv"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: `bun --smol a.ts --flag1 val` -> Bun.argv = [bun, /tmp/.../a.ts, --flag1, val], process.execArgv = [\"--smol\"]; Bun.argv === process.argv is true"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.env",
+          "api": "Bun.env: Record<string, string | undefined>",
+          "what": "Environment variables; alias of `process.env` and `import.meta.env`.",
+          "replaces": [
+            "process.env"
+          ],
+          "better": "Typed via Bun's `Env` and `ImportMetaEnv` interfaces; writes are visible on process.env.",
+          "worse": "Current process env only; `.env` file loading and precedence live in bun-config.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-env",
+          "tags": [
+            "runtime",
+            "env",
+            "environment"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-env"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Bun.env === process.env is true; mutating either is visible through both"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.sleep",
+          "api": "Bun.sleep(ms: number | Date): Promise<void>",
+          "what": "Resolves after `ms` milliseconds or once a `Date` is reached.",
+          "replaces": [
+            "node:timers/promises setTimeout",
+            "sleep-promise"
+          ],
+          "better": "Built in; accepts a Date; no import needed.",
+          "worse": "No options parameter (no signal/abort support in its signature).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-sleep",
+          "tags": [
+            "timer",
+            "async"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-sleep"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: sleep(ms: number | Date): Promise<void>"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.sleepSync",
+          "api": "Bun.sleepSync(ms: number): void",
+          "what": "Blocks the current thread synchronously for `ms` milliseconds.",
+          "replaces": [
+            "Atomics.wait busy-wait",
+            "execSync(\"sleep\")"
+          ],
+          "better": "Simple synchronous delay without spawning a subprocess.",
+          "worse": "Blocks the event loop; avoid in servers and hot paths.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-sleepsync",
+          "tags": [
+            "timer",
+            "sync"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-sleepsync"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.sleepSync === \"function\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.nanoseconds",
+          "api": "Bun.nanoseconds(): number",
+          "what": "Nanoseconds elapsed since the current Bun process started; for high-precision timing.",
+          "replaces": [
+            "process.hrtime.bigint"
+          ],
+          "better": "Returns a plain number; no tuple or BigInt conversion needed.",
+          "worse": "Relative to process start, not wall-clock epoch; precision is number-based.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-nanoseconds",
+          "tags": [
+            "timer",
+            "benchmark",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-nanoseconds"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.nanoseconds() === \"number\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.peek",
+          "api": "Bun.peek<T>(promise: T | Promise<T>): T | Promise<T>; Bun.peek.status(promise): \"pending\" | \"fulfilled\" | \"rejected\"",
+          "what": "Reads an already-settled promise's value synchronously; returns pending promises unchanged.",
+          "replaces": [],
+          "better": "Avoids an extra microtask in hot paths; `peek.status` inspects state without resolving.",
+          "worse": "Advanced API: rejected promises return the error without marking it handled.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-peek",
+          "tags": [
+            "promise",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-peek"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: peek<T>(promise): Promise<T> | T; peek.status(...)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: peek(1)=1; status fulfilled/pending"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.openInEditor",
+          "api": "Bun.openInEditor(path: string, options?: { editor?: \"vscode\" | \"subl\"; line?: number; column?: number }): void",
+          "what": "Opens a file in your editor, auto-detected from `$VISUAL` or `$EDITOR`.",
+          "replaces": [
+            "launching `code -g` or `subl` manually"
+          ],
+          "better": "Zero-config editor launch with optional line and column jump.",
+          "worse": "Editor detection depends on env vars; `bunfig.toml` `[debug] editor` can override.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-openineditor",
+          "tags": [
+            "editor",
+            "debug"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-openineditor"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: openInEditor path + editor/line/column options"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.randomUUIDv7",
+          "api": "Bun.randomUUIDv7(encoding?: \"hex\" | \"base64\" | \"base64url\" | \"buffer\", timestamp?: number): string | Buffer",
+          "what": "Generates a monotonic, time-sortable UUID v7.",
+          "replaces": [
+            "uuid package `v7`",
+            "crypto.randomUUID"
+          ],
+          "better": "Monotonic UUIDv7 suitable for DB keys; supports hex/base64/base64url/buffer output.",
+          "worse": "Non-standard Bun API; Node's `crypto.randomUUID` returns v4 only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-randomuuidv7",
+          "tags": [
+            "uuid",
+            "random",
+            "id"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-randomuuidv7"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: encoding hex/base64/buffer return expected types"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.randomUUIDv5",
+          "api": "Bun.randomUUIDv5(name: string | BufferSource, namespace: string | BufferSource | \"dns\" | \"url\" | \"oid\" | \"x500\", encoding?: \"hex\" | \"base64\" | \"base64url\" | \"buffer\"): string | Buffer",
+          "what": "Generates a deterministic namespaced UUID v5 (SHA-1 based).",
+          "replaces": [
+            "uuid package `v5`"
+          ],
+          "better": "Built in; accepts predefined namespaces and raw namespace bytes.",
+          "worse": "Undocumented on the utils page; deterministic hashing, not for secrets or uniqueness.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils",
+          "tags": [
+            "uuid",
+            "id",
+            "deterministic"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: randomUUIDv5 overloads"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: randomUUIDv5(\"www.example.com\", \"dns\") === \"2ed6657d-e927-568b-95e1-2665a8aea6a2\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.gc",
+          "api": "Bun.gc(force?: boolean): void",
+          "what": "Requests garbage collection; `true` runs a full collection.",
+          "replaces": [
+            "node --expose-gc global.gc",
+            "v8.setFlagsFromString(\"--expose_gc\")"
+          ],
+          "better": "Available without `--expose-gc`; in 1.5 `Bun.gc(true)` returns freed memory to the OS before returning.",
+          "worse": "Manual GC is usually unnecessary and can pause execution; type declares `void`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bun-apis",
+          "tags": [
+            "memory",
+            "gc"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bun-apis"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: gc(force?: boolean): void"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.generateHeapSnapshot",
+          "api": "Bun.generateHeapSnapshot(format?: \"jsc\"): HeapSnapshot; (\"v8\"): string; (\"v8\", \"arraybuffer\"): ArrayBuffer",
+          "what": "Captures a memory heap snapshot in JSC's object format or V8 JSON format.",
+          "replaces": [
+            "node --heapsnapshot-signal",
+            "v8.writeHeapSnapshot"
+          ],
+          "better": "No CLI flag or signal needed; V8 format opens in Chrome DevTools/VS Code.",
+          "worse": "Large snapshots allocate heavily; default `jsc` format is not readable by DevTools.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bun-apis",
+          "tags": [
+            "memory",
+            "debug",
+            "heap"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bun-apis"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: generateHeapSnapshot overloads jsc/v8"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: generateHeapSnapshot(\"v8\") returns JSON string"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.shrink",
+          "api": "Bun.shrink(): void",
+          "what": "Schedules JavaScriptCore to clear unused memory the next time it is idle.",
+          "replaces": [],
+          "better": "Can reduce heap size after large workloads.",
+          "worse": "Deprecated in bun-types; prefer `Bun.gc(true)` when you need to release memory.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bun-apis",
+          "tags": [
+            "memory"
+          ],
+          "status": "deprecated",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: shrink(): void @deprecated"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.shrink === \"function\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:import.meta",
+          "api": "import.meta.dir, import.meta.path, import.meta.file, import.meta.url",
+          "what": "Current module's directory, absolute path, filename, and file URL; `dirname`/`filename` aliases exist.",
+          "replaces": [
+            "__dirname",
+            "__filename",
+            "fileURLToPath(import.meta.url)"
+          ],
+          "better": "Bun provides path strings directly; no `__dirname` shim or URL conversion needed.",
+          "worse": "`import.meta.url` is still a `file://` URL string, not a filesystem path.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-meta",
+          "tags": [
+            "module",
+            "path",
+            "esm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-meta"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 globals.d.ts ImportMeta: url, path, dir, file, dirname, filename"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: dir/path/file/url resolve to /private/tmp/bunprobe_code/probe.ts"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:import.meta.main",
+          "api": "import.meta.main: boolean",
+          "what": "True when the current module is the entrypoint executed by Bun.",
+          "replaces": [
+            "require.main === module"
+          ],
+          "better": "Direct entrypoint check that works in ESM and TS.",
+          "worse": "Bun-specific; not available in browsers or other runtimes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-meta",
+          "tags": [
+            "module",
+            "entrypoint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-meta"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 globals.d.ts ImportMeta.main: boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: import.meta.main === true in entrypoint script"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:import.meta.env",
+          "api": "import.meta.env: Record<string, string | undefined>",
+          "what": "Alias of `process.env`; under `bun test` also exposes `MODE`, `DEV`, `PROD`, `SSR`, `BASE_URL`.",
+          "replaces": [
+            "process.env"
+          ],
+          "better": "Same env object in runtime and Vite-migrated tests; typed via `ImportMetaEnv`.",
+          "worse": "Not Vite build-time inlining; values come from the running process and its `.env` files.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-meta",
+          "tags": [
+            "module",
+            "env",
+            "vite"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-meta"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: import.meta.env === process.env is true; bun test exposes MODE=test"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:import.meta.require",
+          "api": "import.meta.require(specifier: string): any",
+          "what": "Node `require` function scoped to the current ESM module.",
+          "replaces": [
+            "module.createRequire(import.meta.url)"
+          ],
+          "better": "Call `require()` and `require.resolve()` from ESM without `createRequire`.",
+          "worse": "bun-types marks it not stable; prefer static `import` for new code.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-meta",
+          "tags": [
+            "module",
+            "require",
+            "cjs"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 globals.d.ts: ImportMeta.require: NodeJS.Require; comment not stable"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof import.meta.require === \"function\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:process",
+          "api": "process (Bun extensions)",
+          "what": "Node-compatible `process` global plus `process.isBun`, `process.versions.bun`, and `memoryPressure` events.",
+          "replaces": [
+            "process"
+          ],
+          "better": "No import; detect Bun at runtime with `process.isBun` or `process.versions.bun`.",
+          "worse": "Mostly Node-compatible, not identical; check bun-node-compatibility for gaps.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-process",
+          "tags": [
+            "node-compat",
+            "globals",
+            "process"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#node-process"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: process.isBun === true; process.versions.bun === \"1.5.0\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Buffer",
+          "api": "Buffer (global)",
+          "what": "Node-compatible `Buffer` global for binary data, available without importing `node:buffer`.",
+          "replaces": [
+            "node:buffer",
+            "buffer npm package"
+          ],
+          "better": "Global in Bun with Node-compatible encodings and methods.",
+          "worse": "Buffer-specific API; prefer `Uint8Array` when Node compatibility is not needed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-buffer",
+          "tags": [
+            "node-compat",
+            "globals",
+            "binary"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#node-buffer"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: global Buffer is a function and Buffer.from works"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.allocUnsafe",
+          "api": "Bun.allocUnsafe(size: number): Uint8Array<ArrayBuffer>",
+          "what": "Allocates a `Uint8Array` of `size` bytes without zero-initializing the memory.",
+          "replaces": [
+            "Buffer.allocUnsafe"
+          ],
+          "better": "Returns a plain Uint8Array for fast scratch buffers without Buffer overhead.",
+          "worse": "Contents are undefined and may expose old memory; overwrite before reading.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bun-apis",
+          "tags": [
+            "memory",
+            "buffer",
+            "binary"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bun-apis"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: allocUnsafe(size: number): Uint8Array<ArrayBuffer>"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: Bun.allocUnsafe(4).length === 4"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.concatArrayBuffers",
+          "api": "Bun.concatArrayBuffers(buffers: Array<ArrayBufferView | ArrayBufferLike>, maxLength?: number, asUint8Array?: boolean): ArrayBuffer | Uint8Array<ArrayBuffer>",
+          "what": "Concatenates many ArrayBuffers or typed-array views, with an optional byte `maxLength`.",
+          "replaces": [
+            "Buffer.concat"
+          ],
+          "better": "Native concatenation of mixed ArrayBuffer/typed-array inputs; can return Uint8Array.",
+          "worse": "Buffers only, no strings; returns ArrayBuffer unless `asUint8Array` is requested.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bun-apis",
+          "tags": [
+            "memory",
+            "buffer",
+            "binary"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bun-apis"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: concatArrayBuffers overloads with maxLength/asUint8Array"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: concatArrayBuffers of two buffers byteLength 3"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.indexOfLine",
+          "api": "Bun.indexOfLine(buffer: ArrayBufferView | ArrayBufferLike, offset?: number | bigint): number",
+          "what": "Finds the next newline in a byte buffer of potentially ill-formed UTF-8 text.",
+          "replaces": [
+            "manual byte scan for \"\\n\"",
+            "readline without IO"
+          ],
+          "better": "Fast native newline scan over buffers, including invalid UTF-8.",
+          "worse": "1.5 throws if passed a string; pass a `Uint8Array`/Buffer instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bun-apis",
+          "tags": [
+            "text",
+            "buffer",
+            "parsing"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bun-apis"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: indexOfLine(buffer: ArrayBufferView | ArrayBufferLike, offset?)"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.resolveSync",
+          "api": "Bun.resolveSync(moduleId: string, parent: string): string",
+          "what": "Resolves a module specifier or path with Bun's module resolution algorithm, synchronously.",
+          "replaces": [
+            "require.resolve",
+            "import-meta-resolve"
+          ],
+          "better": "Synchronous native resolution; throws `ResolveMessage` when nothing matches.",
+          "worse": "`parent` must be supplied; throws on failure instead of returning a sentinel.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-resolvesync",
+          "tags": [
+            "module",
+            "resolution"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-resolvesync"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: resolveSync(moduleId: string, parent: string): string"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: resolveSync(\"bun:test\", dir) === \"bun:test\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.resolve",
+          "api": "Bun.resolve(moduleId: string, parent: string): Promise<string>",
+          "what": "Asynchronous variant of `Bun.resolveSync`.",
+          "replaces": [
+            "import-meta-resolve"
+          ],
+          "better": "Returns a Promise for async resolution flows.",
+          "worse": "Types say it has no performance benefit; prefer `Bun.resolveSync`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils",
+          "tags": [
+            "module",
+            "resolution",
+            "async"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: resolve(moduleId, parent): Promise<string>; docs say use resolveSync"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.resolve === \"function\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.readableStreamTo*",
+          "api": "Bun.readableStreamToText|ToArrayBuffer|ToBytes|ToBlob|ToJSON|ToArray|ToFormData(stream)",
+          "what": "Consume a `ReadableStream` fully into text, bytes, blob, JSON, array, or `FormData`.",
+          "replaces": [
+            "manual `getReader()` loop + TextDecoder",
+            "stream/consumers"
+          ],
+          "better": "Built-in one-call stream draining; handles readers and decoding.",
+          "worse": "ReadableStream only; no `writableStreamToBytes` helper exists in 1.5.0.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-readablestreamto",
+          "tags": [
+            "stream",
+            "binary",
+            "text"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-readablestreamto"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: readableStreamToArrayBuffer/Blob/Bytes/Text/JSON/Array/FormData"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: typeof Bun.writableStreamToBytes === \"undefined\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.semver.satisfies",
+          "api": "Bun.semver.satisfies(version: StringLike, range: StringLike): boolean",
+          "what": "Tests whether a version string satisfies a semver range; both arguments are stringified.",
+          "replaces": [
+            "semver npm package `satisfies`"
+          ],
+          "better": "No dependency for common range checks in scripts and tooling.",
+          "worse": "Only `satisfies` and `order` exist; no parse, inc, coerce, or range APIs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/semver#bun-semver-satisfies-version-string-range-string-boolean",
+          "tags": [
+            "semver",
+            "version",
+            "comparison"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/semver#bun-semver-satisfies-version-string-range-string-boolean"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: semver.satisfies(version: StringLike, range: StringLike): boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: satisfies(\"1.2.3\", \"^1.0.0\") === true"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.semver.order",
+          "api": "Bun.semver.order(v1: StringLike, v2: StringLike): -1 | 0 | 1",
+          "what": "Compares two semantic versions; returns -1, 0, or 1 and throws on invalid versions.",
+          "replaces": [
+            "semver npm package `compare`"
+          ],
+          "better": "Built-in version ordering for sorting and comparisons without a dependency.",
+          "worse": "Throws on invalid version strings; returns -1/0/1, not a difference or boolean.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/semver#bun-semver-order-versiona-string-versionb-string-0-1-1",
+          "tags": [
+            "semver",
+            "version",
+            "sort"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/semver#bun-semver-order-versiona-string-versionb-string-0-1-1"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: semver.order(v1, v2): -1 | 0 | 1"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: order(\"1.0.0\", \"2.0.0\") === -1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "text",
+      "title": "Colors, terminal text & inspection",
+      "when": "Use for Bun.color, ANSI flags, stringWidth/stripANSI/sliceAnsi/wrapAnsi, escapeHTML, inspect/table, and deepEquals/deepMatch.",
+      "entries": [
+        {
+          "id": "bun-code:Bun.color",
+          "api": "Bun.color(input: string | number, outputFormat?: string): string | number | object | array | null",
+          "what": "Converts color inputs (hex, rgb, hsl, named) to ANSI, CSS, hex, rgb, hsl, lab, or number formats.",
+          "replaces": [
+            "color npm packages (picocolors, ansi-colors, culori)"
+          ],
+          "better": "One native converter for terminal ANSI (16/256/truecolor) and CSS formats.",
+          "worse": "1.5 returns `null` for `currentColor`, system colors, and `light-dark()` in formats like hex/rgb.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/color",
+          "tags": [
+            "color",
+            "ansi",
+            "terminal",
+            "css"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/color"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: color overloads + outputFormat union"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: color(\"red\", \"ansi-256\") = \"\\u001b[38;5;196m\"; color(\"#f00\", \"hex\") = \"#ff0000\"; invalid -> null"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.enableANSIColors",
+          "api": "Bun.enableANSIColors: boolean",
+          "what": "Whether ANSI color output is enabled for the current process.",
+          "replaces": [
+            "supports-color",
+            "manual isTTY + NO_COLOR checks"
+          ],
+          "better": "Read one boolean instead of re-implementing TTY and `NO_COLOR` detection.",
+          "worse": "Undocumented property; it is `false` when stdout is not a TTY or colors are disabled.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils",
+          "tags": [
+            "color",
+            "ansi",
+            "terminal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: const enableANSIColors: boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: Bun.enableANSIColors === false in non-TTY bun -e"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.stringWidth",
+          "api": "Bun.stringWidth(input: string, options?: { countAnsiEscapeCodes?: boolean; ambiguousIsNarrow?: boolean }): number",
+          "what": "Column width of a string as a terminal displays it, including ANSI, emoji, and wide characters.",
+          "replaces": [
+            "string-width"
+          ],
+          "better": "Native SIMD; docs benchmark ~6,756x faster than `string-width` for 500-char ASCII input.",
+          "worse": "ANSI codes are ignored by default; pass `countAnsiEscapeCodes: true` to include them.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-stringwidth",
+          "tags": [
+            "text",
+            "terminal",
+            "width"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-stringwidth"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: stringWidth(input, options?): number"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: widths [3, 5, 13] for plain/ANSI/counted strings"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.stripANSI",
+          "api": "Bun.stripANSI(input: string): string",
+          "what": "Removes ANSI escape codes from a string.",
+          "replaces": [
+            "strip-ansi",
+            "ansi-regex"
+          ],
+          "better": "Native implementation; docs cite ~6-57x speedup over `strip-ansi`.",
+          "worse": "Only removes escape sequences; it does not measure, slice, or wrap text.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-stripansi",
+          "tags": [
+            "text",
+            "ansi",
+            "terminal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-stripansi"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: stripANSI(input: string): string"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: stripANSI colored hello === \"hello\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.sliceAnsi",
+          "api": "Bun.sliceAnsi(input: string, start?: number, end?: number, options?: string | boolean | { ellipsis?: string; ambiguousIsNarrow?: boolean }): string",
+          "what": "Slices a string by visible terminal columns while preserving ANSI escape sequences.",
+          "replaces": [
+            "slice-ansi",
+            "cli-truncate"
+          ],
+          "better": "ANSI-aware column slicing with optional ellipsis and negative indexes.",
+          "worse": "Undocumented on the utils page (types and 1.4 blog only); width follows terminal rules.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils",
+          "tags": [
+            "text",
+            "ansi",
+            "terminal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 bun.d.ts: sliceAnsi overloads + SliceAnsiOptions"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: sliceAnsi(\"unicorn\", 0, 4, \"…\") === \"uni…\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.wrapAnsi",
+          "api": "Bun.wrapAnsi(input: string, columns: number, options?: { hard?: boolean; wordWrap?: boolean; trim?: boolean; ambiguousIsNarrow?: boolean }): string",
+          "what": "Wraps text to a maximum terminal column width while preserving ANSI escape codes.",
+          "replaces": [
+            "wrap-ansi"
+          ],
+          "better": "Native ANSI-aware wrapping that keeps styles across line breaks.",
+          "worse": "Options are hard, wordWrap, trim, and ambiguousIsNarrow; wraps by terminal column width and returns one string.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-wrapansi",
+          "tags": [
+            "text",
+            "ansi",
+            "terminal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-wrapansi"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: wrapAnsi(input, columns, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: wrapAnsi(\"hello world\", 5) === \"hello\\nworld\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.escapeHTML",
+          "api": "Bun.escapeHTML(input: string | object | number | boolean): string",
+          "what": "Escapes `\"`, `&`, `'`, `<`, and `>` for HTML; non-strings are stringified first.",
+          "replaces": [
+            "escape-html",
+            "he"
+          ],
+          "better": "Native and optimized for large input; docs cite 480 MB/s–20 GB/s on M1 Max.",
+          "worse": "Escapes only those five characters; no URL or JavaScript-context sanitization.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-escapehtml",
+          "tags": [
+            "text",
+            "html",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-escapehtml"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: escapeHTML(input: string | object | number | boolean): string"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: escapeHTML(\"<div a='1'>&\\\"\") escapes all five chars"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.inspect",
+          "api": "Bun.inspect(value: unknown, options?: BunInspectOptions): string",
+          "what": "Serializes a value to a string exactly as `console.log` would print it.",
+          "replaces": [
+            "node:util inspect"
+          ],
+          "better": "No import; matches Bun's console formatting including custom inspect hooks.",
+          "worse": "Human-readable output, not JSON; use `JSON.stringify` for serialization.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-inspect",
+          "tags": [
+            "debug",
+            "inspect",
+            "console"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-inspect"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: inspect(arg, options?: BunInspectOptions): string"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.inspect === \"function\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.inspect.custom",
+          "api": "Bun.inspect.custom: symbol",
+          "what": "Symbol method used to customize how an object prints in `Bun.inspect` and `console.log`; same as `util.inspect.custom`.",
+          "replaces": [
+            "util.inspect.custom"
+          ],
+          "better": "One hook controls both console.log and Bun.inspect output.",
+          "worse": "Must be defined as a computed method key: `[Bun.inspect.custom]() {}`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-inspect-custom",
+          "tags": [
+            "debug",
+            "inspect",
+            "console"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-inspect-custom"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: inspect.custom: typeof util.inspect.custom"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.inspect.table",
+          "api": "Bun.inspect.table(tabularData: object | unknown[], properties?: string[], options?: { colors?: boolean }): string",
+          "what": "Formats array or object data as a box-drawing table and returns the string.",
+          "replaces": [
+            "console.table",
+            "cli-table3",
+            "table"
+          ],
+          "better": "Built in; select displayed columns and enable ANSI `colors: true`; returns a string.",
+          "worse": "Display output only, not machine-readable; uses box-drawing glyphs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-inspect-table-tabulardata-properties-options",
+          "tags": [
+            "debug",
+            "table",
+            "console"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-inspect-table-tabulardata-properties-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: inspect.table overloads"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.inspect.table === \"function\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.deepEquals",
+          "api": "Bun.deepEquals(a: any, b: any, strict?: boolean): boolean",
+          "what": "Recursively checks structural equality; `strict` matches `expect().toStrictEqual()` semantics.",
+          "replaces": [
+            "node:util isDeepStrictEqual",
+            "lodash.isEqual"
+          ],
+          "better": "Native comparator used by `expect().toEqual()`/`toStrictEqual()`; no dependency.",
+          "worse": "Strict mode distinguishes class instances, sparse arrays, and explicit `undefined`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-deepequals",
+          "tags": [
+            "comparison",
+            "object",
+            "equality"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-deepequals"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: deepEquals(a: any, b: any, strict?: boolean): boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: deepEquals({a:1},{a:1}) true; deepEquals({a:1},{a:2}) false"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.deepMatch",
+          "api": "Bun.deepMatch(subset: unknown, a: unknown): boolean",
+          "what": "Returns true when all properties in `subset` exist in `a` with equal values.",
+          "replaces": [
+            "lodash.isMatch",
+            "expect().toMatchObject logic"
+          ],
+          "better": "Powers `expect().toMatchObject()` without importing test utilities.",
+          "worse": "Subset-only match; no strict mode or custom comparator.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/bun-apis",
+          "tags": [
+            "comparison",
+            "object",
+            "matching"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/bun-apis"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0: deepMatch(subset: unknown, a: unknown): boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: deepMatch({a:1}, {a:1,b:2}) true"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "diff",
+      "title": "Bun.diff comparisons and unified patches",
+      "when": "Use for line/word/char/array diffs, hunks, or creating, parsing, and applying unified diff patches in Bun 1.5+.",
+      "entries": [
+        {
+          "id": "bun-code:Bun.diff.lines",
+          "api": "Bun.diff.lines(oldText: string, newText: string, options?: { ignoreCase?: boolean; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; maxEditLength?: number }): Change[] | undefined",
+          "what": "Diffs two texts line by line; each change has `value`, `added`, `removed`, and `count`.",
+          "replaces": [
+            "diff package `diffLines`",
+            "jest-diff"
+          ],
+          "better": "New in 1.5: built-in jsdiff-compatible diff, no npm dependency; deterministic work limit for large inputs.",
+          "worse": "Returns `undefined` when `maxEditLength` is exceeded; unsupported jsdiff options throw.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/diff#compare",
+          "tags": [
+            "diff",
+            "text",
+            "parse"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/diff#compare"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-diff"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace diff: lines(oldText, newText, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: diff.lines(\"a\\nb\\n\", \"a\\nc\\n\") returns 3 Change runs"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.diff.words",
+          "api": "Bun.diff.words(oldText: string, newText: string, options?: { ignoreCase?: boolean; maxEditLength?: number }): Change[] | undefined",
+          "what": "Diffs two texts word by word; tokens are words, space runs, line endings, or code points.",
+          "replaces": [
+            "diff package `diffWordsWithSpace`"
+          ],
+          "better": "New in 1.5: keeps words whole across scripts that use spaces; no `diff` package needed.",
+          "worse": "Segmentation is not Intl.Segmenter; unsupported options like `intlSegmenter` throw.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/diff#compare",
+          "tags": [
+            "diff",
+            "text",
+            "words"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/diff#compare"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-diff"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace diff: words(oldText, newText, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: diff.words(\"the quick fox\", \"the slow fox\") returns 4 Change runs"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.diff.chars",
+          "api": "Bun.diff.chars(oldText: string, newText: string, options?: { ignoreCase?: boolean; maxEditLength?: number }): Change[] | undefined",
+          "what": "Diffs two texts by Unicode code point.",
+          "replaces": [
+            "diff package `diffChars`"
+          ],
+          "better": "New in 1.5: built-in code-point diff; `maxEditLength` skips strings with little in common.",
+          "worse": "Operates on code points, not grapheme clusters; returns `undefined` past `maxEditLength`.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/diff#maxeditlength",
+          "tags": [
+            "diff",
+            "text",
+            "characters"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/diff#maxeditlength"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-diff"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace diff: chars(oldText, newText, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: diff.chars(\"abc\", \"xyz\", { maxEditLength: 5 }) === undefined"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.diff.arrays",
+          "api": "Bun.diff.arrays<T>(oldArr: T[], newArr: T[], options?: { maxEditLength?: number }): Change<T[]>[] | undefined",
+          "what": "Diffs two arrays element by element using strict equality (`===`).",
+          "replaces": [
+            "diff package `diffArrays`"
+          ],
+          "better": "New in 1.5: compares arbitrary arrays; change shapes match jsdiff 9.",
+          "worse": "Elements compare with `===`; passing `ignoreCase` throws.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/diff#compare",
+          "tags": [
+            "diff",
+            "array",
+            "comparison"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/diff#compare"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-diff"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace diff: arrays(oldArr, newArr, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.diff.arrays === \"function\""
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.diff.hunks",
+          "api": "Bun.diff.hunks(oldText: string, newText: string, options?: { context?: number; ignoreCase?: boolean; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; maxEditLength?: number }): Hunk[] | undefined",
+          "what": "Returns unified-diff hunk objects for two texts with configurable context lines (default 3).",
+          "replaces": [
+            "diff package `structuredPatch(...).hunks`"
+          ],
+          "better": "New in 1.5: structured hunks without building patch text; shares `createPatch` options.",
+          "worse": "Text hunks only; returns `undefined` when `maxEditLength` is exceeded.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/diff#create-a-patch",
+          "tags": [
+            "diff",
+            "patch",
+            "hunks"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/diff#create-a-patch"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-diff"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace diff: hunks(oldText, newText, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: hunks(\"a\\nb\\nc\\n\", \"a\\nx\\nc\\n\", { context: 1 }) returns 1 hunk"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.diff.createPatch",
+          "api": "Bun.diff.createPatch(oldText: string, newText: string, options?: { oldFileName?: string; newFileName?: string; oldHeader?: string; newHeader?: string; context?: number; ignoreCase?: boolean; ignoreWhitespace?: boolean; stripTrailingCr?: boolean; maxEditLength?: number }): string | undefined",
+          "what": "Creates a unified diff patch between two texts; returns `\"\"` when they are equal.",
+          "replaces": [
+            "diff package `createPatch`",
+            "createTwoFilesPatch"
+          ],
+          "better": "New in 1.5: git-style output with file names, headers, and context; no dependency.",
+          "worse": "Omits `Index:`/`===` lines; returns `undefined` past `maxEditLength`; some jsdiff options throw.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/diff#create-a-patch",
+          "tags": [
+            "diff",
+            "patch",
+            "unified"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/diff#create-a-patch"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-diff"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace diff: createPatch(oldText, newText, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: createPatch(\"a\\nb\\n\", \"a\\nc\\n\", { oldFileName: \"file.txt\" }) returns ---/+++/@@ patch"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.diff.parsePatch",
+          "api": "Bun.diff.parsePatch(patch: string): FilePatch[]",
+          "what": "Parses unified diff text from `diff -u`, `git diff`, `svn diff`, or `hg diff` into file entries.",
+          "replaces": [
+            "diff package `parsePatch`",
+            "parse-diff"
+          ],
+          "better": "New in 1.5: handles git renames, modes, binary flags, and svn multi-file patches without a dependency.",
+          "worse": "Throws `SyntaxError` on malformed headers or hunks; returns `[]` when text has no patch.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/diff#parse-a-patch",
+          "tags": [
+            "diff",
+            "patch",
+            "parse"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/diff#parse-a-patch"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-diff"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace diff: parsePatch(patch): FilePatch[]"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: parsePatch(file patch) returns FilePatch with oldFileName and hunks"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.diff.applyPatch",
+          "api": "Bun.diff.applyPatch(source: string, patch: string | FilePatch | Hunk[]): string",
+          "what": "Applies a unified diff, parsed file patch, or hunk list to source text and returns the patched text.",
+          "replaces": [
+            "diff package `applyPatch`"
+          ],
+          "better": "New in 1.5: handles moved lines, line-ending conversion, surrounding text, and trimmed patches.",
+          "worse": "Throws `ERR_PATCH_DOES_NOT_APPLY`, `ERR_INVALID_ARG_VALUE`, or `SyntaxError` instead of returning false; one file only.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/diff#apply-a-patch",
+          "tags": [
+            "diff",
+            "patch",
+            "text"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/diff#apply-a-patch"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-diff"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace diff: applyPatch(source, patch)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: applyPatch(\"a\\nb\\n\", createPatch(...)) === \"a\\nc\\n\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "parsers",
+      "title": "Built-in config, markup & markdown parsers",
+      "when": "Use for Bun.TOML/YAML/JSONC/JSON5/JSONL/XML parse/stringify and Bun.markdown html/render/react/ansi.",
+      "entries": [
+        {
+          "id": "bun-code:Bun.TOML.parse",
+          "api": "Bun.TOML.parse(input: string | TypedArray | DataView | ArrayBuffer | Blob): object",
+          "what": "Parses a TOML v1.1.0 document from a string, UTF-8 bytes, or Blob into an object.",
+          "replaces": [
+            "smol-toml",
+            "@iarna/toml",
+            "toml"
+          ],
+          "better": "Spec-complete TOML 1.1.0; date/time values become Temporal types; no dependency.",
+          "worse": "Integers beyond `Number.MAX_SAFE_INTEGER` throw; file-backed Blob throws (call `await file.text()`).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/toml#bun-toml-parse",
+          "tags": [
+            "toml",
+            "parser",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/toml#bun-toml-parse"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace TOML: parse(input): object"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: TOML.parse(\"abc = \\\"def\\\"\") returns { abc: \"def\" }"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.TOML.stringify",
+          "api": "Bun.TOML.stringify(input: object, replacer?: null, space?: string | number): string",
+          "what": "Serializes a JavaScript object to a TOML document; the top-level value must be an object.",
+          "replaces": [
+            "smol-toml `stringify`",
+            "@iarna/toml `stringify`"
+          ],
+          "better": "Built-in stringify with Date and Temporal support; line-oriented TOML output.",
+          "worse": "Rejects null, BigInt, circular refs, and unsupported Temporal types; passing a `replacer` throws, so omit it or pass `null`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/toml#bun-toml-stringify",
+          "tags": [
+            "toml",
+            "serializer",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/toml#bun-toml-stringify"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace TOML: stringify(input, replacer?, space?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: TOML.stringify({ abc: \"def\" }) produces TOML lines"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.YAML.parse",
+          "api": "Bun.YAML.parse(input: string | TypedArray | DataView | ArrayBuffer | Blob): unknown",
+          "what": "Parses YAML 1.2 into values; multi-document streams return an array.",
+          "replaces": [
+            "js-yaml",
+            "yaml"
+          ],
+          "better": "YAML 1.2 semantics (yes/no/on/off stay strings); alias identity and cycles work; no dependency.",
+          "worse": "File-backed Blob throws; results can be cyclic or contain non-JSON values.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/yaml#bun-yaml-parse",
+          "tags": [
+            "yaml",
+            "parser",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/yaml#bun-yaml-parse"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace YAML: parse(input): unknown"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: YAML.parse(\"abc: def\\nlist:\\n  - 1\") returns { abc: \"def\", list: [1] }"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.YAML.stringify",
+          "api": "Bun.YAML.stringify(input: unknown, replacer?: null, space?: string | number): string",
+          "what": "Converts a value to YAML; flow-style by default, block-style when `space` is given.",
+          "replaces": [
+            "js-yaml `dump`",
+            "yaml `stringify`"
+          ],
+          "better": "Inferred anchors and aliases support cyclic objects without a dependency.",
+          "worse": "`replacer` unsupported; omitting `space` gives flow-style, passing it gives block-style.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/yaml",
+          "tags": [
+            "yaml",
+            "serializer",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/yaml"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace YAML: stringify(input, replacer?, space?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: YAML.stringify({ abc: \"def\" }, null, 2) produces block-style lines"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.JSONC.parse",
+          "api": "Bun.JSONC.parse(input: string): unknown",
+          "what": "Parses JSONC: JSON with `//` and `/* */` comments and trailing commas.",
+          "replaces": [
+            "jsonc-parser",
+            "strip-json-comments"
+          ],
+          "better": "Accepts comments and trailing commas without a dependency or pre-stripping.",
+          "worse": "Parse only, no stringify counterpart; invalid input throws `SyntaxError`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/file-types#jsonc",
+          "tags": [
+            "jsonc",
+            "parser",
+            "json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/file-types#jsonc"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace JSONC: parse(input: string): unknown"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: JSONC.parse(\"{ // c\\n a: 1, }\") returns { a: 1 }"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.JSON5.parse",
+          "api": "Bun.JSON5.parse(input: string): unknown",
+          "what": "Parses JSON5: comments, trailing commas, unquoted keys, single quotes, hex, Infinity/NaN.",
+          "replaces": [
+            "json5"
+          ],
+          "better": "Full JSON5 superset without the `json5` package; 1.5 fixed hex numbers above 64 bits.",
+          "worse": "Docs and types say string only, but 1.5.0 also parses TypedArray/Buffer/DataView bytes; invalid input throws `SyntaxError`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/json5#bun-json5-parse",
+          "tags": [
+            "json5",
+            "parser",
+            "json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/json5#bun-json5-parse"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace JSON5: parse(input: string): unknown"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: JSON5.parse(\"{ name: 'app' }\") returns { name: \"app\" }"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.JSON5.stringify",
+          "api": "Bun.JSON5.stringify(input: unknown, replacer?: null, space?: string | number): string | undefined",
+          "what": "Serializes a value to JSON5 with unquoted identifier keys and trailing commas when indented.",
+          "replaces": [
+            "json5 `stringify`"
+          ],
+          "better": "Built-in JSON5 output without a dependency; supports Infinity/NaN literals.",
+          "worse": "`replacer` unsupported; may return `undefined` for unsupported top-level values.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/json5#bun-json5-stringify",
+          "tags": [
+            "json5",
+            "serializer",
+            "json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/json5#bun-json5-stringify"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace JSON5: stringify(input, replacer?, space?): string | undefined"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: JSON5.stringify({ a: 1, b: \"two\" }, null, 2) returns indented JSON5"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.JSONL.parse",
+          "api": "Bun.JSONL.parse(input: string | TypedArray | DataView | ArrayBuffer): unknown[]",
+          "what": "Parses JSON Lines input into an array of values.",
+          "replaces": [
+            "split('\\n').map(JSON.parse) loops"
+          ],
+          "better": "Native parser; TypedArray input has a zero-copy ASCII fast path and BOM is skipped.",
+          "worse": "Throws `SyntaxError` only if no values parse; silently ignores an incomplete trailing value.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/jsonl#bun-jsonl-parse",
+          "tags": [
+            "jsonl",
+            "parser",
+            "stream"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/jsonl#bun-jsonl-parse"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace JSONL: parse(input): unknown[]"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: JSONL.parse(\"{\\\"a\\\":1}\\n{\\\"b\\\":2}\\n\") returns 2 objects"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.JSONL.parseChunk",
+          "api": "Bun.JSONL.parseChunk(input: string | TypedArray | DataView | ArrayBuffer, start?: number, end?: number): { values: unknown[]; read: number; done: boolean; error: SyntaxError | null }",
+          "what": "Streaming JSONL parser returning parsed values, consumed length, completion, and error for a chunk.",
+          "replaces": [
+            "incremental JSONL line-buffer parsers"
+          ],
+          "better": "Never throws on parse errors; `read` reports consumed bytes or characters so callers can keep the remainder.",
+          "worse": "Caller must slice the unconsumed remainder and retry; errors are returned in `error`, not raised.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/jsonl#bun-jsonl-parsechunk",
+          "tags": [
+            "jsonl",
+            "parser",
+            "stream"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/jsonl#bun-jsonl-parsechunk"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace JSONL: parseChunk + ParseChunkResult"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: parseChunk(\"{\\\"a\\\":1}\\n{\") returns { values: [{a:1}], read: 7, done: false, error: null }"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.XML.parse",
+          "api": "Bun.XML.parse(input: string | TypedArray | DataView | ArrayBuffer | Blob, options?: { compact?: boolean }): Document | Node",
+          "what": "Parses XML 1.0 into compact attribute/text objects (default) or a name/attributes/children tree.",
+          "replaces": [
+            "fast-xml-parser",
+            "xml2js"
+          ],
+          "better": "Enforces well-formedness, decodes UTF-8/UTF-16/ISO-8859-1, expands internal entities, no external DTD/XXE.",
+          "worse": "Compact shape uses `@attr`/`#text` keys; file-backed Blob throws; malformed XML throws `SyntaxError`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/xml#bun-xml-parse",
+          "tags": [
+            "xml",
+            "parser",
+            "markup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/xml#bun-xml-parse"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace XML: parse overloads compact true/false"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: XML.parse(\"<a x=\\\"1\\\">hi<b/></a>\") returns compact { a: { \"@x\": \"1\", \"#text\": \"hi\", b: \"\" } }"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.XML.stringify",
+          "api": "Bun.XML.stringify(value: NodeInput | Document, replacer?: null, space?: string | number): string | undefined",
+          "what": "Serializes compact (`@attr`/`#text`) or tree-shaped objects into well-formed XML.",
+          "replaces": [
+            "fast-xml-builder",
+            "xmlbuilder2"
+          ],
+          "better": "Built-in XML output without a package; accepts both compact and tree node shapes.",
+          "worse": "1.5 throws if indentation is not whitespace; output is an element only, with no XML declaration.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/xml#bun-xml-stringify",
+          "tags": [
+            "xml",
+            "serializer",
+            "markup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/xml#bun-xml-stringify"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace XML: stringify(value, replacer?, space?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: XML.stringify({ a: { \"@x\": \"1\", b: \"hi\" } }) === \"<a x=\\\"1\\\"><b>hi</b></a>\""
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.markdown.html",
+          "api": "Bun.markdown.html(input: string | TypedArray | DataView | ArrayBuffer, options?: Options): string",
+          "what": "Renders Markdown to HTML; GFM tables, strikethrough, and task lists are on by default.",
+          "replaces": [
+            "marked",
+            "markdown-it",
+            "remark/rehype"
+          ],
+          "better": "Native renderer with options for autolinks, heading ids, and extensions; no unified/remark stack.",
+          "worse": "Docs label the Markdown API unstable; autolinks, heading ids, and math are off by default.",
+          "since": "1.4.0",
+          "docsUrl": "https://bun.sh/docs/runtime/markdown#bun-markdown-html",
+          "tags": [
+            "markdown",
+            "html",
+            "parser",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/markdown#bun-markdown-html"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace markdown: html(input, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: markdown.html(\"# Hello **world**\") === \"<h1>Hello <strong>world</strong></h1>\\n\""
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.markdown.render",
+          "api": "Bun.markdown.render(input: string | TypedArray | DataView | ArrayBuffer, callbacks?: RenderCallbacks, options?: Options): string",
+          "what": "Renders Markdown by invoking per-element callbacks that return strings, with parser options as a third argument.",
+          "replaces": [
+            "markdown-it custom renderer rules",
+            "remark custom handlers"
+          ],
+          "better": "Custom output formats without an HTML intermediate; omit or customize element callbacks directly.",
+          "worse": "Unstable API; returning null/undefined omits that element, so callbacks must handle all markup.",
+          "since": "1.4.0",
+          "docsUrl": "https://bun.sh/docs/runtime/markdown#bun-markdown-render",
+          "tags": [
+            "markdown",
+            "render",
+            "parser",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/markdown#bun-markdown-render"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace markdown: render(input, callbacks?, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: markdown.render(\"# Hi\", { heading: c => c }) returns \"Hi\""
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.markdown.react",
+          "api": "Bun.markdown.react(input: string | TypedArray | DataView | ArrayBuffer, components?: ComponentOverrides, options?: ReactOptions): JSX.Element",
+          "what": "Renders Markdown directly to React JSX elements, with optional component overrides per tag.",
+          "replaces": [
+            "react-markdown",
+            "marked + dangerouslySetInnerHTML"
+          ],
+          "better": "Zero-dependency JSX output; override tags like `pre` or `a`; `reactVersion: 18` supports older React.",
+          "worse": "Unstable API; emits React 19's `$$typeof` symbol unless `reactVersion: 18` is passed.",
+          "since": "1.4.0",
+          "docsUrl": "https://bun.sh/docs/runtime/markdown#bun-markdown-react",
+          "tags": [
+            "markdown",
+            "react",
+            "jsx",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/markdown#bun-markdown-react"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace markdown: react(input, components?, options?: ReactOptions)"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: markdown.react(\"# Hi\") returns a React element object"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            }
+          ]
+        },
+        {
+          "id": "bun-code:Bun.markdown.ansi",
+          "api": "Bun.markdown.ansi(input: string | TypedArray | DataView | ArrayBuffer, theme?: AnsiTheme): string",
+          "what": "Renders Markdown as ANSI-styled terminal text, with theme and layout options.",
+          "replaces": [
+            "marked-terminal",
+            "cli-markdown"
+          ],
+          "better": "Terminal rendering with optional hyperlinks, Kitty graphics, and column width; no package needed.",
+          "worse": "Unstable and types-only (not on the docs page); output is ANSI terminal control sequences, not plain text.",
+          "since": "1.4.0",
+          "docsUrl": "https://bun.sh/docs/runtime/markdown",
+          "tags": [
+            "markdown",
+            "terminal",
+            "ansi",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/markdown",
+              "note": "Markdown docs list only html(), render(), react(); #ansi-terminal-output is a render() callback example, not Bun.markdown.ansi"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 namespace markdown: ansi(input, theme?: AnsiTheme): string"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: markdown.ansi(\"**bold**\") returns ANSI-styled string"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

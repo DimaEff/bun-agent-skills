@@ -1,0 +1,3130 @@
+{
+  "skill": "bun-build",
+  "title": "Bun bundler and Bun.build API",
+  "summary": "Bun's native bundler: `bun build` CLI, Bun.build JavaScript API, options, loaders, plugins, macros and the transpiler.",
+  "description": "Bun's bundler CLI and `Bun.build` API: entrypoints, outputs, targets and formats, splitting, minification, sourcemaps, define/env, externals, naming, loaders (`--loader` and import attributes), import phases, plugins, esbuild migration, macros and `Bun.Transpiler`. Use when bundling JS/TS/JSX/CSS/HTML for browser, Bun or Node, writing a Bun plugin, debugging `Bun.build` errors or logs, migrating esbuild flags, configuring `--define`/`--env`, `--minify`, `--splitting`, `--sourcemap`, or generating types with `--check`/`--dts`/`--library`.",
+  "guidance": [
+    "Bun bundles by default; use `--no-bundle` for per-file transpile. CLI defaults: target browser (node when format=cjs), format esm, and explicit `--outdir`/`--outfile`.",
+    "1.5 `bun build` defaults to production NODE_ENV even with `--watch`; minification is opt-in unless `--production` or `--minify`; pass `--development` for dev builds.",
+    "Use `Bun.build()` for virtual `files`, plugins, `throw: false` and in-memory outputs; it rejects with AggregateError by default, so inspect `logs` when success is false.",
+    "Plugins (`onStart`, `onResolve`, `onLoad`, `onEnd`, `onDispose`, `onBeforeParse`) work through Bun.build or runtime `Bun.plugin()`; `bun build` CLI has no plugin flag.",
+    "Configure loaders with `loader: { '.ext': 'loader' }` or `--loader .ext:loader`; import attributes (`with { type: 'text' }`) select loaders in bun run/test/build.",
+    "For publishable libraries use `bun build --library` (implies `--dts`, outputs JS/.d.ts/.aot.ts/package.json); `dts` cannot combine with `compile`.",
+    "`--define`/`define` takes code/JSON values, `--env=inline|PREFIX_*` inlines process.env refs; `--define` wins over `--env`.",
+    "For single-file executables, AOT compilation, `--compile` flags, embedding assets and cross-compiling, see bun-compile."
+  ],
+  "related": [
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "bunfig.toml, .env loading and tsconfig/package.json resolution rules affect builds and env inlining."
+    },
+    {
+      "skill": "bun-compile",
+      "kind": "see-also",
+      "why": "bun build --compile and bun compile extend these bundler options with executables, trimming and AOT."
+    },
+    {
+      "skill": "bun-frontend",
+      "kind": "see-also",
+      "why": "HTML dev-server pipeline, cssTarget and React Fast Refresh are documented in bun-frontend."
+    },
+    {
+      "skill": "bun-tools",
+      "kind": "see-also",
+      "why": "`bun check` type checking details and editor/tooling workflows."
+    },
+    {
+      "skill": "bun-run",
+      "kind": "see-also",
+      "why": "bun run executes built output and supports feature flags and macros at runtime."
+    }
+  ],
+  "references": [
+    {
+      "slug": "cli-api",
+      "title": "CLI, Bun.build API, outputs and library builds",
+      "when": "Calling `bun build` or `Bun.build`, handling entrypoints, virtual files, outputs/errors, formats, targets, build mode, `--bytecode`, `--metafile`, `--check`, `--dts` or `--library`.",
+      "entries": [
+        {
+          "id": "bun-build:cli:bun-build",
+          "api": "bun build [flags] <entrypoint...>",
+          "what": "Bundle or transpile JS/TS/JSX/CSS/HTML files from the CLI.",
+          "replaces": [
+            "esbuild",
+            "webpack",
+            "rollup"
+          ],
+          "better": "Native speed: 1.5 builds are 14-31% faster than 1.4.0; 1.4.1 tree-shaking gave up to 79% smaller bundles.",
+          "worse": "1.5 defaults to production NODE_ENV even with --watch; minification stays opt-in unless --production/--minify.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "cli",
+            "bundler",
+            "build"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#faster-builds"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#up-to-79-smaller-bundles"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help in 1.5.0 lists flags including --outdir, --minify, --splitting, --target"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:cli:bun-build-watch",
+          "api": "bun build ./src/index.ts --watch [--no-clear-screen]",
+          "what": "Watch mode rebuilds automatically when files change.",
+          "replaces": [
+            "esbuild --watch",
+            "webpack --watch",
+            "tsc --watch"
+          ],
+          "better": "Fast incremental rebuilds; --no-clear-screen keeps scrollback when rebuilding.",
+          "worse": "1.5 production NODE_ENV applies even under --watch; set --development for dev NODE_ENV.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#watch-mode",
+          "tags": [
+            "cli",
+            "watch"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#watch-mode"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-build-defaults-to-production"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:Bun.build",
+          "api": "Bun.build(config: BuildConfig): Promise<BuildOutput>",
+          "what": "Promise-based JavaScript build API returning outputs, logs and success.",
+          "replaces": [
+            "esbuild.build",
+            "rollup.rollup"
+          ],
+          "better": "Same options as the CLI plus virtual `files`, plugins and `compile`; throws AggregateError by default.",
+          "worse": "With `throw: true` (default) failures reject; pass `throw: false` to get `{ success: false, logs }` instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#api",
+          "tags": [
+            "api",
+            "bundler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#api"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 bun.d.ts BuildConfig/BuildOutput/BuildArtifact"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: result keys are ['outputs','success','logs']; default rejection is AggregateError"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:BuildOutput",
+          "api": "BuildOutput { outputs, success, logs, metafile? }",
+          "what": "Result object with BuildArtifact list, success boolean, logs and optional metafile.",
+          "replaces": [
+            "esbuild BuildResult",
+            "rollup RollupBuild"
+          ],
+          "better": "Outputs expose text(), arrayBuffer(), stream(); without outdir the files stay in memory as BuildArtifact objects.",
+          "worse": "Written to disk only when outdir/outfile is given or via Bun.write(path, artifact); artifacts have no .write() method.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#outputs",
+          "tags": [
+            "api",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#outputs"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: Object.keys(result) === ['outputs','success','logs']"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:BuildArtifact",
+          "api": "Bun.build() BuildArtifact (Blob-like output object)",
+          "what": "Object for one output file with path, loader, kind, hash, size and sourcemap.",
+          "replaces": [
+            "esbuild outputFiles",
+            "rollup OutputChunk/OutputAsset"
+          ],
+          "better": "Has text(), arrayBuffer(), stream(), slice() and json(); pass it to new Response(artifact) or Bun.write(path, artifact).",
+          "worse": "Not a real Blob subclass in 1.5.0 (instanceof Blob is false); no .write() or .bytes() despite docs; kinds declaration/aot-source are 1.5.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#outputs",
+          "tags": [
+            "api",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#outputs"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildArtifact kind union includes chunk, asset, sourcemap, bytecode, declaration, aot-source"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: instanceof Blob false; Object.prototype.toString -> [object BuildArtifact]; no .write() or .bytes() methods"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:logs-and-errors",
+          "api": "BuildOutput.logs (BuildMessage | ResolveMessage)",
+          "what": "Build diagnostics object with message, level, position, file and source snippets.",
+          "replaces": [
+            "esbuild BuildMessage",
+            "rollup RollupLog"
+          ],
+          "better": "Logs include structured positions and a JS `ResolveMessage` subclass for resolution failures.",
+          "worse": "Unhandled builds reject instead of returning logs unless `throw: false` is set.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#logs-and-errors",
+          "tags": [
+            "api",
+            "errors"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#logs-and-errors"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildMessage/ResolveMessage in BuildOutput"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:entrypoints",
+          "api": "entrypoints: string[] / `bun build ./pages/**/*.ts`",
+          "what": "Files to bundle; plain paths, and 1.5 also accepts glob patterns as entrypoints.",
+          "replaces": [
+            "esbuild entryPoints",
+            "webpack entry"
+          ],
+          "better": "Entrypoints can be globs in 1.5; plain strings work for one or many files.",
+          "worse": "Glob expansion follows the bundler's path handling; output layout depends on root/naming.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#entrypoints",
+          "tags": [
+            "option",
+            "entrypoints"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#entrypoints"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:files",
+          "api": "files: Record<string, string | Blob | TypedArray | ArrayBufferLike>",
+          "what": "In-memory virtual modules keyed by path, overriding or mixing with files on disk.",
+          "replaces": [
+            "esbuild stdin",
+            "rollup virtual plugin"
+          ],
+          "better": "Bundle entirely from memory, override disk files, or mix virtual modules with real ones.",
+          "worse": "Virtual paths resolve relative to the build root; callers must supply contents for missing imports.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#files",
+          "tags": [
+            "option",
+            "virtual"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#files"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.files: Record<string, string | Blob | TypedArray | ArrayBufferLike>"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:outdir",
+          "api": "outdir: string / `bun build --outdir=dist`",
+          "what": "Directory to write built files into; without it artifacts stay in memory.",
+          "replaces": [
+            "esbuild outdir",
+            "webpack output.path"
+          ],
+          "better": "Omitting outdir in Bun.build returns in-memory outputs; CLI errors with multiple entrypoints unless --outdir is passed.",
+          "worse": "Multiple entrypoints need outdir/root-aware naming to avoid path collisions.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#outdir",
+          "tags": [
+            "option",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#outdir"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: bun build with two entrypoints and no --outdir errors 'Must use --outdir when specifying more than one entry point.'; single entry prints bundle to stdout"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:outfile",
+          "api": "outfile: string / `bun build --outfile=bundle.js`",
+          "what": "Write a single bundle to an exact file path.",
+          "replaces": [
+            "esbuild outfile",
+            "rollup output.file"
+          ],
+          "better": "Overrides outdir for a single entrypoint and gives a predictable filename.",
+          "worse": "Use outdir instead when building multiple entrypoints or with splitting.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "option",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --outfile=<val> Write to a file"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:allowOverwrite",
+          "api": "allowOverwrite: boolean / `--allow-overwrite`",
+          "what": "Allow output files to overwrite input files.",
+          "replaces": [
+            "esbuild allowOverwrite"
+          ],
+          "better": "Opt-in escape hatch when outfile intentionally matches an input path.",
+          "worse": "Off by default; without it a build whose output collides with an input fails.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#allowoverwrite",
+          "tags": [
+            "option",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#allowoverwrite"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --allow-overwrite Allow output files to overwrite input files"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:target",
+          "api": "target: 'browser' | 'bun' | 'node' (default browser) / `--target`",
+          "what": "Intended execution environment for the bundle.",
+          "replaces": [
+            "esbuild platform",
+            "webpack target"
+          ],
+          "better": "`bun` marks Bun-specific requires with // @bun; `node` targets Node compatibility; browser is default.",
+          "worse": "No neutral platform and no syntax downleveling for old runtimes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#target",
+          "tags": [
+            "option",
+            "target"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#target"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --target browser|bun|node"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:format-esm",
+          "api": "format: 'esm' / `--format=esm`",
+          "what": "Emit ES modules; default format for bundles.",
+          "replaces": [
+            "esbuild format=esm",
+            "rollup output.format=es"
+          ],
+          "better": "Default and stable output format for browser and Bun targets.",
+          "worse": "Not the default when --bytecode is used (that defaults to cjs).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#format-esm-es-module",
+          "tags": [
+            "option",
+            "format"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#format-esm-es-module"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --format defaults esm, or cjs with --bytecode"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:format-cjs",
+          "api": "format: 'cjs' / `--format=cjs`",
+          "what": "Emit CommonJS output; experimental for bundling.",
+          "replaces": [
+            "esbuild format=cjs",
+            "webpack output.library.type=commonjs"
+          ],
+          "better": "Setting cjs switches the default target from browser to node; default format with --bytecode; annotates exports for Node ESM named imports.",
+          "worse": "CJS output format is experimental in Bun and cannot keep every ESM pattern.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#format-cjs-commonjs",
+          "tags": [
+            "option",
+            "format",
+            "commonjs"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#format-cjs-commonjs"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: --target=node without format emits ESM; format cjs switches the default target to node"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:format-iife",
+          "api": "format: 'iife' / `--format=iife`",
+          "what": "Emit a self-executing function expression; experimental.",
+          "replaces": [
+            "esbuild format=iife",
+            "rollup output.format=iife"
+          ],
+          "better": "Useful for a classic script tag; 1.5 fixes CommonJS entries and scripts on an HTML page to run.",
+          "worse": "Experimental and has no global-name option; use an explicit global assignment if needed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#format-iife-iife",
+          "tags": [
+            "option",
+            "format"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#format-iife-iife"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:jsx-option",
+          "api": "jsx: { runtime, importSource, factory, fragment, sideEffects, development } / `--jsx-runtime`",
+          "what": "Configure JSX runtime, factory, fragment, import source and side effects for the build.",
+          "replaces": [
+            "babel preset-react options",
+            "@vitejs/plugin-react jsx config"
+          ],
+          "better": "Supports automatic, classic and preserve runtimes plus `--jsx-runtime=preserve` (1.5).",
+          "worse": "1.5 breaking: JSX options you pass to Bun override tsconfig instead of merging with it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#jsx",
+          "tags": [
+            "option",
+            "jsx"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#jsx"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#jsx-options-you-pass-to-bun-override-tsconfig-json"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:build-mode",
+          "api": "`--development` / `--production` / development: boolean",
+          "what": "Switch NODE_ENV and defaults; 1.5 defaults to production even with --watch.",
+          "replaces": [
+            "vite --mode",
+            "webpack --mode development"
+          ],
+          "better": "1.5 production default avoids shipping dev code by accident; `--production` also enables minification.",
+          "worse": "Minification stays opt-in otherwise; pass `--development` or `development: true` for dev NODE_ENV.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#development",
+          "tags": [
+            "option",
+            "mode"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#development"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-build-defaults-to-production"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --development 'The default is production'; --production sets NODE_ENV=production and enables minification"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:check",
+          "api": "--check / check: boolean | { runExternalCode? }",
+          "what": "Type check entrypoints and everything they import before writing any output (1.4.3).",
+          "replaces": [
+            "tsc --noEmit",
+            "vite-plugin-checker"
+          ],
+          "better": "No tsc needed; type errors fail the build; `--runExternalCode` enables tsconfig contentMappers.",
+          "worse": "Only modules reached from entrypoints are checked; tsconfig-raw is not read by --check.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/bundler#check",
+          "tags": [
+            "option",
+            "typescript",
+            "check"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#check"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#check-for-bun-run-bun-test-and-bun-build"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help lists --check and --runExternalCode"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:dts",
+          "api": "dts: true / `bun build --dts --outdir=dist`",
+          "what": "Type check, then write a `.d.ts` per source and `.aot.ts` per entry (1.5).",
+          "replaces": [
+            "tsc --declaration",
+            "dts-bundle-generator",
+            "rollup-plugin-dts"
+          ],
+          "better": "No tsc or separate dts bundler; outputs kind `declaration` and `aot-source` in Bun.build.",
+          "worse": "Cannot combine with compile; `--minify-identifiers`, `--no-bundle`, inline sourcemaps or non-esm skip .aot.ts.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#dts",
+          "tags": [
+            "option",
+            "typescript",
+            "library",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#dts"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-build-dts"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:library",
+          "api": "bun build --library [flags] [entrypoints]",
+          "what": "Publish-ready package build: JS, .d.ts, .aot.ts and package.json with exports (1.5).",
+          "replaces": [
+            "tsup",
+            "unbuild",
+            "tsc + package publishing scripts"
+          ],
+          "better": "Implies --dts; writes package.json with exports/types/files and an `aot` condition; bad types checked by Are the Types Wrong.",
+          "worse": "CLI-only (no Bun.build `library` option in types); cannot combine with --compile, --bytecode or --no-bundle.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#libraries",
+          "tags": [
+            "cli",
+            "library",
+            "typescript",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#libraries"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-build-library"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig has no library property; CLI only"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --library builds JS, .d.ts and package.json in --outdir (default dist)"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:bytecode",
+          "api": "bytecode: boolean / `--bytecode [--no-optimize-bytecode]`",
+          "what": "Emit a JavaScriptCore bytecode cache alongside the bundle for faster startup.",
+          "replaces": [
+            "bytenode",
+            "v8 compile cache"
+          ],
+          "better": "Shipped with bundle; default format is cjs; can combine with --minify and --sourcemap.",
+          "worse": "Tied to the Bun version that built it; source is still required; not obfuscation; ESM needs --compile.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#bytecode",
+          "tags": [
+            "option",
+            "bytecode",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#bytecode"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/bytecode#usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help lists --bytecode, --bytecode-depth, --no-optimize-bytecode"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:bytecode-depth",
+          "api": "bytecodeDepth: number / `--bytecode-depth`",
+          "what": "How many levels of nested functions to compile to bytecode ahead of time; defaults to all.",
+          "replaces": [
+            "v8 lazy compilation flags"
+          ],
+          "better": "Limit depth to trade startup work for smaller .jsc size when deeply nested code hurts.",
+          "worse": "Non-negative integer only; defaults to compiling every nested function.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/bytecode#limiting-bytecode-depth",
+          "tags": [
+            "option",
+            "bytecode"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/bytecode#limiting-bytecode-depth"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.bytecodeDepth"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --bytecode-depth=<val> defaults to all"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:metafile",
+          "api": "metafile: boolean | string | { json, markdown } / `--metafile` `--metafile-md`",
+          "what": "Emit structured JSON metadata about inputs, outputs, bytes, imports and exports.",
+          "replaces": [
+            "esbuild metafile",
+            "webpack stats",
+            "rollup-plugin-visualizer"
+          ],
+          "better": "Accepts true, a path, or { json, markdown }; `--metafile-md` writes an LLM-friendly markdown graph.",
+          "worse": "Metafile is only returned in Bun.build result or written as requested; not free at huge graph sizes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#metafile",
+          "tags": [
+            "option",
+            "analysis"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#metafile"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#markdown-metafile"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help lists --metafile and --metafile-md"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:no-bundle",
+          "api": "--no-bundle",
+          "what": "Transpile each entry file only, without bundling.",
+          "replaces": [
+            "tsc --outDir",
+            "esbuild --bundle=false",
+            "babel CLI"
+          ],
+          "better": "Fast per-file transpile; 1.5 keeps hashbangs, applies --banner, writes sourcemaps and copies non-code entries to outdir.",
+          "worse": "Disables tree shaking by default; --library rejects it; --dts with it writes .d.ts but skips .aot.ts with a warning.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "cli",
+            "transpile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --no-bundle; probe: --dts --no-bundle writes .d.ts and warns .aot.ts skipped; --library --no-bundle rejected"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:tsconfig",
+          "api": "tsconfig / tsconfigRaw / `--tsconfig-raw`",
+          "what": "Provide tsconfig path or inline JSON used for resolution, paths and JSX options.",
+          "replaces": [
+            "tsc -p",
+            "tsconfig-paths"
+          ],
+          "better": "1.5 `--tsconfig-raw` passes tsconfig options as inline JSON; tsconfig path and tsconfigRaw work in Bun.build.",
+          "worse": "`--check` and `--dts` do not read --tsconfig-raw; relative paths in raw config are relative to cwd.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "option",
+            "typescript",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.tsconfig and tsconfigRaw"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --tsconfig-raw=<val> Use this JSON in place of every tsconfig.json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "options",
+      "title": "Bundler options and optimization",
+      "when": "Tuning splitting/minification/sourcemaps, define/env, externals, naming, tree shaking, feature flags, bytecode or React Compiler output.",
+      "entries": [
+        {
+          "id": "bun-build:splitting",
+          "api": "splitting: boolean / `--splitting`",
+          "what": "Enable code splitting so shared modules and dynamic imports become chunks.",
+          "replaces": [
+            "rollup code splitting",
+            "webpack SplitChunksPlugin"
+          ],
+          "better": "1.5 merges chunks always loaded together (40 lazy routes: 2 startup files vs 61 in 1.4.0); tree-shakes import()/require() results.",
+          "worse": "Off by default; entrypoints need hash-free-safe naming rules; CJS targets always keep every export.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#splitting",
+          "tags": [
+            "option",
+            "splitting",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#splitting"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#fewer-chunks-and-round-trips-with-splitting"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --splitting Enable code splitting"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:minChunkSize",
+          "api": "minChunkSize: number / `--min-chunk-size=16384` (default 0)",
+          "what": "With splitting, fold small side-effect-free chunks into a chunk more entrypoints load.",
+          "replaces": [
+            "webpack optimization.splitChunks.minSize"
+          ],
+          "better": "Reduces requests: 16 KiB is a good start for browser targets; about 1.5% more code per entrypoint at most.",
+          "worse": "Off by default; only merges top-level side-effect-free code and never into entrypoints with their own exports.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#minchunksize",
+          "tags": [
+            "option",
+            "splitting"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#minchunksize"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#fewer-chunks-and-round-trips-with-splitting"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --min-chunk-size default 0"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:modulePreload",
+          "api": "modulePreload: boolean / `--no-module-preload` (default true)",
+          "what": "With splitting and target browser, emit `<link rel=\"modulepreload\">` for needed chunks.",
+          "replaces": [
+            "vite modulepreload polyfill",
+            "webpack prefetch/preload plugins"
+          ],
+          "better": "Whole chunk chain downloads in parallel including lazy import() chunks; copies csp-nonce meta nonce.",
+          "worse": "Only applies with splitting and target browser; disable to emit plain import() calls and no links.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#modulepreload",
+          "tags": [
+            "option",
+            "splitting",
+            "browser"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#modulepreload"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#fewer-chunks-and-round-trips-with-splitting"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --no-module-preload"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:splitRequire",
+          "api": "splitRequire: boolean / `--no-split-require` (default true)",
+          "what": "With splitting and target bun, emit a chunk for an ESM file loaded via require().",
+          "replaces": [
+            "none"
+          ],
+          "better": "Call stays synchronous (import.meta.require); pass false to keep the required module in the calling chunk.",
+          "worse": "Target bun only; require cycles can observe an empty placeholder object for a chunk still loading.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#splitting",
+          "tags": [
+            "option",
+            "splitting",
+            "bun"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#splitting"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-the-bundler"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --no-split-require description"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:minify",
+          "api": "minify: boolean | { whitespace, identifiers, syntax, restructure, keepNames } / `--minify`",
+          "what": "Minify syntax, whitespace and identifiers; default false even in production build mode.",
+          "replaces": [
+            "terser",
+            "esbuild --minify"
+          ],
+          "better": "Granular flags `--minify-whitespace`, `--minify-syntax`, `--minify-identifiers`; 1.5 accuracy fixed on 9,509 stylesheets.",
+          "worse": "Not enabled by default (only `--production` turns it on); restructuring is not part of `minify: true`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#minify",
+          "tags": [
+            "option",
+            "minify",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#minify"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/minifier"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-accurate-css-minification"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help lists --minify, --minify-syntax, --minify-whitespace, --minify-identifiers"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:minify-restructure",
+          "api": "minify.restructure: boolean / `--minify-restructure`",
+          "what": "Additionally rewrite branches, loops and calls during minification.",
+          "replaces": [
+            "terser compress",
+            "esbuild minify-syntax"
+          ],
+          "better": "Further size reduction by rewriting control flow, separate from syntax minification.",
+          "worse": "Changes what fn.toString() returns, so it is not included in `minify: true` and must be enabled explicitly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/minifier#restructuring",
+          "tags": [
+            "option",
+            "minify"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/minifier#restructuring"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --minify-restructure Not part of --minify"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:keep-names",
+          "api": "keepNames: boolean / `--keep-names`",
+          "what": "Preserve original function and class names when minifying identifiers (1.5).",
+          "replaces": [
+            "terser keep_fnames/keep_classnames",
+            "esbuild --keep-names"
+          ],
+          "better": "Keeps names for reflection, logging and stack traces without turning minification off.",
+          "worse": "Minified bundles grow about 11-12% bigger; content hashes change.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/minifier#keep-names",
+          "tags": [
+            "option",
+            "minify",
+            "names"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/minifier#keep-names"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --keep-names"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:css-chunking",
+          "api": "--css-chunking",
+          "what": "Chunk CSS files together to reduce duplicated CSS loaded in a browser.",
+          "replaces": [
+            "vite cssCodeSplit",
+            "mini-css-extract-plugin"
+          ],
+          "better": "Deduplicates shared CSS across multiple entrypoints (including circular CSS imports).",
+          "worse": "Only has an effect when multiple entrypoints import CSS; off by default.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "option",
+            "css",
+            "splitting"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --css-chunking Chunk CSS files together to reduce duplicated CSS loaded in a browser"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:sourcemap",
+          "api": "sourcemap: 'none' | 'linked' | 'external' | 'inline' / `--sourcemap`",
+          "what": "Generate external linked, external unlinked or inline sourcemaps; default none.",
+          "replaces": [
+            "esbuild sourcemap",
+            "rollup sourcemap"
+          ],
+          "better": "``linked`` requires outdir/outfile and links via comment; CSS bundles get `.css.map`; external carries a debugId.",
+          "worse": "Default is none; `linked` cannot work without outdir/outfile; linked base URL uses publicPath.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#sourcemap",
+          "tags": [
+            "option",
+            "sourcemap"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#sourcemap"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --sourcemap linked|inline|external|none"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:inputSourcemaps",
+          "api": "inputSourcemaps: boolean / `--input-sourcemaps`",
+          "what": "Follow input files' sourceMappingURL comments so output maps point at original sources (1.5).",
+          "replaces": [
+            "rollup sourcemap input",
+            "webpack source-map-loader"
+          ],
+          "better": "Maps chained-compiled code back to original files; also covers CSS and original variable names in minified maps.",
+          "worse": "Off by default because reading sourcemaps slows builds; ignores maps with missing or huge sources.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#inputsourcemaps",
+          "tags": [
+            "option",
+            "sourcemap"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#inputsourcemaps"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#better-source-maps"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:define",
+          "api": "define: Record<string, string> / `--define KEY=value`",
+          "what": "Replace global identifiers or property paths with JSON strings, bigints, identifiers or paths at build time.",
+          "replaces": [
+            "webpack DefinePlugin",
+            "esbuild define",
+            "vite define"
+          ],
+          "better": "Handles property-path keys (`a.b` also matches `a['b']` and `a?.b`) and top-level `this`; guide covers expressions.",
+          "worse": "Values are JSON or code strings; CLI flag is documented but absent from `bun build --help` on 1.5.0.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#define",
+          "tags": [
+            "option",
+            "define",
+            "constants"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#define"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/runtime/build-time-constants"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:env",
+          "api": "env: 'inline' | 'disable' | '<PREFIX>_*' / `--env=inline|PREFIX_*`",
+          "what": "Inline selected `process.env.FOO` values as string literals during bundling; default disable.",
+          "replaces": [
+            "webpack DefinePlugin process.env",
+            "vite define"
+          ],
+          "better": "Shorthand for env defines: `inline` all, `PREFIX_*` only matching prefix; 1.5 uses .env.production even with NODE_ENV=test.",
+          "worse": "Only static process.env.NAME references match; --define takes priority; external packages read runtime NODE_ENV.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#env",
+          "tags": [
+            "option",
+            "env",
+            "define"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#env"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-build-defaults-to-production"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --env default disable"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:external",
+          "api": "external: string[] / `--external <pkg>` (`-e`)",
+          "what": "Import paths left out of the bundle and resolved at runtime; supports wildcards.",
+          "replaces": [
+            "esbuild external",
+            "webpack externals",
+            "rollup external"
+          ],
+          "better": "Wildcards such as `*`; each spelling must be listed; 1.5 external works on Node built-ins in browser builds.",
+          "worse": "Not bundled or validated; runtime must provide the package; target browser gets no Node builtin polyfill.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#external",
+          "tags": [
+            "option",
+            "external"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#external"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: -e, --external=<val> (can use * wildcards)"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:packages",
+          "api": "packages: 'bundle' | 'external' / `--packages external`",
+          "what": "Treat package dependencies as bundled (default) or external.",
+          "replaces": [
+            "webpack externals nodeExternals",
+            "esbuild packages=external"
+          ],
+          "better": "One switch to externalize everything that looks like a package instead of listing each name.",
+          "worse": "Imports not starting with . .. / count as packages unless tsconfig paths map them; default bundle.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#packages",
+          "tags": [
+            "option",
+            "external"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#packages"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --packages bundle|external, default bundle"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:allow-unresolved",
+          "api": "allowUnresolved: string[] / `--allow-unresolved` `--reject-unresolved`",
+          "what": "Control which unresolved dynamic import()/require() specifiers are allowed at build time.",
+          "replaces": [
+            "esbuild external dynamic import handling"
+          ],
+          "better": "Glob patterns allowed, default `*`; pass empty string to allow opaque specifiers; --reject-unresolved fails any.",
+          "worse": "Only affects dynamic/require specifiers that cannot be resolved statically; can hide real missing imports.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "option",
+            "resolution"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.allowUnresolved default ['*']"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --allow-unresolved and --reject-unresolved listed"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:conditions",
+          "api": "conditions: string[] / `--conditions <name>`",
+          "what": "Pass custom export conditions to package resolution.",
+          "replaces": [
+            "node --conditions",
+            "webpack resolve.conditionNames"
+          ],
+          "better": "Package exports can be selected for custom environments without changing Node flags.",
+          "worse": "Repeatable CLI flag; affects only packages using exports conditions.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "option",
+            "resolution"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.conditions"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --conditions=<val> Pass custom conditions to resolve"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:preserveSymlinks",
+          "api": "preserveSymlinks: boolean / `--preserve-symlinks`",
+          "what": "Resolve imports of a symlinked file from the link's location rather than the real file's path.",
+          "replaces": [
+            "node --preserve-symlinks",
+            "webpack resolve.symlinks"
+          ],
+          "better": "Matches Node's flag when working with linked packages or monorepos (1.5).",
+          "worse": "A file reached through two links is bundled twice; symlinked folders keep real-path tsconfig behavior.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#preservesymlinks",
+          "tags": [
+            "option",
+            "resolution"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#preservesymlinks"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.preserveSymlinks"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:naming",
+          "api": "naming: { entry, chunk, asset } / `--entry-naming` `--chunk-naming` `--asset-naming`",
+          "what": "Customize output file name templates using tokens like [dir], [name], [hash] and [ext].",
+          "replaces": [
+            "webpack output.filename/assetModuleFilename",
+            "esbuild entryNames/chunkNames/assetNames"
+          ],
+          "better": "Separate templates for entries, chunks and assets; defaults `[dir]/[name].[ext]`, `[name]-[hash].[ext]`, `[name]-[hash].[ext]`.",
+          "worse": "Token set is template-based; chunk/asset hashes change when content or hashing changes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#naming",
+          "tags": [
+            "option",
+            "naming",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#naming"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help lists --entry-naming, --chunk-naming, --asset-naming defaults"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:root",
+          "api": "root: string / `--root <dir>`",
+          "what": "Root directory used when bundling multiple entrypoints.",
+          "replaces": [
+            "esbuild outbase",
+            "webpack context"
+          ],
+          "better": "Controls how entry paths map into outdir; esbuild's outbase equivalent.",
+          "worse": "Only affects multiple entrypoints; default preserves relative dirs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#root",
+          "tags": [
+            "option",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#root"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --root=<val> Root directory used for multiple entry points"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:publicPath",
+          "api": "publicPath: string / `--public-path <path>`",
+          "what": "Prefix added to import paths in bundled code and to linked sourcemap base URLs.",
+          "replaces": [
+            "webpack output.publicPath",
+            "rollup output.paths"
+          ],
+          "better": "Serve bundles from a CDN or subpath without rewriting import specifiers in source.",
+          "worse": "Only prefixes the bundler's emitted references; must match how the output is actually served.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#publicpath",
+          "tags": [
+            "option",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#publicpath"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --public-path=<val> A prefix to be appended to any import paths in bundled code"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:banner-footer",
+          "api": "banner: string / footer: string / `--banner` `--footer`",
+          "what": "Inject a banner at the top or a footer at the bottom of bundled output.",
+          "replaces": [
+            "rollup output.banner/footer",
+            "webpack BannerPlugin"
+          ],
+          "better": "Use for `\"use client\"` directives, license blocks or build stamps.",
+          "worse": "Raw text injection; applies to every output, so ensure it is valid syntax or a directive position.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#banner",
+          "tags": [
+            "option",
+            "outputs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#banner"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#footer"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help lists --banner and --footer"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:drop",
+          "api": "drop: string[] / `--drop console`",
+          "what": "Remove calls to named functions, identifiers or property paths plus their arguments.",
+          "replaces": [
+            "terser drop_console",
+            "babel-plugin-transform-remove-console"
+          ],
+          "better": "Removes arguments too, even side-effecting ones; `--drop debugger` removes debugger statements.",
+          "worse": "Matches identifiers or property paths; calls through aliases are not removed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#drop",
+          "tags": [
+            "option",
+            "minify"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#drop"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.drop"
+            },
+            {
+              "type": "runtime",
+              "note": "documented CLI flag --drop; not listed in bun build --help output on 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:dropLabels",
+          "api": "dropLabels: string[] / `--drop-labels=DEV,TEST`",
+          "what": "Remove every labeled statement with the listed labels and tree-shake their unused code (1.5).",
+          "replaces": [
+            "babel-plugin-transform-remove-console",
+            "esbuild dropLabels"
+          ],
+          "better": "Clean feature-gating: `DEV: checkInvariants()` disappears without an if wrapper.",
+          "worse": "Only string-labeled statements are dropped; behavior must not be needed by side effects.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#droplabels",
+          "tags": [
+            "option",
+            "minify",
+            "dead-code"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#droplabels"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --drop-labels=<val>"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:legal-comments",
+          "api": "legalComments: 'none' | 'inline' | 'eof' | 'linked' | 'external' / `--legal-comments`",
+          "what": "Place license comments in place, at EOF, in a linked *.LEGAL.txt or an external file (1.5).",
+          "replaces": [
+            "terser format.comments",
+            "esbuild legalComments"
+          ],
+          "better": "Default keeps //! and /*! in place and removes others; can strip or relocate license text per build.",
+          "worse": "`--compile` does not support `linked` or `external`; legal comment detection is prefix/annotation based.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#legalcomments",
+          "tags": [
+            "option",
+            "outputs",
+            "minify"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#legalcomments"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --legal-comments values"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:line-limit",
+          "api": "lineLimit: number / `--line-limit <bytes>`",
+          "what": "Break lines soon after they reach this many bytes for tools that struggle with long lines (1.5).",
+          "replaces": [
+            "None (new capability)"
+          ],
+          "better": "Keeps minified output readable in terminals and diff tools; wraps long lines in minified output.",
+          "worse": "Lines can still be longer than the limit; adds newlines that slightly grow output.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#linelimit",
+          "tags": [
+            "option",
+            "outputs",
+            "minify"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#linelimit"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --line-limit=<val> Break lines soon after they reach this many bytes"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:abs-paths",
+          "api": "absPaths: Array<'code' | 'log' | 'metafile'> / `--abs-paths=code,metafile`",
+          "what": "Use absolute instead of relative paths in generated code, logs and metafile (1.5).",
+          "replaces": [
+            "esbuild absWorkingDir",
+            "webpack output.devtoolModuleFilenameTemplate"
+          ],
+          "better": "Selectable per output channel: code file names, log entries and metafile inputs/outputs.",
+          "worse": "`--aot` does not support `metafile`; absolute paths leak build-machine layout into outputs.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#abspaths",
+          "tags": [
+            "option",
+            "outputs",
+            "paths"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#abspaths"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --abs-paths=code,log,metafile"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:tree-shaking",
+          "api": "treeShaking: boolean / `--tree-shaking=true|false`",
+          "what": "Remove unused top-level code; default true unless --no-bundle.",
+          "replaces": [
+            "rollup treeshake",
+            "webpack sideEffects",
+            "terser"
+          ],
+          "better": "1.4.1 tree-shakes through export * as, dynamic import() and many CJS default imports: up to 79% smaller bundles.",
+          "worse": "Depends on sideEffects metadata; CommonJS targets always keep every export; --no-bundle disables by default.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "option",
+            "tree-shaking",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#up-to-79-smaller-bundles"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.treeShaking"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --tree-shaking true|false default true unless --no-bundle"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:ignore-dce-annotations",
+          "api": "ignoreDCEAnnotations: boolean / `--ignore-dce-annotations`",
+          "what": "Ignore `sideEffects: false` annotations and pure comments so annotated code is kept.",
+          "replaces": [
+            "webpack module sideEffects:false",
+            "esbuild ignoreAnnotations"
+          ],
+          "better": "Escape hatch for packages incorrectly marked sideEffects-free without editing node_modules.",
+          "worse": "Disables an optimization globally; docs mention the CLI flag as the escape for sideEffects:false issues.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#sideeffects-false",
+          "tags": [
+            "option",
+            "tree-shaking"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#sideeffects-false"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.ignoreDCEAnnotations"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:emit-dce-annotations",
+          "api": "emitDCEAnnotations: boolean / `--emit-dce-annotations` (default true)",
+          "what": "Re-emit Dead Code Elimination annotations in bundles; disabled when whitespace minification runs.",
+          "replaces": [
+            "terser keep annotations",
+            "esbuild annotations"
+          ],
+          "better": "Preserves pure/annotation hints for downstream tools; enabled by default unless --minify-whitespace.",
+          "worse": "Mostly relevant to toolchains that post-process bundles; adds annotation comments to output.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "option",
+            "tree-shaking"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.emitDCEAnnotations"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --emit-dce-annotations default true unless --minify-whitespace"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:features",
+          "api": "features: string[] / `--feature FLAG`",
+          "what": "Compile-time feature flags via `import { feature } from 'bun:bundle'` for dead-code elimination.",
+          "replaces": [
+            "webpack DefinePlugin flags",
+            "babel-plugin-transform-define"
+          ],
+          "better": "feature('PREMIUM') becomes true/false at bundle time; import is removed; works in bun build, run and test.",
+          "worse": "Requires a string literal argument; unreachable code needs minification/tree shaking; Registry type augmentation needed for autocomplete.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#features",
+          "tags": [
+            "option",
+            "feature-flags",
+            "dead-code"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#features"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.features and bun:bundle feature()"
+            },
+            {
+              "type": "runtime",
+              "note": "documented --feature flag; bun build --help output on 1.5.0 does not list it"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:optimizeImports",
+          "api": "optimizeImports: string[] (Bun.build only)",
+          "what": "Skip parsing unused submodules of pure barrel files (re-export index files).",
+          "replaces": [
+            "webpack sideEffects barrel optimization",
+            "rollup treeshake.moduleSideEffects"
+          ],
+          "better": "Huge barrel files like antd parse only the needed submodule; automatic for packages with sideEffects:false.",
+          "worse": "Only works for pure barrel files with named re-exports; `export *`, local exports or `import *` load everything; no CLI flag.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#optimizeimports",
+          "tags": [
+            "option",
+            "performance",
+            "tree-shaking"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#optimizeimports"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.optimizeImports"
+            },
+            {
+              "type": "runtime",
+              "note": "grep of bun build --help on 1.5.0: no optimizeImports flag"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:deprecatedNamespaceObjectSetters",
+          "api": "deprecatedNamespaceObjectSetters: boolean / `--deprecated-namespace-object-setters`",
+          "what": "Restore pre-1.5 setters on bundled module namespace objects so assignments do not throw.",
+          "replaces": [
+            "rollup namespace object setters"
+          ],
+          "better": "Temporary migration escape for code assigning to bundled namespace properties.",
+          "worse": "Deprecated, default false; a future Bun release removes it; 1.5 namespace objects are read-only by default.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler#deprecatednamespaceobjectsetters",
+          "tags": [
+            "option",
+            "breaking",
+            "compat"
+          ],
+          "status": "deprecated",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#deprecatednamespaceobjectsetters"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bundled-import-as-objects-are-read-only"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --deprecated-namespace-object-setters listed as Deprecated"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:react-compiler",
+          "api": "reactCompiler: boolean / `--react-compiler`",
+          "what": "Run the React Compiler over .jsx/.tsx files to memoize components and hooks.",
+          "replaces": [
+            "babel-plugin-react-compiler"
+          ],
+          "better": "No Babel pipeline; bundler derives output mode from target (browser client, bun/node ssr).",
+          "worse": "Experimental; adds compile time; reactCompilerOutputMode controls explicit output mode in Bun.build.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+          "tags": [
+            "option",
+            "react",
+            "compiler"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#cli-usage"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.reactCompiler and reactCompilerOutputMode"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help: --react-compiler Enable the React Compiler optimizing transform"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "loaders",
+      "title": "Loaders, CSS and import phases",
+      "when": "Configuring `loader`/`--loader` or import attributes, using JSON/YAML/XML/text/binary/base64/dataurl/empty/copy/file/napi/sqlite/html/css loaders, or `import source` and `import defer`.",
+      "entries": [
+        {
+          "id": "bun-build:loader-option",
+          "api": "loader: Record<string, Loader> / `--loader .ext:loader`",
+          "what": "Map file extensions to built-in loader names.",
+          "replaces": [
+            "webpack module.rules",
+            "esbuild loader"
+          ],
+          "better": "One map covers all built-in loaders; CLI uses `--loader .png:dataurl`; longest extension wins in 1.5.",
+          "worse": "CLI flag is documented but absent from bun build --help on 1.5.0; plugin loaders need Bun.build plugins.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler#loader",
+          "tags": [
+            "option",
+            "loader"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#loader"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 BuildConfig.loader"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:js-ts-loaders",
+          "api": "js, jsx, ts, tsx loaders",
+          "what": "Default loaders strip TypeScript types and transform JSX but do not check types or downlevel syntax.",
+          "replaces": [
+            "ts-loader",
+            "babel-loader"
+          ],
+          "better": "Native TS/JSX support in bun run, Bun.build and bun build with no plugin.",
+          "worse": "Types are removed without checking; modern syntax is not downleveled for old runtimes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#js",
+          "tags": [
+            "loader",
+            "typescript",
+            "javascript"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#js"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#ts"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#tsx"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:json-loader",
+          "api": "json loader (default for .json)",
+          "what": "Imports JSON as an inline JavaScript object at full precision.",
+          "replaces": [
+            "json-loader",
+            "rollup @rollup/plugin-json"
+          ],
+          "better": "Zero config; JSON becomes an inline JavaScript object, not a runtime file read.",
+          "worse": "Inlined into the bundle, so large JSON grows output; use the file loader or Bun.file for raw bytes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#json",
+          "tags": [
+            "loader",
+            "json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#json"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:jsonc-toml-yaml-loaders",
+          "api": "jsonc, toml, yaml loaders",
+          "what": "Parse JSONC, TOML and YAML files into JavaScript objects at bundle time.",
+          "replaces": [
+            "json5-loader",
+            "yaml-loader",
+            "toml-loader"
+          ],
+          "better": "Built-in parsers use Bun's native config parsers; no npm dependency.",
+          "worse": "Comments/formatting are lost because output is a plain object; YAML aliases and TOML dates follow Bun parsers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#toml",
+          "tags": [
+            "loader",
+            "toml",
+            "yaml",
+            "jsonc"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#jsonc"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#toml"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#yaml"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:xml-loader",
+          "api": "xml loader (default for .xml)",
+          "what": "Imports XML using Bun's native parser and exposes the Bun.XML.parse-shaped result.",
+          "replaces": [
+            "fast-xml-parser",
+            "xml-loader"
+          ],
+          "better": "Native XML parsing with no dependency; 1.5 adds XML support to bundler and runtime.",
+          "worse": "Output shape is Bun's XML node/attribute representation, not a generic JS object mapping like some loaders.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#xml",
+          "tags": [
+            "loader",
+            "xml",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#xml"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/file-types#xml"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:text-loader",
+          "api": "text loader / `with { type: 'text' }`",
+          "what": "Imports a file's contents as a string.",
+          "replaces": [
+            "raw-loader",
+            "esbuild text loader"
+          ],
+          "better": "Inlined string at bundle time with no file read; import attribute `text` names the loader.",
+          "worse": "Embeds whole file in the bundle; large text grows output.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#text",
+          "tags": [
+            "loader",
+            "text"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#text"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:binary-loader",
+          "api": "binary loader / `import bytes from './file' with { type: 'bytes' }`",
+          "what": "Imports a file as a Uint8Array of its raw bytes (1.5).",
+          "replaces": [
+            "arraybuffer-loader",
+            "raw-loader (binary)"
+          ],
+          "better": "Typed Uint8Array directly in bun run and bun test; bundler inlines bytes as base64.",
+          "worse": "Import attribute is `bytes`, not `binary`; the loader name is binary.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#binary",
+          "tags": [
+            "loader",
+            "binary",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#binary"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: with { type: 'bytes' } returned a Uint8Array"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:base64-loader",
+          "api": "base64 loader (`--loader .bin:base64`)",
+          "what": "Bundler-only loader importing a file as a base64-encoded string (1.5).",
+          "replaces": [
+            "url-loader base64",
+            "base64-inline-loader"
+          ],
+          "better": "Keeps binary assets as strings; in CSS, `url()` becomes a base64 data URL.",
+          "worse": "Bundler only; not available in bun run runtime imports; larger than keeping raw bytes.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#base64",
+          "tags": [
+            "loader",
+            "base64",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#base64"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:dataurl-loader",
+          "api": "dataurl loader (`--loader .png:dataurl`)",
+          "what": "Bundler-only loader that emits a data URL using percent-encoding or base64, whichever is shorter (1.5).",
+          "replaces": [
+            "url-loader",
+            "file-loader"
+          ],
+          "better": "In CSS, url() gets the same data: URL (percent-encoded or base64, whichever is shorter) whatever the file size.",
+          "worse": "Bundler only; always inlines as a data URL regardless of size, so large assets bloat JS/CSS output.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#dataurl",
+          "tags": [
+            "loader",
+            "dataurl",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#dataurl"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:empty-loader",
+          "api": "empty loader (`--loader .css:empty`)",
+          "what": "Resolves a module to an empty object `{}`; CSS imports are removed, url() becomes `data:,` (1.5).",
+          "replaces": [
+            "null-loader",
+            "ignore-loader"
+          ],
+          "better": "Drops server-only imports or CSS from bundles cleanly; CSS @import statements are removed.",
+          "worse": "Not accepted as a `with { type }` import attribute in a local 1.5.0 probe; use --loader mapping.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#empty",
+          "tags": [
+            "loader",
+            "empty",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#empty"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: with { type: 'empty' } was not supported; --loader .css:empty works"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:copy-loader",
+          "api": "copy loader (`--loader .txt:copy`)",
+          "what": "Bundler-only loader that copies the file to outdir and keeps the import (1.5).",
+          "replaces": [
+            "copy-webpack-plugin",
+            "vite public dir copying"
+          ],
+          "better": "Copies the file into outdir and points the import at the copy; hashed asset name, not the source's relative path.",
+          "worse": "Not supported in dev server or --aot; the import stays as an import rather than a path string; CSS url() never inlines.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#copy",
+          "tags": [
+            "loader",
+            "copy",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#copy"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: --loader .txt:copy copied sub/data.json to flat hashed data-<hash>.json; with { type: 'copy' } not accepted as attribute"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:local-css-loader",
+          "api": "local-css loader (`--loader .css:local-css` or any extension)",
+          "what": "Loads any stylesheet as a CSS module with locally scoped class names (1.5).",
+          "replaces": [
+            "css-loader modules=true"
+          ],
+          "better": "Treat non-.module.css files as CSS modules, useful for older projects or custom extensions.",
+          "worse": "Scopes every class name unless wrapped in :global; not the default for .css files.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#local-css",
+          "tags": [
+            "loader",
+            "css",
+            "modules",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#local-css"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:global-css-loader",
+          "api": "global-css loader (`--loader .css:global-css`)",
+          "what": "Loads a stylesheet as a CSS module but keeps class names global unless marked `:local` (1.5).",
+          "replaces": [
+            "css-loader modules mode global"
+          ],
+          "better": "Gradual CSS Modules adoption while existing global class names stay unchanged.",
+          "worse": "Only names wrapped in :local are scoped; exported names follow the global-default rules.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#global-css",
+          "tags": [
+            "loader",
+            "css",
+            "modules",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#global-css"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:file-loader",
+          "api": "file loader (default for unknown types) / `with { type: 'file' }`",
+          "what": "Resolves an asset to its path/URL; bundler copies the file to outdir as-is.",
+          "replaces": [
+            "file-loader",
+            "asset/resource"
+          ],
+          "better": "Works for any unknown extension without config; bundler rewrites to relative output path; publicPath prefixes it.",
+          "worse": "In the bundler the copy is content-hashed by default (asset naming [name]-[hash].[ext]); runtime returns absolute path or URL.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#file",
+          "tags": [
+            "loader",
+            "file",
+            "assets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#file"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/file-types#file"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: default file-loader output copied as data-<hash>.bin"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:napi-loader",
+          "api": "napi loader (`.node` files)",
+          "what": "Imports native N-API addons; the bundler falls back to the file loader for `.node`.",
+          "replaces": [
+            "node-gyp-loader",
+            "node-loader"
+          ],
+          "better": "Run .node addons directly in Bun runtime; bundler copies the addon via file loader so it can be embedded.",
+          "worse": "Bundler does not compile or link native code; addons must be built for the target platform.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#napi",
+          "tags": [
+            "loader",
+            "napi",
+            "native"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#napi"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/file-types#napi"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:sqlite-loader",
+          "api": "`import db from './data.db' with { type: 'sqlite', embed: 'true' }`",
+          "what": "Imports a SQLite database as a `bun:sqlite` Database, optionally embedded in compiled executables.",
+          "replaces": [
+            "better-sqlite3",
+            "sql.js"
+          ],
+          "better": "Target bun only; `embed: \"true\"` attribute embeds the DB storage including WAL into a compiled executable.",
+          "worse": "Requires target bun and the explicit sqlite attribute; not for browser targets.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#sqlite",
+          "tags": [
+            "loader",
+            "sqlite",
+            "bun"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#sqlite"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#sqlite"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:html-loader",
+          "api": "html loader / `import html from './page.html'`",
+          "what": "Bundles HTML: finds scripts, styles and local assets, hashes them and preserves external URLs.",
+          "replaces": [
+            "html-webpack-plugin",
+            "vite HTML entry"
+          ],
+          "better": "Native HTML processing for static, runtime and full-stack contexts via lol-html.",
+          "worse": "Full HTML plugin ecosystem is not available; complex preprocessors still need plugins via Bun.build.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#html",
+          "tags": [
+            "loader",
+            "html"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#html"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:css-loader",
+          "api": "css loader / `import './styles.css'`",
+          "what": "Bundles CSS with @import, url() and syntax lowering; one CSS bundle per JS entry.",
+          "replaces": [
+            "css-loader + style-loader",
+            "postcss"
+          ],
+          "better": "Zero config: resolves imports, copies/hashes url() assets and lowers modern CSS per cssTarget.",
+          "worse": "No built-in Sass/Less; use a plugin for preprocessors; syntax lowering follows target defaults.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#css",
+          "tags": [
+            "loader",
+            "css"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#css"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#importing-css-in-javascript"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:sh-loader",
+          "api": "sh loader (`bun run ./script.sh`)",
+          "what": "Runs a shell script directly with Bun's shell when invoked as `bun run ./script.sh`.",
+          "replaces": [
+            "bash script + manual env",
+            "shelljs"
+          ],
+          "better": "Cross-platform shell script execution with Bun's built-in shell.",
+          "worse": "Only through `bun run ./script.sh`; not a bundler or importable runtime loader.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#sh",
+          "tags": [
+            "loader",
+            "shell",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders#sh"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/file-types#sh-loader"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:import-attributes",
+          "api": "import x from './x' with { type: 'json' | 'text' | 'file' | 'bytes' | 'sqlite' }",
+          "what": "Import attributes select a different loader and can produce a second module for the same file (1.5).",
+          "replaces": [
+            "webpack resourceQuery",
+            "vite ?raw import suffix"
+          ],
+          "better": "Standard syntax works across bun run/test/build and bundler; two `with { type }` values yield two modules (1.5).",
+          "worse": "Attribute names must match loader-specific names (`bytes` for binary); empty/copy attributes unsupported in probe.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders",
+          "tags": [
+            "imports",
+            "attributes",
+            "loader"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/loaders"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:import-source-wasm",
+          "api": "import source addModule from './add.wasm' / import.source('./add.wasm')",
+          "what": "Import a WebAssembly module in the source phase, yielding a compiled WebAssembly.Module (1.5).",
+          "replaces": [
+            "WebAssembly.compileStreaming + fetch",
+            "wasm-loader"
+          ],
+          "better": "Compiled module directly from an import; `bun build` copies or `--compile` embeds the .wasm file.",
+          "worse": "ESM only; non-wasm source imports throw ERR_SOURCE_PHASE_NOT_DEFINED; target browser uses top-level await.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-phases",
+          "tags": [
+            "imports",
+            "wasm",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-phases"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#import-source-for-webassembly"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:import-defer",
+          "api": "import defer * as ns from './mod' / import.defer('./mod')",
+          "what": "Deferred module evaluation: imports are resolved but evaluated only when used.",
+          "replaces": [
+            "dynamic import()",
+            "lazy require"
+          ],
+          "better": "Defers side effects and heavy module evaluation without async boundaries.",
+          "worse": "`bun build` does not bundle what `import.defer()` imports; ESM only; dev server does not support defer imports.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-phases",
+          "tags": [
+            "imports",
+            "defer"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-phases"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#libraries"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "plugins",
+      "title": "Plugins, macros and the transpiler",
+      "when": "Writing runtime or bundler plugins (`onStart`/`onResolve`/`onLoad`/`onEnd`/`onDispose`/`onBeforeParse`), migrating from esbuild, using macros, or calling `Bun.Transpiler`.",
+      "entries": [
+        {
+          "id": "bun-build:Bun.plugin",
+          "api": "Bun.plugin(plugin: BunPlugin) / `plugins: [...]` in Bun.build",
+          "what": "Register a plugin that can extend runtime imports, bun run and Bun.build bundling.",
+          "replaces": [
+            "esbuild plugins",
+            "babel plugins"
+          ],
+          "better": "Same plugin API for runtime and bundler; runtime `Bun.plugin()` registers globally for the process.",
+          "worse": "Runtime plugins and build plugins differ in namespace matching and when they run; onEnd/onDispose are build-only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/plugins#usage",
+          "tags": [
+            "api",
+            "plugin"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/plugins#usage"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#usage"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 Bun.plugin, BunPlugin, PluginBuilder"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-onStart",
+          "api": "onStart(cb: () => void | Promise<void>)",
+          "what": "Plugin setup hook awaited before the build continues; can return a promise.",
+          "replaces": [
+            "esbuild onStart"
+          ],
+          "better": "Awaited before bundling; can perform async preparation once per build.",
+          "worse": "Cannot modify build.config in onStart; pending setup/onStart makes Bun.build return early and reject later on error.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#onstart",
+          "tags": [
+            "api",
+            "plugin",
+            "hook"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#onstart"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-onResolve",
+          "api": "onResolve({ filter, namespace? }, cb(args) => { path, namespace } | void)",
+          "what": "Customize module resolution: map an import path to another path or namespace.",
+          "replaces": [
+            "esbuild onResolve"
+          ],
+          "better": "Args include path, importer, namespace, kind, resolveDir and with; can call build.resolve for default resolution.",
+          "worse": "In Bun.build the namespace filter compares the importer's namespace (changed in 1.5); runtime matches import string prefix.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#onresolve",
+          "tags": [
+            "api",
+            "plugin",
+            "hook"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#onresolve"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#onresolve-in-bundler-plugins-matches-the-importer-s-namespace"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-onLoad",
+          "api": "onLoad({ filter, namespace? }, cb(args) => { loader?, contents?, exports?, resolveDir? } | void)",
+          "what": "Customize how matching modules are loaded and optionally return `{ errors, warnings }`.",
+          "replaces": [
+            "esbuild onLoad"
+          ],
+          "better": "Can supply virtual contents, loader, exports and resolveDir; `.defer()` delays resolution until other modules load.",
+          "worse": "Args give path, namespace, loader, defer; 1.5 respects resolveDir; args.with makes a second module only for named loader types.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#onload",
+          "tags": [
+            "api",
+            "plugin",
+            "hook"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#onload"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#defer"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bundler-plugins-and-macros"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-onEnd",
+          "api": "onEnd(cb(result: BuildOutput))",
+          "what": "Build-only hook awaited after all output files are written.",
+          "replaces": [
+            "esbuild onEnd"
+          ],
+          "better": "Receives full BuildOutput after writing; awaited; can return `{ errors, warnings }` added to logs.",
+          "worse": "Build-only (absent from runtime plugins); output files already exist on disk when it runs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#onend",
+          "tags": [
+            "api",
+            "plugin",
+            "hook"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#onend"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-onDispose",
+          "api": "onDispose(cb: () => void | Promise<void>)",
+          "what": "Build-only cleanup hook run after all onEnd hooks, whether the build succeeded or failed.",
+          "replaces": [
+            "esbuild onDispose"
+          ],
+          "better": "Guaranteed cleanup for resources opened during a build.",
+          "worse": "Runs after every onEnd; not available in runtime plugins.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#ondispose",
+          "tags": [
+            "api",
+            "plugin",
+            "hook"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#ondispose"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 PluginBuilder.onDispose"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-errors-warnings",
+          "api": "Plugin callback return `{ errors, warnings }`",
+          "what": "Plugins can return errors and warnings; they are added to build logs and errors fail the build.",
+          "replaces": [
+            "esbuild plugin errors"
+          ],
+          "better": "Structured plugin diagnostics appear in BuildOutput.logs; an onStart error fails before any bundle is written.",
+          "worse": "Returned errors fail the build; must match Bun's expected error/warning shapes.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#errors-and-warnings",
+          "tags": [
+            "api",
+            "plugin",
+            "errors"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#errors-and-warnings"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-plugin-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-resolve",
+          "api": "build.resolve(path, { kind, importer, resolveDir, pluginData? }) (1.5)",
+          "what": "Call Bun's resolver from inside onResolve or onLoad to get the default resolution result.",
+          "replaces": [
+            "esbuild build.resolve"
+          ],
+          "better": "Lets a plugin delegate to Bun resolution and wrap or rewrite the result; returns Required<OnResolveResult>.",
+          "worse": "`kind` is required; async context warning applies; available only inside the build hooks that receive build.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#resolve",
+          "tags": [
+            "api",
+            "plugin",
+            "resolution",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#resolve"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-plugin-apis"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 PluginBuilder.resolve"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-import-attributes",
+          "api": "args.with in onResolve/onLoad",
+          "what": "Plugins can inspect import attributes through the `with` argument of hook callbacks.",
+          "replaces": [
+            "esbuild with import attributes"
+          ],
+          "better": "Only an attribute naming another loader (`type`) creates a second module; dev server/--aot call onLoad once per file.",
+          "worse": "Attribute handling is limited to known loader types; arbitrary attributes do not create distinct modules.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#import-attributes",
+          "tags": [
+            "api",
+            "plugin",
+            "attributes"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#import-attributes"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#new-plugin-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-namespaces",
+          "api": "Plugin namespaces (`namespace` filter)",
+          "what": "Isolate virtual modules in namespaces matched by onResolve/onLoad filters.",
+          "replaces": [
+            "esbuild plugins namespaces"
+          ],
+          "better": "Standard namespace mechanism shared by runtime and build plugins.",
+          "worse": "Bun.build compares the importer's namespace; runtime plugins compare the import string prefix instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#namespaces",
+          "tags": [
+            "api",
+            "plugin",
+            "namespaces"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#namespaces"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#onresolve-in-bundler-plugins-matches-the-importer-s-namespace"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:plugin-onBeforeParse",
+          "api": "onBeforeParse({ filter, namespace? }, { napiModule, symbol, external? })",
+          "what": "Native N-API plugin hook that runs before Bun parses each matching file.",
+          "replaces": [
+            "babel parser plugins",
+            "swc native plugins"
+          ],
+          "better": "NAPI C ABI can run on any thread; build with @napi-rs/cli and bun-native-plugin Rust crate.",
+          "worse": "Requires writing Rust/C native plugin and NAPI bindings; not a JavaScript callback.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/plugins#onbeforeparse",
+          "tags": [
+            "api",
+            "plugin",
+            "native",
+            "napi"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#onbeforeparse"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/plugins#native-plugins"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 PluginBuilder.onBeforeParse"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:esbuild-compat",
+          "api": "esbuild plugin and CLI compatibility",
+          "what": "Bun understands esbuild-style plugins and most esbuild CLI conventions with differences.",
+          "replaces": [
+            "esbuild",
+            "esbuild plugins"
+          ],
+          "better": "Bun claims 1.75x faster than esbuild on the three.js benchmark; onResolve/onLoad plugins largely port directly.",
+          "worse": "Differences: --bundle is default, --loader .ext:loader, no --platform/neutral, --root not --outbase, no --serve/--inject/--pure/--analyze.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/esbuild#cli-api",
+          "tags": [
+            "esbuild",
+            "compat",
+            "plugin",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/esbuild#performance"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/esbuild#cli-api"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/esbuild#plugin-api"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:macro-import",
+          "api": "import { fn } from './macro' with { type: 'macro' }",
+          "what": "Macros run at bundle time; imported function calls are replaced with the returned value or AST.",
+          "replaces": [
+            "babel macros",
+            "babel-plugin-macros"
+          ],
+          "better": "Explicit opt-in per import; `export const foo = ...` condition `macro` selects macro implementation.",
+          "worse": "No effect unless called; macros must be serializable; `assert { type: 'macro' }` is legacy syntax.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/macros#import-attributes",
+          "tags": [
+            "macro",
+            "bundler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/macros#import-attributes"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/macros#export-condition-macro"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:macro-behavior",
+          "api": "Macro execution, serializability, DCE and arguments",
+          "what": "Macros execute in a separate thread with serializable args/results and are removed with dead code.",
+          "replaces": [
+            "babel plugin compile-time transforms"
+          ],
+          "better": "Dead code elimination removes unused macro calls; 1.5 loads a macro file once per process and shares module state.",
+          "worse": "Return values must be serializable; 1.5 require()/transformSync block while a macro runs; macros unsupported under bun compile.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/macros#execution",
+          "tags": [
+            "macro",
+            "bundler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/macros#execution"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/macros#serializability"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/macros#arguments"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bundler-plugins-and-macros"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:cli:--no-macros",
+          "api": "--no-macros",
+          "what": "Disable macros for bun run, bun test, bun build and the transpiler.",
+          "replaces": [
+            "babel-plugin-macros env flag"
+          ],
+          "better": "Global switch to skip macro execution when untrusted code or debugging requires it.",
+          "worse": "Disabled macros will not run, so imports expecting compile-time replacement fail or stay as runtime imports.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/macros#import-attributes",
+          "tags": [
+            "cli",
+            "macro"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/macros#import-attributes"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/macros#security-considerations"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:Bun.Transpiler",
+          "api": "new Bun.Transpiler(options: TranspilerOptions)",
+          "what": "Transpile single files without module resolution or execution.",
+          "replaces": [
+            "typescript transpileModule",
+            "babel.transformSync",
+            "esbuild transform"
+          ],
+          "better": "Built-in transpiler supports loader, define, tsconfig, macro, exports elimination, trimUnusedImports and inline.",
+          "worse": "Does not resolve imports or bundle; no module graph; plugin system is separate.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/transpiler#reference",
+          "tags": [
+            "api",
+            "transpiler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/transpiler#reference"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 Bun.Transpiler prototype scan/scanImports/transform/transformSync"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:transpiler-transformSync",
+          "api": "transpiler.transformSync(code: string, loader?: Loader): string",
+          "what": "Transpile code synchronously on the calling thread and return JavaScript source.",
+          "replaces": [
+            "typescript transpileModule",
+            "ts.transpileModule"
+          ],
+          "better": "Lowest overhead for single files; optional second loader argument overrides the constructor loader.",
+          "worse": "Blocks the thread; if macros run, it waits until macro thread finishes; no module resolution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/transpiler#transformsync",
+          "tags": [
+            "api",
+            "transpiler",
+            "sync"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/transpiler#transformsync"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/transpiler#reference"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:transpiler-transform",
+          "api": "transpiler.transform(code: string, loader?: Loader): Promise<string>",
+          "what": "Async transpile on Bun's worker threadpool; returns a Promise<string>.",
+          "replaces": [
+            "babel.transformAsync",
+            "esbuild.transform"
+          ],
+          "better": "Parallelizes large batches across Math.floor(cpu_count * 0.8) threads without blocking main thread.",
+          "worse": "Threadpool overhead often costs more than transpiling for few files; prefer transformSync then.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/transpiler#transform",
+          "tags": [
+            "api",
+            "transpiler",
+            "async"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/transpiler#transform"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:transpiler-scan",
+          "api": "transpiler.scan(code: string): { exports, imports }",
+          "what": "Scan code and return import/export metadata with kind and path; type-only imports ignored.",
+          "replaces": [
+            "es-module-lexer",
+            "import-meta-resolve"
+          ],
+          "better": "Returns structured imports and exports with accurate kind classification.",
+          "worse": "Full scan is slower than scanImports; ignores type-only imports/exports.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/transpiler#scan",
+          "tags": [
+            "api",
+            "transpiler",
+            "scan"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/transpiler#scan"
+            }
+          ]
+        },
+        {
+          "id": "bun-build:transpiler-scanImports",
+          "api": "transpiler.scanImports(code: string): Import[]",
+          "what": "Faster import-only scan with kind and path, marginally less accurate on large files.",
+          "replaces": [
+            "es-module-lexer"
+          ],
+          "better": "Optimized for performance-sensitive code and large files.",
+          "worse": "Marginally less accurate than scan() due to performance optimizations.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/transpiler#scanimports",
+          "tags": [
+            "api",
+            "transpiler",
+            "scan"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/transpiler#scanimports"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

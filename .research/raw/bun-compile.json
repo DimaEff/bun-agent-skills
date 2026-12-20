@@ -1,0 +1,2725 @@
+{
+  "skill": "bun-compile",
+  "title": "Compiled executables, AOT and --trim",
+  "summary": "Single-file Bun executables: stable `bun build --compile`, experimental AOT `bun compile`, `--trim`, cross-compile targets, embedded assets, autoload flags, debugging and compatibility.",
+  "description": "Bun standalone executable toolchain: `bun build --compile` with cross-compile targets, `Bun.build({ compile })`, asset embedding (`--asset`, `with { type: 'file' }`, `Bun.embeddedFiles`), autoload config flags, Windows flags, bytecode/JIT layout, workers and full-stack HTML executables; experimental AOT `bun compile` with `--trim`, `--no-compile-runtime`, `--explain`, `--aot-harden`, `--aot-order`, `--obfuscate`, `--disallow-code-generation-from-strings`, plus compatibility, types and troubleshooting. Use when compiling a Bun app to a single executable, choosing AOT vs JIT (`--no-aot`), cross-compiling bun-linux-x64/bun-windows-arm64/bun-darwin-arm64, shrinking binaries with `--trim`/`--trim-locales`/`--no-compile-runtime`, embedding files, setting Windows metadata, debugging compiled stack traces or profiles, fixing TS2322/TS100014/ERR_FEATURE_REMOVED errors, or a compiled program behaves differently from `bun run`.",
+  "guidance": [
+    "Choose `bun build --compile` for stable cross-platform executables running on the JIT; choose experimental `bun compile` (short for `bun build --compile --aot`) for machine code with faster startup, lower memory and types used, but host-platform builds only unless `--no-aot`.",
+    "Cross-compile with `--target=bun-<os>-<arch>[-musl]`: bun-linux-x64, bun-linux-arm64, bun-linux-x64-musl, bun-linux-arm64-musl, bun-windows-x64, bun-windows-arm64, bun-darwin-x64, bun-darwin-arm64; segments can be in any order and Windows targets add .exe.",
+    "`bun compile` takes `bun build --compile` flags plus its own (`--no-aot`, `--no-script`); without an entrypoint it uses package.json bin/module/main or index.ts, a package CLI name compiles that tool, and a package.json `\"compile\"` script runs instead unless `--no-script`.",
+    "Embed files with `--asset <file|dir>` (repeatable) or `with { type: 'file' }` imports; read under `import.meta.dir` via Bun.file/node:fs, list with Bun.embeddedFiles and check Bun.isStandaloneExecutable; there is no `--embed` flag.",
+    "Shrink with `--trim` and inspect decisions with `--explain=trim` (or `bun check --aot --explain=trim`); test the built executable because `bun test` runs source and misses ERR_FEATURE_REMOVED; `--no-compile-runtime` shares one Bun runtime instead of trimming.",
+    "AOT executables differ from `bun run`: no breakpoints, built-in objects read-only, code from strings interpreted, dynamic paths and loader hooks not resolved, build-time NODE_ENV=production; read /docs/compiler/compatibility and fall back to `--no-aot`.",
+    "Use `--compile-autoload-dotenv`/`--compile-autoload-bunfig`/`--compile-autoload-tsconfig`/`--compile-autoload-package-json` to control runtime config loading; the executable does not set NODE_ENV, so set NODE_ENV=production when running for .env.production.",
+    "Owned elsewhere: `bun test --aot` (bun-test), `bun run --aot` (bun-run) and `bun check --aot` (bun-tools) run compiled-code checks or tests without an AOT build; use them during development."
+  ],
+  "related": [
+    {
+      "skill": "bun-build",
+      "kind": "requires",
+      "why": "Compile builds on bundler flags, loaders, plugins, minify, sourcemap, define and bytecode."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "requires",
+      "why": "Autoload flags and .env/bunfig/tsconfig/NODE_ENV behavior control config loading in executables."
+    },
+    {
+      "skill": "bun-frontend",
+      "kind": "see-also",
+      "why": "Full-stack executables embed frontend HTML/CSS/JS bundles built by the frontend pipeline."
+    },
+    {
+      "skill": "bun-tools",
+      "kind": "see-also",
+      "why": "`bun check --aot`, `--explain` reports and `-library`/`--dts` workflows live in bun-tools."
+    },
+    {
+      "skill": "bun-test",
+      "kind": "see-also",
+      "why": "`bun test --aot` compiles tests and imports to test compiled behavior."
+    }
+  ],
+  "references": [
+    {
+      "slug": "bun-compile-aot",
+      "title": "bun compile, AOT flags and shared runtime",
+      "when": "Using experimental `bun compile` for machine-code executables: `--no-aot`, `--explain`, `--aot-harden`, `--aot-order`, `--no-compile-runtime`, `--obfuscate`, `--compile-inspector`, `--compile-in-place`, `--disallow-code-generation-from-strings`, `--no-compile-function-source`, `--aot-huge-heap`, `--aot` or `--no-script`.",
+      "entries": [
+        {
+          "id": "bun-compile:cli:bun-compile",
+          "api": "bun compile [flags] [entrypoint]",
+          "what": "Compile TS/JS to machine code at build time into one standalone executable; short for bun build --compile --aot.",
+          "replaces": [
+            "bun build --compile"
+          ],
+          "better": "Apps start up to 4.7x faster; Claude Code uses 40% less memory/CPU and starts 20% faster; Express 3.5x faster startup, 39% less memory.",
+          "worse": "Experimental; host platform only, slower builds, type errors stop build; JIT can beat AOT on untyped or new Function hot code.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#build-an-executable",
+          "tags": [
+            "cli",
+            "aot",
+            "executable",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#build-an-executable"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler#two-ways-to-compile"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-compile"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#aot-compilation-cut-claude-code-s-memory-and-cpu-by-40"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#with-aot-apps-start-up-to-4-7x-faster-than-on-bun-s-jit"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help: 'Short for bun build --compile --aot.'"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--no-aot",
+          "api": "bun compile --no-aot ./server.ts --outfile server-jit",
+          "what": "Bundle JS into the executable and run with the JIT like bun build --compile; needed to cross-compile.",
+          "replaces": [],
+          "better": "Keeps bun compile entrypoint, npm CLI name and compile-script handling; build both ways to compare AOT vs JIT under load.",
+          "worse": "Runs JIT tier-up at startup (tsc 3.4x slower than AOT); needed for macros, BUN_BE_BUN and cross-compiling.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#when-to-stay-with-the-jit",
+          "tags": [
+            "cli",
+            "aot",
+            "jit",
+            "cross-compile",
+            "macros"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#when-to-stay-with-the-jit"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-compile-makes-tsc-3-4x-faster-than-on-bun-s-jit"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --no-aot"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:bun-compile-npm-cli",
+          "api": "bun compile rollup",
+          "what": "Compile an installed npm package's CLI by name via package.json bin or .bin symlink; prints the picked file.",
+          "replaces": [],
+          "better": "Matches bun run command resolution; a local source file like rollup.ts takes precedence; falls back to package library if no tool exists.",
+          "worse": "bun build --compile rollup always compiles the library entry, not the CLI; without a bin match bun compile notes and compiles the library.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#compile-a-cli-from-npm",
+          "tags": [
+            "cli",
+            "aot",
+            "npm"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#compile-a-cli-from-npm"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-compile"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help: entry point can be an installed package executable name"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:aot-type-errors",
+          "api": "bun compile (type check); bun check --aot",
+          "what": "Type checks before compiling; type errors write no executable and exit 1; types then drive machine-code generation.",
+          "replaces": [],
+          "better": "Types become fixed-offset loads and direct calls; tsc runs 3.4x faster than on JIT; --explain shows slow lines.",
+          "worse": "JS files are never type checked; only errors tsc reports under your tsconfig; --tsconfig-raw unsupported by --aot; --check checks uncalled code.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#type-errors-stop-the-build",
+          "tags": [
+            "aot",
+            "types",
+            "errors",
+            "check"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#type-errors-stop-the-build"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-build-stops-at-a-type-error"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#how-bun-compile-uses-types"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-compile-makes-tsc-3-4x-faster-than-on-bun-s-jit"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--aot-harden",
+          "api": "bun compile --aot-harden=proof-checks,bounds-checks",
+          "what": "Add runtime checks against compiler bugs: proof-checks re-check types, bounds-checks check every index.",
+          "replaces": [],
+          "better": "Catches memory-safety bugs from failed proofs; failures print 'internal AOT error' with location and crash report, then abort.",
+          "worse": "Off by default; proof-checks ~5x slower and bounds-checks ~1.7x slower on tight typed loops; neither catches every bug.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#harden-the-compiled-code",
+          "tags": [
+            "cli",
+            "aot",
+            "security",
+            "hardening"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#harden-the-compiled-code"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#cli-usage"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.aotHarden, compile.aotHarden"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --aot-harden"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--aot-order",
+          "api": "bun compile --aot-order=myapp.order (--aot-record-order, BUN_AOT_ORDER_OUT)",
+          "what": "Profile-guided layout: record startup functions with --aot-record-order, then rebuild with --aot-order profile(s).",
+          "replaces": [],
+          "better": "Cold start 1.67s to 0.69s and 66 MB less startup memory in one large CLI; reproducible; profiles survive code changes; %p is PID.",
+          "worse": "Recording works only on Linux and runs several times slower; comma-separated profiles listed most important first; behavior unchanged.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#order-the-executable-by-a-recorded-start",
+          "tags": [
+            "cli",
+            "aot",
+            "pgo",
+            "performance"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#order-the-executable-by-a-recorded-start"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-compile"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.aotOrder, aotRecordOrder"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --aot-order / --aot-record-order"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--no-compile-runtime",
+          "api": "bun compile --no-compile-runtime ./greet.ts; bun --aot-program-file ./greet.aot world",
+          "what": "Write only the compiled program; bun --aot-program-file runs it, sharing one runtime on disk and in memory.",
+          "replaces": [],
+          "better": "Hello world is 0.6 MB; ten servers use 65 MiB vs 228 MiB with separate runtimes; share one runtime across programs.",
+          "worse": "Needs same bun version/platform; process.execPath is bun; --trim, --compile-executable-path and --windows-* are errors; mv replacement only.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#share-one-runtime-between-programs",
+          "tags": [
+            "cli",
+            "aot",
+            "runtime",
+            "size"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#share-one-runtime-between-programs"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#share-one-runtime-between-programs"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.runtime"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --no-compile-runtime"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--explain",
+          "api": "bun compile --explain[=json|guards|guards-json|trim|allocations]",
+          "what": "Show slow-path code worst first with fixes, or json/guards/trim/allocations reports; runs without building.",
+          "replaces": [],
+          "better": "Bun.build compile.explain adds reports to BuildOutput.logs; max 20 entries, at most 5 package-author-only; fixes link to docs.",
+          "worse": "Shows what is slow, not what is hot since compiler never runs code; take a profile; report skips code needing no fix.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/explain",
+          "tags": [
+            "cli",
+            "aot",
+            "explain",
+            "performance"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/explain"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/explain#other-reports"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#before-you-ship-with-bun-compile"
+            },
+            {
+              "type": "types",
+              "note": "AotReport = text|json|guards|guards-json|trim|allocations|forms|statistics; compile.explain"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --explain"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--compile-in-place",
+          "api": "bun compile --compile-in-place ./app.ts",
+          "what": "Keep modules at disk paths and load uncompiled modules from there; executable runs only on the build machine.",
+          "replaces": [],
+          "better": "Tests AOT behavior on the build machine while reading .env and bunfig.toml from disk.",
+          "worse": "Not portable: only runs on the machine that built it; relies on sources staying at their original paths.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#cli-usage",
+          "tags": [
+            "cli",
+            "aot",
+            "testing"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --compile-in-place"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--compile-inspector",
+          "api": "bun compile --compile-inspector ./app.ts; BUN_INSPECT=ws://127.0.0.1:6499/app ./app",
+          "what": "Enable BUN_INSPECT/--inspect and inspector.open(); console, heap snapshots and CPU profiles work.",
+          "replaces": [],
+          "better": "Enables debugger tooling in AOT executables; console, heap snapshots and CPU profiles work; code run in console changes globals.",
+          "worse": "Makes executable larger and slower; breakpoints, stepping and debugger statements still don't work; leave out of production.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/debugging#the-inspector",
+          "tags": [
+            "cli",
+            "aot",
+            "debugging",
+            "inspector"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#the-inspector"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.inspector"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --compile-inspector"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--obfuscate",
+          "api": "bun compile --obfuscate ./repo.ts",
+          "what": "Strip function names and source locations into <outfile>.map; every function and class name becomes empty string.",
+          "replaces": [
+            "--sourcemap=external"
+          ],
+          "better": "Does everything --sourcemap=external does plus empty names; __dirname/__filename become paths inside the executable.",
+          "worse": "Breaks code keyed on constructor.name or function name; property names and strings stay; keep the map out of what you ship.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/debugging#keep-every-name-out-of-the-executable",
+          "tags": [
+            "cli",
+            "aot",
+            "obfuscation",
+            "debugging"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#keep-every-name-out-of-the-executable"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-compile"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.obfuscate"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --obfuscate"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--no-compile-function-source",
+          "api": "bun compile --no-compile-function-source ./app.ts",
+          "what": "Don't embed function source text; fn.toString() returns [native code] and error messages quote less of your code.",
+          "replaces": [],
+          "better": "Smaller executable; source text never leaks through fn.toString() or error messages.",
+          "worse": "Messages quoting code say less so trackers regroup; bunfig preload with --compile-autoload-bunfig prevents startup unless disabled.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/size#make-it-smaller",
+          "tags": [
+            "cli",
+            "aot",
+            "size"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#make-it-smaller"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#error-messages"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --no-compile-function-source"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--disallow-code-generation-from-strings",
+          "api": "bun build --compile --disallow-code-generation-from-strings[=strict] ./app.ts",
+          "what": "In the executable eval() and new Function() throw EvalError; =strict also blocks node:vm and module._compile.",
+          "replaces": [],
+          "better": "Removes code-from-strings as a --trim blocker, letting trim drop parser and interpreter; same runtime flag exists since 1.4.3.",
+          "worse": "Libraries needing generated code throw EvalError; try bun --disallow-code-generation-from-strings first; needs --compile.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#turn-off-eval-and-new-function",
+          "tags": [
+            "cli",
+            "aot",
+            "security",
+            "trim"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#turn-off-eval-and-new-function"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#turn-off-code-from-strings"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#disallow-code-generation-from-strings"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --disallow-code-generation-from-strings requires --compile"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--aot-huge-heap",
+          "api": "bun compile --aot-huge-heap ./app.ts",
+          "what": "Remove the 32 GB heap limit per thread in the compiled executable.",
+          "replaces": [],
+          "better": "Lets programs hold more than 32 GB of objects in one thread.",
+          "worse": "Uses more memory and runs slower; support table lists >32 GB objects in one thread as needing the flag.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#cli-usage",
+          "tags": [
+            "cli",
+            "aot",
+            "memory"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#cli-usage"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --aot-huge-heap"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--aot",
+          "api": "bun build --compile --aot ./app.ts --outfile myapp",
+          "what": "Compile JS/TS to machine code at build time with bun build --compile; experimental; bun compile adds --aot for you.",
+          "replaces": [],
+          "better": "Same engine as bun compile from the build CLI or compile: { aot: true }; --no-aot turns it off for JIT bundling.",
+          "worse": "Cannot combine with --bytecode; --format has no effect with it; --tsconfig-raw unsupported; cross-compiling requires --no-aot.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#ahead-of-time-compilation",
+          "tags": [
+            "cli",
+            "aot",
+            "build"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#ahead-of-time-compilation"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#cli-usage"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.aot"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --aot requires --compile"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--aot-allow-code-from-disk",
+          "api": "bun compile --aot-allow-code-from-disk ./app.ts",
+          "what": "Let import(), require() and new Worker() load code that isn't in the executable from disk at runtime.",
+          "replaces": [],
+          "better": "Escape hatch for runtime-discovered code; loaded code is interpreted and can't import compiled files.",
+          "worse": "Makes executable larger and slower; disk-loaded code gets its own copy of packages; avoid when all code can be bundled.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#a-file-that-isn-t-in-the-executable",
+          "tags": [
+            "cli",
+            "aot",
+            "compatibility",
+            "dynamic-import"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#a-file-that-isn-t-in-the-executable"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#cli-usage"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-executable-is-slower-than-bun-run"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --aot-allow-code-from-disk"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--no-script",
+          "api": "bun compile --no-script [entrypoint]",
+          "what": "Run bun compile directly even if package.json defines a 'compile' script, which otherwise runs instead.",
+          "replaces": [],
+          "better": "Bypasses a package.json compile script to compile the entrypoint directly; bun compile also serves as project script alias.",
+          "worse": "Without it a 'compile' script replaces compilation entirely; pass flags to script via bun run compile --flag; --library always errors.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/aot#scripts",
+          "tags": [
+            "cli",
+            "aot",
+            "scripts"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#scripts"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#libraries"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --no-script"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "executables",
+      "title": "Executables, targets, embedding, windows flags and runtime",
+      "when": "Using `bun build --compile`, cross-compile targets, `compile` options in `Bun.build`, `--asset`/`with { type: 'file' }` embedding, `Bun.embeddedFiles`/`Bun.isStandaloneExecutable`, config autoload flags, Windows metadata flags, macOS codesigning, `BUN_BE_BUN`, `BUN_OPTIONS`, bytecode, code splitting, workers or full-stack HTML executables.",
+      "entries": [
+        {
+          "id": "bun-compile:cli:bun-build-compile",
+          "api": "bun build --compile ./cli.ts --outfile mycli",
+          "what": "Bundle JS/TS and a copy of the Bun runtime into a standalone executable that runs without Bun installed.",
+          "replaces": [
+            "pkg",
+            "nexe"
+          ],
+          "better": "Stable; supports all built-in Bun and Node.js APIs, cross-compiles targets, runs code with JIT, no type checks required.",
+          "worse": "Large binary (hello world ~160 MB); types removed and never checked; untyped code JITs at startup; see bun compile for AOT.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables",
+          "tags": [
+            "cli",
+            "compile",
+            "executable"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler#two-ways-to-compile"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#complete-example"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --compile"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-targets",
+          "api": "--target=bun-<os>-<arch>[-musl]",
+          "what": "Cross-compile for bun-linux-x64/arm64, bun-linux-x64/arm64-musl, bun-windows-x64/arm64 and bun-darwin-x64/arm64.",
+          "replaces": [],
+          "better": "Segments in any order; Windows targets get .exe; single x64 Nehalem binary picks AVX2/AVX-512 at runtime; -baseline/-modern aliases.",
+          "worse": "Only these targets; -baseline/-modern resolve to the same binary; Windows metadata flags except hide-console don't work cross-compiling.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#supported-targets",
+          "tags": [
+            "cli",
+            "compile",
+            "cross-compile",
+            "targets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#supported-targets"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#cross-compile-to-other-platforms"
+            },
+            {
+              "type": "types",
+              "note": "CompileTarget also includes bun-linux-x64-baseline-musl"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --target"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:api-compile-option",
+          "api": "Bun.build({ compile: true | CompileTarget | CompileBuildOptions })",
+          "what": "Build an executable from Bun.build: true for host, a CompileTarget to cross-compile, or CompileBuildOptions.",
+          "replaces": [],
+          "better": "One object covers assets, execArgv, autoload flags, bytecode, jitPolicy, AOT, trim, code-gen flags and windows metadata.",
+          "worse": "Without outfile, executable is named after entrypoint in outdir or cwd; some fields only apply with aot; library is not an option.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#api-reference",
+          "tags": [
+            "api",
+            "compile",
+            "executable"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#api-reference"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#complete-example"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions in bun-types@1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--compile-executable-path",
+          "api": "--compile-executable-path=<path>",
+          "what": "Path to a Bun executable to use for cross-compilation instead of downloading one for the target.",
+          "replaces": [],
+          "better": "Works offline or with a locally built Bun; compile.executablePath in Bun.build.",
+          "worse": "Error with --no-compile-runtime (there is no executable); the supplied binary must match the target platform.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#api-reference",
+          "tags": [
+            "cli",
+            "compile",
+            "cross-compile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#api-reference"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.executablePath"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --compile-executable-path"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--compile-exec-argv",
+          "api": "--compile-exec-argv=\"--smol --user-agent=MyBot\"",
+          "what": "Prepend runtime arguments to the executable's process.execArgv; compile.execArgv in Bun.build.",
+          "replaces": [],
+          "better": "Embed Bun flags into binary; --unhandled-rejections and --sql-preconnect must be passed this way since BUN_OPTIONS rejects them.",
+          "worse": "Baked in at build time; use BUN_OPTIONS for flags that vary per run; values appear in process.execArgv, not process.argv.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#embedding-runtime-arguments",
+          "tags": [
+            "cli",
+            "compile",
+            "runtime",
+            "args"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#embedding-runtime-arguments"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.execArgv"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --compile-exec-argv"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--asset",
+          "api": "bun build --compile ./index.ts --asset ./public --outfile myapp",
+          "what": "Embed a file or directory under import.meta.dir preserving relative path; repeatable; compile.assets in Bun.build.",
+          "replaces": [],
+          "better": "Ships JSON configs, templates, views, SQLite DBs, N-API addons and static directories; readable via Bun.file and node:fs.",
+          "worse": "With --aot assets keep disk layout (outside cwd at /$bunfs/root/name), without --aot they sit at import.meta.dir root; read-only (EROFS).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#embed-assets-files",
+          "tags": [
+            "cli",
+            "compile",
+            "assets",
+            "embedding"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#embed-assets-files"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#embed-directories"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.assets"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --asset requires --compile"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:embed-file-attribute",
+          "api": "import icon from \"./icon.png\" with { type: \"file\" }",
+          "what": "Import attribute embeds a file and returns an internal path under /$bunfs/root; default name [name]-[hash].[ext].",
+          "replaces": [],
+          "better": "Relative dev path turns into embedded path automatically; works for images, fonts and file-loader/.wasm/.node extra entrypoints.",
+          "worse": "With --aot, unknown-extension text like .svg or .csv is parsed as code, so use --asset; text imports aren't in Bun.embeddedFiles.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#embed-assets-files",
+          "tags": [
+            "import-attributes",
+            "compile",
+            "assets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#embed-assets-files"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#embed-directories"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#files-beside-your-code"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:embed-directories",
+          "api": "bun build --compile ./index.ts --asset ./public --outfile myapp",
+          "what": "Embed a directory tree under import.meta.dir; pass --asset multiple times for several directories.",
+          "replaces": [],
+          "better": "Serves static files from the executable via node:fs (existsSync, statSync, readdirSync) or Bun.file; used for SvelteKit client/prenderred.",
+          "worse": "Only regular files embedded; symlinks and empty subdirectories skipped; read-only; AOT layout is ../client or a/config.json not flat.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#embed-directories",
+          "tags": [
+            "cli",
+            "compile",
+            "assets",
+            "directories"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#embed-directories"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#embed-assets-files"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#embedded-files-are-read-only"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:Bun.embeddedFiles",
+          "api": "Bun.embeddedFiles: ReadonlyArray<Blob>",
+          "what": "All embedded files as Blob objects with name and size; excludes bundled JS/TS source, HTML and text imports.",
+          "replaces": [],
+          "better": "List or serve every embedded asset; each blob has name and size and can be streamed in a Response.",
+          "worse": "Default names carry content hash; allocates a Blob per file so prefer Bun.isStandaloneExecutable for simple checks.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#listing-embedded-files",
+          "tags": [
+            "api",
+            "compile",
+            "embedded-files"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#listing-embedded-files"
+            },
+            {
+              "type": "types",
+              "note": "const embeddedFiles: ReadonlyArray<Blob>"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#content-hash"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:Bun.isStandaloneExecutable",
+          "api": "Bun.isStandaloneExecutable: boolean",
+          "what": "True when the current process is a compiled executable, false under bun <file> or library.",
+          "replaces": [],
+          "better": "Cheap startup check that does not allocate Blob objects unlike Bun.embeddedFiles.length > 0, safe with large assets.",
+          "worse": "Only tells you it is a standalone executable, not which target or build options produced it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#detecting-standalone-mode-at-runtime",
+          "tags": [
+            "api",
+            "compile",
+            "runtime"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#detecting-standalone-mode-at-runtime"
+            },
+            {
+              "type": "types",
+              "note": "const isStandaloneExecutable: boolean"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#files-for-other-programs"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:embed-read-files",
+          "api": "Bun.file(icon) / fs.readFileSync(path.join(import.meta.dir, ...))",
+          "what": "Read embedded files as Blob/Response streams via Bun.file or node:fs under import.meta.dir (virtual /$bunfs/root).",
+          "replaces": [],
+          "better": "Bun.file streams embedded content directly; node:fs existsSync, statSync, readdirSync and readFileSync also work.",
+          "worse": "Read-only: writes fail EROFS or ENOENT; only your own process sees embedded files; children need files on disk.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#reading-embedded-files-with-bun-file",
+          "tags": [
+            "api",
+            "compile",
+            "embedded-files",
+            "fs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#reading-embedded-files-with-bun-file"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#reading-embedded-files-with-node-js-fs"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#embedded-files-are-read-only"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:content-hash-asset-naming",
+          "api": "--asset-naming=\"[name].[ext]\"",
+          "what": "Embedded assets get a content hash suffix by default; --asset-naming or naming.asset in Bun.build controls names.",
+          "replaces": [],
+          "better": "Content hashes help cache invalidation when serving embedded files from a URL or CDN; [name].[ext] preserves originals.",
+          "worse": "Default renames files; code expecting the original filename must set naming or resolve paths from imports.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#content-hash",
+          "tags": [
+            "cli",
+            "compile",
+            "assets",
+            "naming"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#content-hash"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#embed-directories"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --asset-naming default [name]-[hash].[ext]"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--compile-autoload-dotenv",
+          "api": "--compile-autoload-dotenv / --no-compile-autoload-dotenv",
+          "what": "Enable or disable loading .env files at runtime in a standalone executable; default true, false with --aot.",
+          "replaces": [],
+          "better": "Runtime .env per deployment without rebuilding; --no-compile-autoload-dotenv gives deterministic behavior; compile.autoloadDotenv.",
+          "worse": "Executable does not set NODE_ENV; set NODE_ENV=production at runtime for .env.production; --aot turns it off by default.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#automatic-config-loading",
+          "tags": [
+            "cli",
+            "compile",
+            "config",
+            "dotenv"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#automatic-config-loading"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.autoloadDotenv"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --compile-autoload-dotenv default true, or false with --aot"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--compile-autoload-bunfig",
+          "api": "--compile-autoload-bunfig / --no-compile-autoload-bunfig",
+          "what": "Enable or disable loading bunfig.toml at runtime; default true, false with --aot or --trim.",
+          "replaces": [],
+          "better": "Lets bunfig options vary per deployment; a trimmed executable needs the flag to read bunfig.toml; compile.autoloadBunfig.",
+          "worse": "A preload in bunfig with --no-compile-function-source or --obfuscate means executable won't start; leave this flag off.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#automatic-config-loading",
+          "tags": [
+            "cli",
+            "compile",
+            "config",
+            "bunfig"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#automatic-config-loading"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --compile-autoload-bunfig default true, or false with --aot or --trim"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--compile-autoload-tsconfig",
+          "api": "--compile-autoload-tsconfig / --no-compile-autoload-tsconfig",
+          "what": "Opt in to loading tsconfig.json at runtime; disabled by default (false).",
+          "replaces": [],
+          "better": "Used when runtime needs tsconfig paths/compiler options; bundling at build time already applied tsconfig; compile.autoloadTsconfig.",
+          "worse": "Disabled by default, so runtime tsconfig.json is ignored unless the flag is passed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#enabling-config-loading-at-runtime",
+          "tags": [
+            "cli",
+            "compile",
+            "config",
+            "tsconfig"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#enabling-config-loading-at-runtime"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.autoloadTsconfig"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --compile-autoload-tsconfig default: false"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--compile-autoload-package-json",
+          "api": "--compile-autoload-package-json / --no-compile-autoload-package-json",
+          "what": "Opt in to loading package.json at runtime; disabled by default (false).",
+          "replaces": [],
+          "better": "Needed to load an --external package from disk or read runtime package metadata; compile.autoloadPackageJson.",
+          "worse": "Disabled by default; an external package on disk needs the flag to resolve; bundled packages don't.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#enabling-config-loading-at-runtime",
+          "tags": [
+            "cli",
+            "compile",
+            "config",
+            "package-json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#enabling-config-loading-at-runtime"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#a-file-that-isn-t-in-the-executable"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.autoloadPackageJson"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--windows-hide-console",
+          "api": "bun build --compile --windows-hide-console ./app.ts --outfile myapp",
+          "what": "Disable the Command Prompt console window for Windows GUI applications.",
+          "replaces": [],
+          "better": "No console window appears for GUI apps; the only Windows flag that works when cross-compiling; compile.windows.hideConsole.",
+          "worse": "Meant for GUI apps; console output is not shown in a terminal window.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#windows-specific-flags",
+          "tags": [
+            "cli",
+            "compile",
+            "windows",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#windows-specific-flags"
+            },
+            {
+              "type": "types",
+              "note": "compile.windows.hideConsole"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --windows-hide-console"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--windows-icon",
+          "api": "--windows-icon=path/to/icon.ico",
+          "what": "Path to an .ico file used as the executable's icon on Windows.",
+          "replaces": [],
+          "better": "Custom icon in executable and Windows file properties; compile.windows.icon in Bun.build.",
+          "worse": "Can't be used when cross-compiling (depends on Windows APIs); requires .ico file at build time.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#windows-specific-flags",
+          "tags": [
+            "cli",
+            "compile",
+            "windows",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#windows-specific-flags"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --windows-icon assigns icon to executable"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--windows-title",
+          "api": "--windows-title=\"My Application\"",
+          "what": "Application title written to Windows executable file properties; compile.windows.title.",
+          "replaces": [],
+          "better": "Customizes the product name shown in Windows file properties.",
+          "worse": "Can't be used when cross-compiling (depends on Windows APIs); applies only to Windows executables.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#windows-specific-flags",
+          "tags": [
+            "cli",
+            "compile",
+            "windows",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#windows-specific-flags"
+            },
+            {
+              "type": "types",
+              "note": "compile.windows.title"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --windows-title sets product name"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--windows-publisher",
+          "api": "--windows-publisher=\"My Company\"",
+          "what": "Publisher (company) name written to Windows executable file properties; compile.windows.publisher.",
+          "replaces": [],
+          "better": "Customizes the company name shown in Windows file properties.",
+          "worse": "Can't be used when cross-compiling (depends on Windows APIs); applies only to Windows executables.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#windows-specific-flags",
+          "tags": [
+            "cli",
+            "compile",
+            "windows",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#windows-specific-flags"
+            },
+            {
+              "type": "types",
+              "note": "compile.windows.publisher"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --windows-publisher sets company name"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--windows-version",
+          "api": "--windows-version=1.2.3.4",
+          "what": "Version string written to Windows executable file properties; compile.windows.version.",
+          "replaces": [],
+          "better": "Sets the executable version shown in Windows file properties.",
+          "worse": "Can't be used when cross-compiling (depends on Windows APIs); applies only to Windows executables.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#windows-specific-flags",
+          "tags": [
+            "cli",
+            "compile",
+            "windows",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#windows-specific-flags"
+            },
+            {
+              "type": "types",
+              "note": "compile.windows.version"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --windows-version sets version (e.g. 1.2.3.4)"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--windows-description",
+          "api": "--windows-description=\"A standalone Windows application\"",
+          "what": "Description written to Windows executable file properties; compile.windows.description.",
+          "replaces": [],
+          "better": "Customizes the description shown in Windows file properties.",
+          "worse": "Can't be used when cross-compiling (depends on Windows APIs); applies only to Windows executables.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#windows-specific-flags",
+          "tags": [
+            "cli",
+            "compile",
+            "windows",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#windows-specific-flags"
+            },
+            {
+              "type": "types",
+              "note": "compile.windows.description"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --windows-description sets executable description"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--windows-copyright",
+          "api": "--windows-copyright=\"Copyright 2024\"",
+          "what": "Copyright notice written to Windows executable file properties; compile.windows.copyright.",
+          "replaces": [],
+          "better": "Customizes the copyright field shown in Windows file properties.",
+          "worse": "Can't be used when cross-compiling (depends on Windows APIs); applies only to Windows executables.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#windows-specific-flags",
+          "tags": [
+            "cli",
+            "compile",
+            "windows",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#windows-specific-flags"
+            },
+            {
+              "type": "types",
+              "note": "compile.windows.copyright"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --windows-copyright sets executable copyright"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:code-signing-macos",
+          "api": "codesign --deep --force -vvvv --sign \"XXXXXXXXXX\" [--entitlements entitlements.plist] ./myapp",
+          "what": "Sign compiled macOS executables with Apple codesign to fix Gatekeeper warnings; optional JIT entitlements plist.",
+          "replaces": [],
+          "better": "With entitlements (allow-jit, allow-unsigned-executable-memory, etc.) JIT works; verify with codesign -vvv --verify ./myapp.",
+          "worse": "macOS-only manual step; docs say codesign support requires Bun v1.2.4+; entitlements plist needed for JIT permissions.",
+          "since": "1.2.4",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#code-signing-on-macos",
+          "tags": [
+            "macos",
+            "codesign",
+            "distribution"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#code-signing-on-macos"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:BUN_BE_BUN",
+          "api": "BUN_BE_BUN=1 ./myapp",
+          "what": "Run a standalone executable as the full bun CLI, ignoring its bundled entrypoint; new in Bun v1.2.16.",
+          "replaces": [],
+          "better": "One executable can also run bun install/build etc. without shipping Bun separately; no rebuild needed.",
+          "worse": "Doesn't work when the executable was built with --trim or bun compile (bun CLI left out); only an env switch.",
+          "since": "1.2.16",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#act-as-the-bun-cli",
+          "tags": [
+            "cli",
+            "compile",
+            "env",
+            "runtime"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#act-as-the-bun-cli"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:runtime-args-bun-options",
+          "api": "BUN_OPTIONS=\"--cpu-prof\" ./myapp",
+          "what": "Pass runtime flags such as --cpu-prof, --heap-prof-md and --smol to a compiled executable without rebuilding.",
+          "replaces": [],
+          "better": "Change profiling, heap output or smol behavior per run; --inspect works only if built with --compile-inspector.",
+          "worse": "--preload/--import unsupported (import in entry or use --compile-inspector); --unhandled-rejections/--sql-preconnect need --compile-exec-argv.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#runtime-arguments-via-bun-options",
+          "tags": [
+            "cli",
+            "compile",
+            "runtime",
+            "env"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#runtime-arguments-via-bun-options"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#profiles"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:unsupported-cli-args",
+          "api": "bun build --compile (unsupported flags)",
+          "what": "--compile rejects --outdir (use --outfile), --public-path, --target=node, browser without HTML, --no-bundle.",
+          "replaces": [],
+          "better": "Clear list of incompatibilities; standalone HTML builds allow --target=browser with .html entrypoints; use --outfile.",
+          "worse": "Bun always bundles into the executable; Node target or outdir-based layouts aren't available; no-bundle unsupported.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#unsupported-cli-arguments",
+          "tags": [
+            "cli",
+            "compile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#unsupported-cli-arguments"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#full-stack-executables"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-minification",
+          "api": "bun build --compile --minify ./index.ts --outfile myapp",
+          "what": "Minify bundled JavaScript inside the executable; Bun.build minify true or granular minify options.",
+          "replaces": [],
+          "better": "Smaller bundled code in executable; works with --sourcemap and --bytecode; granular minify whitespace, syntax and identifiers.",
+          "worse": "Doesn't minify the Bun runtime, so size savings are modest; function names vanish from stack traces without source maps.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#minification",
+          "tags": [
+            "cli",
+            "compile",
+            "minify"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#minification"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#bytecode-compilation"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --minify"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-code-splitting",
+          "api": "bun build --compile --splitting ./src/entry.ts --outfile ./build/entry",
+          "what": "Build executable with code splitting: lazy await import('./lazy.ts') loads chunks from the executable at runtime.",
+          "replaces": [],
+          "better": "Works with lazy imports inside executable; Bun.build passes compile: true with splitting: true and outdir.",
+          "worse": "Output is an executable path (outfile ./build/entry), not a directory; splitting only pays off with dynamic imports.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#code-splitting",
+          "tags": [
+            "cli",
+            "compile",
+            "splitting"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#code-splitting"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-using-plugins",
+          "api": "Bun.build({ entrypoints, compile: { outfile }, plugins })",
+          "what": "Bun plugins run during standalone executable builds; use onLoad to transform files before they are embedded.",
+          "replaces": [],
+          "better": "Same plugin API as bundler: transform .env.json, YAML/TOML configs, inline SQL or templates before embedding.",
+          "worse": "bun build --compile CLI has no plugin flag; plugins only work through the Bun.build JavaScript API.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#using-plugins",
+          "tags": [
+            "api",
+            "compile",
+            "plugins"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#using-plugins"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler#plugins"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:full-stack-executables",
+          "api": "import index from \"./index.html\"; Bun.serve({ routes: { \"/\": index } })",
+          "what": "Importing HTML in server code bundles and embeds frontend JS/CSS; the HTML import becomes a Bun.serve manifest.",
+          "replaces": [],
+          "better": "One executable ships API and frontend; new in Bun v1.2.17; works with Bun.serve routes and regular HTML imports.",
+          "worse": "Requires serving HTML imports through Bun.serve routes; see bun-ssr and bun-frontend for the HTML pipeline details.",
+          "since": "1.2.17",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#full-stack-executables",
+          "tags": [
+            "compile",
+            "full-stack",
+            "html",
+            "executable"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#full-stack-executables"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-worker",
+          "api": "bun build --compile ./index.ts ./my-worker.ts --outfile myapp",
+          "what": "Add the worker entrypoint to the build, then new Worker('./my-worker.ts'); each entrypoint is bundled separately.",
+          "replaces": [],
+          "better": "Workers run inside executable; bun compile finds constant new Worker(path) itself; multiple entrypoints supported.",
+          "worse": "bun build --compile requires listing worker as entrypoint; unlisted worker loads from disk; AOT needs --aot-allow-code-from-disk.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#worker",
+          "tags": [
+            "cli",
+            "compile",
+            "worker"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#worker"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#a-file-that-isn-t-in-the-executable"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-build-time-constants",
+          "api": "process.env.NODE_ENV / BUN_ENV / platform / arch replaced at build time",
+          "what": "Build replaces NODE_ENV, BUN_ENV, platform and arch; NODE_ENV is production even if set at build or run.",
+          "replaces": [],
+          "better": "Dead-code elimination from constants; --development gives development NODE_ENV; --define injects arbitrary build-time constants.",
+          "worse": "Destructuring or Bun.env.NODE_ENV reads stay runtime; disk-loaded code reads runtime value; set NODE_ENV when running for .env.production.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#build-time-constants",
+          "tags": [
+            "compile",
+            "compatibility",
+            "env",
+            "constants"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#build-time-constants"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#build-time-constants"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#turn-off-eval-and-new-function"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-bytecode",
+          "api": "bun build --compile --bytecode [--format=esm] ./app.ts --outfile myapp",
+          "what": "Embed precompiled JSC bytecode in executable to move parsing to build time; supports CJS and ESM with --compile.",
+          "replaces": [],
+          "better": "Faster startup (tsc starts 2x faster); combine with --minify and --sourcemap; --bytecode-depth limits depth; cross-architecture portable.",
+          "worse": "Regenerate after Bun upgrades; source still required; not obfuscation; CJS default with --bytecode, ESM needs --compile --format=esm.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/bytecode#with-standalone-executables",
+          "tags": [
+            "cli",
+            "compile",
+            "bytecode",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/bytecode#with-standalone-executables"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/bytecode#esm-bytecode"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#bytecode-compilation"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --bytecode / --bytecode-depth / --no-optimize-bytecode"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-bytecode-order",
+          "api": "bun build --compile --bytecode --bytecode-order=myapp.order (BUN_BYTECODE_ORDER_OUT)",
+          "what": "Profile-guided bytecode layout: run with BUN_BYTECODE_ORDER_OUT to record, rebuild with --bytecode-order profiles.",
+          "replaces": [],
+          "better": "Cold start 1.01s to 0.53s in one large CLI; one profile works every target; binaries byte-identical; Workers recorded; bytecodeOrderStats().",
+          "worse": "Requires --compile --bytecode; functions matched by syntax hash so changed functions go after; profile recorded on run exit.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#profile-guided-bytecode-layout",
+          "tags": [
+            "cli",
+            "compile",
+            "bytecode",
+            "pgo"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#profile-guided-bytecode-layout"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#compiled-executables-start-faster"
+            },
+            {
+              "type": "types",
+              "note": "compile.bytecodeOrder; bytecodeOrderStats in bun:jsc"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --bytecode-order"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-jit-policy",
+          "api": "--compile-jit-policy=<n> / compile.jitPolicy",
+          "what": "Multiply JSC tier-up thresholds so startup code stays in the interpreter longer; default 1 is normal.",
+          "replaces": [],
+          "better": "Example jitPolicy: 8 delays JIT during startup; call Bun.unsafe.setJITPolicy(1) when interactive to restore normal policy.",
+          "worse": "JIT policy scale persists until reset; applies to JIT-compiled executables, not AOT machine code; default 1 is normal.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/compiler/executables#jit-policy",
+          "tags": [
+            "cli",
+            "compile",
+            "jit",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#jit-policy"
+            },
+            {
+              "type": "types",
+              "note": "CompileBuildOptions.jitPolicy"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --compile-jit-policy default 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "size-trim",
+      "title": "Smaller executables: --trim and trim API",
+      "when": "Shrinking compiled executables with `--trim`, reading `--explain=trim`, handling trim blockers or ERR_FEATURE_REMOVED, trimming locales, or configuring `trim` in `Bun.build`.",
+      "entries": [
+        {
+          "id": "bun-compile:cli:--trim",
+          "api": "bun compile --trim ./server.ts (also bun build --compile --trim)",
+          "what": "Remove Bun and Node.js APIs your code never calls from the executable; requires --compile; experimental.",
+          "replaces": [],
+          "better": "Hello world 19.4 MB vs 69.5 MB bun compile; 8.3x smaller than bun build --compile with 277 features removed.",
+          "worse": "Only removes what compiler proves unused; Windows shrinks less; bun build --compile --trim only drops CLI; trimmed exe skips bunfig by default.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/size",
+          "tags": [
+            "cli",
+            "trim",
+            "size",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#smaller-executables"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#smaller-executables-with-trim"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-executable-is-too-large"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --trim requires --compile"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compile-trim-api",
+          "api": "Bun.build({ compile: { aot: true, trim: true | { allow, remove, locales, log } } })",
+          "what": "Configure --trim in Bun.build: true or TrimOptions (allow/remove, locales); log adds notes to BuildOutput.logs.",
+          "replaces": [],
+          "better": "Keep a feature the compiler thinks unused or remove one it keeps; allow/remove have no CLI equivalent; granular control.",
+          "worse": "allow and remove can't name the same feature; experimental; feature names still exist (typeof works) but calls throw ERR_FEATURE_REMOVED.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/size#make-it-smaller",
+          "tags": [
+            "api",
+            "trim",
+            "size"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#make-it-smaller"
+            },
+            {
+              "type": "types",
+              "note": "TrimOptions { allow, remove, locales, log }"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#using-a-removed-feature"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:cli:--trim-locales",
+          "api": "--trim-locales en,de-AT (TrimOptions.locales)",
+          "what": "Keep only listed Intl locales in the executable; implies --trim and removes Intl data for other locales.",
+          "replaces": [],
+          "better": "Smaller binaries for apps with fixed locales; Bun otherwise keeps locales passed as constants like toLocaleString('de'); comma-separated.",
+          "worse": "Using another locale exits the process; computed or no locale keeps all locales; no effect on macOS (system ICU).",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/size#make-it-smaller",
+          "tags": [
+            "cli",
+            "trim",
+            "i18n",
+            "size"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#make-it-smaller"
+            },
+            {
+              "type": "types",
+              "note": "TrimOptions.locales"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help --trim-locales"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:explain-trim",
+          "api": "--explain=trim (bun check --aot --explain=trim)",
+          "what": "Lists what --trim keeps and why, what it removes, and blockers; works with bun check --aot without building.",
+          "replaces": [],
+          "better": "Shows kept APIs with file:line and removed modules; read blocked by lines first; works from check without a full build.",
+          "worse": "Report is long and describes decisions, not speed; blocked by lines mean trim keeps more APIs; does not change the build itself.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/size#see-what-the-compiler-found",
+          "tags": [
+            "cli",
+            "trim",
+            "explain",
+            "size"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#see-what-the-compiler-found"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/explain#other-reports"
+            },
+            {
+              "type": "runtime",
+              "note": "bun build --help --explain includes trim"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:trim-blockers",
+          "api": "blocked by eval, runtime-code, native-code, dynamic-import, external-import, build-option",
+          "what": "What blocks --trim: eval/new Function, node:vm, bun:ffi, computed imports/Workers, externals, --compile-inspector.",
+          "replaces": [],
+          "better": "Table shows how to unblock: remove dynamic code or use --disallow-code-generation-from-strings; computed Bun[name] blocks too.",
+          "worse": "external-import and build-option keep almost every API; eval and runtime-code still block some; write names out (Bun.color) so trim removes rest.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/size#what-blocks-trim",
+          "tags": [
+            "trim",
+            "size",
+            "troubleshooting"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#what-blocks-trim"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:trim-removed-feature",
+          "api": "ERR_FEATURE_REMOVED / ERR_MODULE_NOT_FOUND",
+          "what": "Calling a trimmed feature throws ERR_FEATURE_REMOVED; importing removed bun:sqlite throws ERR_MODULE_NOT_FOUND.",
+          "replaces": [],
+          "better": "typeof stays unchanged; Bun.build trim.allow/remove keeps or drops features; errors say how to keep the feature.",
+          "worse": "Affects code in eval/new Function strings and generated code; bun test runs source and misses these errors, so test the built executable.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/size#using-a-removed-feature",
+          "tags": [
+            "trim",
+            "errors",
+            "size"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#using-a-removed-feature"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#make-it-smaller"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:trim-feature-names",
+          "api": "TrimFeature names (cli, jit, intl, aot, bundler, sqlite...)",
+          "what": "Names printed by --explain=trim; accepted by allow/remove; sizes listed for Linux x64 and macOS arm64.",
+          "replaces": [],
+          "better": "Target big features explicitly: cli ~47.4 MB, jit ~14.1 MB, intl ~10.5 MB, aot ~9.6 MB, bundler ~6.0 MB; empty cell under 0.1 MB.",
+          "worse": "No CLI flags for allow/remove; removing a feature your code calls makes it throw ERR_FEATURE_REMOVED; test executable after removing.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/size#feature-names",
+          "tags": [
+            "trim",
+            "size",
+            "reference"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size#feature-names"
+            },
+            {
+              "type": "types",
+              "note": "Bun.Build.TrimFeature union in bun-types@1.5.0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "debugging-compat",
+      "title": "Debugging, compatibility, types, troubleshooting and libraries",
+      "when": "Debugging a compiled executable (stack traces, source maps, stored strings, Sentry, crash reports, profiles), checking unsupported features and behavior differences from `bun run`, writing AOT-friendly TypeScript with `int32`, fixing build warnings or runtime errors, or compiling frameworks and publishing typed packages.",
+      "entries": [
+        {
+          "id": "bun-compile:debug-stack-traces",
+          "api": "bun compile ./repo.ts && ./repo",
+          "what": "Compiled executables print traces with source file, line and column without source maps.",
+          "replaces": [],
+          "better": "No source map needed: traces point at ./repo.ts:3:27; built-in module frames keep names like node:events:3869:6.",
+          "worse": "Errors print without a source excerpt; minified or external-sourcemap builds point at compiled.js instead; breakpoints don't work.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/debugging#stack-traces",
+          "tags": [
+            "debugging",
+            "aot",
+            "stack-traces"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#stack-traces"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:debug-external-sourcemap",
+          "api": "bun compile --minify --sourcemap=external ./repo.ts",
+          "what": "Move function names, paths, lines and columns into <outfile>.map; also removes function source text.",
+          "replaces": [],
+          "better": "Any source map library maps compiled.js frames back to names/files; built-in frames keep names; frames readable after deploy.",
+          "worse": "Executable frames point at non-real ./compiled.js; ship without map; fn.toString() returns [native code]; keep map for every build.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/debugging#minified-executables-and-external-source-maps",
+          "tags": [
+            "cli",
+            "debugging",
+            "sourcemap",
+            "aot"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#minified-executables-and-external-source-maps"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#stack-traces"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-compile"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:debug-stored-strings",
+          "api": "bun build --aot-stored-strings ./repo > strings.bin; --aot-stored-strings-json ./repo > strings.jsonl",
+          "what": "List strings stored in an AOT executable as UTF-8 NUL-terminated entries or JSON lines with positions.",
+          "replaces": [],
+          "better": "Verifies whether a secret or word ended up in binary; includes strings only inside machine code like case labels; JSON gives positions.",
+          "worse": "Not in 1.5.0 bun build --help; exits 1 on nonzero uncovered byte and 2 if unreadable; omits Bun's strings and embedded files.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/debugging#list-the-strings-in-the-executable",
+          "tags": [
+            "cli",
+            "debugging",
+            "aot",
+            "strings"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#list-the-strings-in-the-executable"
+            },
+            {
+              "type": "runtime",
+              "note": "not present in bun build --help or bun compile --help on 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:debug-sentry",
+          "api": "bun compile --minify --sourcemap=external ./src/index.ts --outfile dist/app; sentry-cli sourcemaps upload --org my-org --project my-project dist",
+          "what": "Upload external source maps to Sentry for compiled executables; @sentry/bun and @sentry/node work unchanged.",
+          "replaces": [],
+          "better": "Sentry matches events by debug ID, so no release, URL prefix or sentry-cli sourcemaps inject needed; deploy app without maps.",
+          "worse": "Requires external sourcemap build and sentry-cli upload; app.map and app.map.js should not be deployed with the executable.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/debugging#use-with-sentry",
+          "tags": [
+            "debugging",
+            "sentry",
+            "sourcemap",
+            "aot"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#use-with-sentry"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:crash-reports",
+          "api": "Crash report on stderr (Build ID line)",
+          "what": "On crash Bun prints a stderr report ending with your code's stack trace; Build ID matches bun compile's build id.",
+          "replaces": [],
+          "better": "Build ID ties a crash report to the exact build; report includes your code's stack trace suitable for a Bun issue.",
+          "worse": "Uncaught crashes only; report is plain stderr text; only matches builds whose Build ID you kept from bun compile output.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/debugging#crash-reports",
+          "tags": [
+            "debugging",
+            "aot",
+            "crash"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#crash-reports"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:debug-profiles",
+          "api": "BUN_OPTIONS=\"--cpu-prof\" ./app; BUN_OPTIONS=\"--heap-prof-md\" ./app",
+          "what": "Profile executables via BUN_OPTIONS: --cpu-prof writes .cpuprofile for DevTools/VS Code; --heap-prof profiles heap.",
+          "replaces": [],
+          "better": "Works without recompiling; profiles show functions, classes and files by name; heap snapshots can show fewer objects than bun run.",
+          "worse": "perf, gdb and Instruments show addresses only unless Linux build uses --aot-symbols (absent from 1.5.0 help); compiler removes unread variables.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/debugging#profiles",
+          "tags": [
+            "debugging",
+            "profiling",
+            "aot"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/debugging#profiles"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/executables#runtime-arguments-via-bun-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun compile --help omits --aot-symbols mentioned in docs"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-not-supported",
+          "api": "Not supported in AOT executables (table)",
+          "what": "Table of unsupported features in compiled executables and their workarounds.",
+          "replaces": [],
+          "better": "Workarounds: --no-aot for macros/cross-compile, --compile-inspector for --inspect, --aot-huge-heap for >32 GB, text/file imports for ?raw/?url.",
+          "worse": "Breakpoints/debugger statements never work; bunfig preload with --no-compile-function-source or --obfuscate won't start; ShadowRealm unsupported.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#not-supported",
+          "tags": [
+            "compatibility",
+            "aot",
+            "reference"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#not-supported"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-builtins-readonly",
+          "api": "Built-in objects are read-only in compiled executables",
+          "what": "Compiled code calls built-ins directly: replacing existing ones throws; adding methods and patching exports works.",
+          "replaces": [],
+          "better": "Allowed: add Array.prototype.last or Error.prototype.toJSON, polyfill with ??=, extend classes, patch Date.now/fetch/console/process.exit.",
+          "worse": "Replacing Array.prototype.push throws TypeError (TS100014); can't replace globals like Object, Array, process or Object.prototype methods.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#built-in-objects-are-read-only",
+          "tags": [
+            "compatibility",
+            "aot",
+            "builtins"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#built-in-objects-are-read-only"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/libraries#packages-that-don-t-work"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-build-stops-at-a-type-error"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-code-from-strings",
+          "api": "eval / new Function / node:vm in AOT executables",
+          "what": "eval, new Function, node:vm work; generated code is interpreted, not JITed; unknown constructors throw EvalError.",
+          "replaces": [],
+          "better": "Templates and configs still run; --disallow-code-generation-from-strings makes eval throw EvalError; zod 4 jitless config is a workaround.",
+          "worse": "Generated hot code (zod 4, ajv, fast-json-stringify, Elysia) is slow; generated code may not find your files; unused APIs throw.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#code-from-strings",
+          "tags": [
+            "compatibility",
+            "aot",
+            "eval"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#code-from-strings"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#unused-built-ins"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-executable-is-slower-than-bun-run"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-wasm",
+          "api": "WebAssembly in AOT executables",
+          "what": "Imported .wasm, constant paths, base64 wasm and import source compile ahead of time; dynamic wasm is interpreted.",
+          "replaces": [],
+          "better": "AOT-compiled wasm runs fast; import source/import.source() embed and compile; modules in source as base64 also compile.",
+          "worse": "Wasm downloaded, generated or found by dynamic path is interpreted and much slower than under bun run.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#webassembly",
+          "tags": [
+            "compatibility",
+            "aot",
+            "wasm"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#webassembly"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-executable-is-slower-than-bun-run"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-loader-hooks",
+          "api": "Module loader hooks and require.cache in AOT executables",
+          "what": "Build resolves imports and constant require() early; loader hooks see only dynamic paths; require.cache is ignored.",
+          "replaces": [],
+          "better": "Use tsconfig paths or package.json imports for aliases; Bun.build plugins to transform files; literal require.cache of built-ins works.",
+          "worse": "delete require.cache has no effect; tracers like OpenTelemetry instrument nothing; each module runs once; --no-aot only built-ins.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#loader-hooks-and-the-module-cache",
+          "tags": [
+            "compatibility",
+            "aot",
+            "modules",
+            "hooks"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#loader-hooks-and-the-module-cache"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/libraries#packages-that-don-t-work"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-packages",
+          "api": "package.json 'main'/'module' and sideEffects:false",
+          "what": "Executables pick 'module' vs 'main' like bun build; respect sideEffects:false, dropping unused files.",
+          "replaces": [],
+          "better": "Main fields configurable with --main-fields main --main-fields module; --ignore-dce-annotations rescues packages like zod/v4.",
+          "worse": "Packages relying on 'main' when 'module' exists can differ from bun run; after require() imports load 'main'; sideEffects:false drops polyfills.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#packages",
+          "tags": [
+            "compatibility",
+            "aot",
+            "packages"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#packages"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#sideeffects-false"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-error-messages",
+          "api": "Error messages in AOT executables",
+          "what": "Errors keep class and line, but paths are relative to build folder and wording may differ; uncaught omit excerpts.",
+          "replaces": [],
+          "better": "Check error.name or instanceof instead of message; stack frames show source function names; fn.toString() returns code as written.",
+          "worse": "Code matching error.message can break; loading syntax-error file throws SyntaxError; --no-compile-function-source makes quoted code say less.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#error-messages",
+          "tags": [
+            "compatibility",
+            "aot",
+            "errors"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#error-messages"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-language-modules",
+          "api": "Language and module differences table",
+          "what": "Rare differences: const before declaration throws ReferenceError, fn.caller/arguments null, .txt require is text.",
+          "replaces": [],
+          "better": "Mostly Node.js-like semantics; useDefineForClassFields comes from tsconfig nearest the file; deferred import() runs after require returns.",
+          "worse": "Code relying on bun run quirks (const before declaration, fn.caller, notes as object) behaves differently; mostly without a warning.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#language-and-modules",
+          "tags": [
+            "compatibility",
+            "aot",
+            "language"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#language-and-modules"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-paths",
+          "api": "import.meta.url / dirname / __dirname / process.execPath in AOT executables",
+          "what": "Compiled files live in virtual /$bunfs/root (B:\\~BUN\\root on Windows) with your source layout; paths point there.",
+          "replaces": [],
+          "better": "Use import.meta.main or require.main === module; import.meta.dir relative paths and embedded assets work; --obfuscate maps __dirname inside.",
+          "worse": "__dirname/__filename are build-machine paths; process.argv[1] is /$bunfs/root/cli.js; import.meta.dir reaches only one folder above root.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#paths",
+          "tags": [
+            "compatibility",
+            "aot",
+            "paths"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#paths"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#files-above-the-root"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-embedded-files",
+          "api": "Embedded files are read-only; files for other programs",
+          "what": "Writes under import.meta.dir fail EROFS/ENOENT; only your process sees embedded files; children need disk files.",
+          "replaces": [],
+          "better": "Ship files beside executable and locate via process.execPath or Bun.isStandaloneExecutable; spawned embedded programs are written to temp folder.",
+          "worse": "__dirname is a real build path, so writes hit disk if folder exists; with --no-compile-runtime execPath is bun; fs.watch needs disk.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#embedded-files-are-read-only",
+          "tags": [
+            "compatibility",
+            "aot",
+            "files",
+            "embedded-files"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#embedded-files-are-read-only"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#files-for-other-programs"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:compat-build-warnings",
+          "api": "Build warnings and TS codes (TS100014, TS100064, TS100098...)",
+          "what": "Warnings still produce an executable but flagged lines may fail at runtime; codes TS100014, TS100064, TS100080.",
+          "replaces": [],
+          "better": "Each code maps to a fix: add instead of replace, embed with --asset, pass file as entrypoint, pass --root named by warning, add extension.",
+          "worse": "Warnings can be many and subtle; TS100099 unresolved paths, TS100165 symlinks inside --asset, TS100174/175 package folder reads need --asset.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/compatibility#build-warnings",
+          "tags": [
+            "compatibility",
+            "aot",
+            "warnings"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#build-warnings"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#other-messages-from-the-build"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:types-aot",
+          "api": "How bun compile uses TypeScript types",
+          "what": "Compiler uses types: fields become fixed-offset loads, calls become direct and inlineable; no runtime conversion.",
+          "replaces": [],
+          "better": "Annotate JSON.parse results or route args to help; convert don't cast (Number(query.page)); build own objects; keep computed keys in a Map.",
+          "worse": "Mismatched value triggers a guard and slow path; as/any/! hide errors; JSON.parse objects lack fixed layout; computed keys/defineProperty hurt.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/types",
+          "tags": [
+            "aot",
+            "types",
+            "performance"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/types"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#how-bun-compile-uses-types"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:types-int32",
+          "api": "import type { int32 } from \"bun\"",
+          "what": "int32 is a TypeScript number type taking four bytes in an executable and skipping fraction checks.",
+          "replaces": [],
+          "better": "Smaller memory for objects created by the million; unlike number arithmetic, no fraction checks; behaves like number under bun run.",
+          "worse": "Build must prove every stored value is a whole number in range or stops with TS100031 (e.g. | 0); inside int32[] or Map it's number.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/types#32-bit-integers",
+          "tags": [
+            "aot",
+            "types",
+            "int32"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/types#32-bit-integers"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-compile"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:troubleshooting-type-error",
+          "api": "bun check --aot ./port.ts; // @ts-expect-error; noCheck",
+          "what": "Build stops with TS2322 errors, writes no executable and exits 1; bun check --aot lists all build errors.",
+          "replaces": [],
+          "better": "Errors are TypeScript 7's; fix or add // @ts-expect-error; noCheck:true turns them off; --all lists package type errors.",
+          "worse": "Only your own files stop the build; package type errors are warnings; --tsconfig-raw is not read by check/dts and unsupported by aot.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/troubleshooting#the-build-stops-at-a-type-error",
+          "tags": [
+            "troubleshooting",
+            "aot",
+            "types",
+            "errors"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-build-stops-at-a-type-error"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#type-errors-stop-the-build"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:troubleshooting-other-messages",
+          "api": "Build errors and warnings table (TS100053, TS100073, TS100064...)",
+          "what": "Common build messages: TS100014, TS100053 macros disabled, TS100073 no-effect bun-ignore, TS100064 non-constant.",
+          "replaces": [],
+          "better": "Each message points to a fix: --no-aot for macros, delete bun-ignore or fix code, pass imports as entry points; errors stop build.",
+          "worse": "Warnings still produce an executable whose flagged line may fail; bun compile can't cross-compile (--no-aot); newer Bun needed for --trim.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/troubleshooting#other-messages-from-the-build",
+          "tags": [
+            "troubleshooting",
+            "aot",
+            "errors"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#other-messages-from-the-build"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:troubleshooting-silence-warning",
+          "api": "// bun-ignore TS100064 reason; {/* bun-ignore TS100064 */}",
+          "what": "bun-ignore comment with warning code silences TS100000-TS100999 warnings on line above or line end, also in deps.",
+          "replaces": [],
+          "better": "List several codes separated by commas; text after code explains why; between attributes use // comment; JSX uses {/* */}.",
+          "worse": "Cannot silence errors or type errors; comment silencing nothing triggers TS100073 unless code left out; --explain still lists silenced warning.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/troubleshooting#silence-a-warning",
+          "tags": [
+            "troubleshooting",
+            "aot",
+            "warnings"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#silence-a-warning"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:troubleshooting-runtime-errors",
+          "api": "Errors when the compiled program runs",
+          "what": "Runtime errors: read-only built-ins, Cannot find module, isn't in this executable, was not compiled into.",
+          "replaces": [],
+          "better": "Messages name missing file/API or flag to rebuild with; pass files as entry points or import node:/bun: modules by name.",
+          "worse": "Missing files throw Cannot find module unless embedded; built-in calls work only if used; eval must be direct; source quoting shrinks.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/troubleshooting#errors-when-the-program-runs",
+          "tags": [
+            "troubleshooting",
+            "aot",
+            "errors",
+            "runtime"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#errors-when-the-program-runs"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:troubleshooting-slow",
+          "api": "The executable is slower than bun run",
+          "what": "Causes: untyped hot code, failing type guards, interpreted generated code, uncompiled wasm, code loaded from disk.",
+          "replaces": [],
+          "better": "Use bun compile --explain for worst slow lines, --explain=guards for failing guards, and --aot-allow-code-from-disk only when needed.",
+          "worse": "Warmed JIT can win on untyped code, eval and new Function: compiled Express is ~11% slower than JIT, Fastify ~20%.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/troubleshooting#the-executable-is-slower-than-bun-run",
+          "tags": [
+            "troubleshooting",
+            "aot",
+            "performance"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-executable-is-slower-than-bun-run"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#before-you-ship-with-bun-compile"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#what-changes-when-you-compile-ahead-of-time"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:troubleshooting-large",
+          "api": "The executable is too large",
+          "what": "Use --trim to drop unused APIs; if it barely shrinks, eval or dynamic require blocks it; source can be dropped too.",
+          "replaces": [],
+          "better": "Run --explain=trim to find blockers; --trim hello world is 19.4 MB vs 69.5 MB bun compile; --no-compile-runtime drops runtime.",
+          "worse": "Executable embeds Bun runtime and large apps' machine code can outweigh removed CLI/JIT; dynamic code prevents removing APIs.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/troubleshooting#the-executable-is-too-large",
+          "tags": [
+            "troubleshooting",
+            "aot",
+            "size"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/troubleshooting#the-executable-is-too-large"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/size"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#smaller-executables-with-trim"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:libraries-packages",
+          "api": "Packages that don't work with bun compile",
+          "what": "Packages replacing built-ins (core-js 2, es5-shim, zone.js, chai.should(), nock) or loader hooks fail.",
+          "replaces": [],
+          "better": "Nearly every npm package works unchanged; adding to built-ins (core-js 3, reflect-metadata, colors, sinon) works; next works with a startup log.",
+          "worse": "Replacing built-ins throws TypeError; loader hooks miss bundled imports even with --no-aot; graceful-fs needs process.cwd workaround.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/libraries#packages-that-don-t-work",
+          "tags": [
+            "libraries",
+            "aot",
+            "compatibility"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/libraries#packages-that-don-t-work"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#built-in-objects-are-read-only"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:libraries-frameworks",
+          "api": "bun compile ./server.js \".next/server/**/*.js\" --asset .next --asset public",
+          "what": "Next.js, Nuxt, Astro, SvelteKit embed runtime files with --asset; Next.js/Angular also pass pages as entry points.",
+          "replaces": [],
+          "better": "Real Next.js, Nuxt, Astro and SvelteKit apps compile to one executable; next/image adds --asset node_modules/@img; Angular needs .mjs pages.",
+          "worse": "Runtime-read files must be embedded or passed as entry points; missing --asset .next/public fails; Express and pino need extra help.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/libraries#frameworks",
+          "tags": [
+            "libraries",
+            "frameworks",
+            "aot"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/libraries#frameworks"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-compile"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/compatibility#files-that-packages-read"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:libraries-publish",
+          "api": "bun build --library",
+          "what": "Publish with types: writes index.js, index.d.ts, index.aot.ts and package.json exports with aot, types, default.",
+          "replaces": [],
+          "better": "bun compile, bun run, bun test and bun check --aot load .aot.ts (types intact) while other runtimes load index.js; types are not compiled away.",
+          "worse": "bun compile --library always errors; program builds skip your package's type errors, so run bun check first; aot must be first condition.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/libraries#publish-a-package-with-its-types",
+          "tags": [
+            "libraries",
+            "library",
+            "types",
+            "dts"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/libraries#publish-a-package-with-its-types"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-build-library"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/aot#libraries"
+            }
+          ]
+        },
+        {
+          "id": "bun-compile:libraries-check-types",
+          "api": "bunx @arethetypeswrong/cli dist/greeter-1.0.0.tgz --profile esm-only",
+          "what": "Check a published tarball's types with Are the Types Wrong; pack with bun pm pack, then test install in an app.",
+          "replaces": [],
+          "better": "Catches types resolution mistakes before publishing; --profile esm-only skips require() checks; bun compile --explain shows missing types.",
+          "worse": "External CLI; omit --profile esm-only for CommonJS packages; still test install in an app because package type errors don't stop builds.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/compiler/libraries#check-the-published-types",
+          "tags": [
+            "libraries",
+            "types",
+            "publish",
+            "tooling"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/libraries#check-the-published-types"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/compiler/libraries#publish-commonjs"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "`--aot-stored-strings` and `--aot-stored-strings-json` (debugging docs) and `--aot-symbols` (profiles docs) are documented but do not appear in `bun build --help` or `bun compile --help` on 1.5.0.",
+    "`--embed` and `--ssr` are not build flags; use `--asset` for embedding and HTML imports for full-stack executables.",
+    "`bun compile --library` is always an error; `bun build --library` writes .d.ts/.aot.ts and a package.json; `library` is not a Bun.build option.",
+    "`--no-compile-runtime` writes no executable, so `--trim`, `--compile-executable-path` and `--windows-*` are errors with it; run output with `bun --aot-program-file <file>` as first argument.",
+    "`AotReport` in bun-types includes `forms` and `statistics` besides the reports listed by help/docs; `TrimOptions.log` is typed but not in the size guide; `TrimOptions` fields are allow, remove, locales, log.",
+    "`--disallow-code-generation-from-strings` was already a runtime flag in 1.4.3 (blog tag); the executable flag requires --compile and is cataloged here as 1.5.0 integration.",
+    "`--bytecode-order` appears under the blog section tagged v1.4.1/v1.4.3, so its `since` is pre-1.5; `--aot-order` and `--no-compile-runtime` are 1.5.0.",
+    "`bun test --aot`, `bun run --aot` and `bun check --aot` are owned by bun-test, bun-run and bun-tools and are not duplicated as entries here; `bun check --aot --explain=...` is mentioned inside explain entries.",
+    "Local bun-types CompileTarget plus `bun-linux-x64-baseline-musl`; docs list 8 targets and say -baseline/-modern resolve to the same x64 binary, which selects AVX2/AVX-512 at runtime.",
+    "Debugging, compatibility, types, troubleshooting and libraries pages all carry the 'Ahead-of-time compilation is experimental' warning, so their entries use status experimental and since 1.5.0."
+  ]
+}

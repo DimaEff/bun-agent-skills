@@ -1,0 +1,948 @@
+{
+  "skill": "bun-frontend",
+  "title": "Bun frontend dev server and assets",
+  "summary": "Bun's HTML-first frontend dev server, HMR API and asset/CSS pipeline, from development to production builds.",
+  "description": "Bun's HTML dev server, hot reloading (`import.meta.hot`), asset/CSS imports, `import.meta.glob`, Tailwind and JSX/TS loading. Use when running `bun ./index.html`, configuring HTML dev-server plugins or env inlining, writing HMR accept/dispose handlers, importing CSS or assets in frontend code, using import query suffixes, targeting browsers with cssTarget, building HTML for production, or producing standalone single-file HTML.",
+  "guidance": [
+    "Start a frontend with `bun ./index.html` (zero-config dev server + HMR); build with `bun build ./index.html --minify --outdir=dist`.",
+    "Guard HMR code with direct `import.meta.hot.<API>` calls inside `if (import.meta.hot)` so production drops it; aliasing defeats tree-shaking.",
+    "`import.meta.glob` patterns must be string literals; use `eager`, `import`, `query`, `base`, `exhaustive` options; new files are not picked up by watch/HMR without a caller change.",
+    "Query suffixes (`?raw`, `?url`, `?inline`, `?worker`, `?init`) are runtime features of bun run/test; `bun build` reports an error for them — use loaders/import attributes instead.",
+    "Inline browser env explicitly: `[serve.static] env = \"PUBLIC_*\"` (or `--env=PUBLIC_*` for builds); only literal `process.env.FOO` is replaced and no BUN_PUBLIC_* prefix is built in. In the dev server 1.5.0 only `import.meta.env.MODE` is inlined — other `import.meta.env.FOO` reads hit a missing env object.",
+    "Plugins for the dev server go in bunfig `[serve.static] plugins` (e.g. `bun-plugin-tailwind`) or Bun.build's `plugins`; `bun build` CLI has no plugin flag.",
+    "Tailwind: `bun add tailwindcss bun-plugin-tailwind`, add the plugin to `[serve.static]`, then use `<link rel=\"stylesheet\" href=\"tailwindcss\">` or `@import \"tailwindcss\"`.",
+    "For server-rendered HTML routes, `Bun.serve` dev features and allowedHosts, see bun-ssr; for underlying bundler options see bun-build."
+  ],
+  "related": [
+    {
+      "skill": "bun-build",
+      "kind": "requires",
+      "why": "HTML builds use Bun.build/bun build options (minify, splitting, cssTarget, plugins, loaders)."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "[serve.static] plugins, env, cssTarget and allowedHosts live in bunfig.toml."
+    },
+    {
+      "skill": "bun-ssr",
+      "kind": "see-also",
+      "why": "Full-stack Bun.serve HTML routes, development mode and allowedHosts are documented there."
+    },
+    {
+      "skill": "bun-run",
+      "kind": "see-also",
+      "why": "`bun ./index.html` is a bun run form; --watch/--hot and runtime flags live in bun-run."
+    },
+    {
+      "skill": "bun-frontend-test",
+      "kind": "see-also",
+      "why": "Testing frontend code and DOM components with bun test."
+    }
+  ],
+  "references": [
+    {
+      "slug": "dev-server",
+      "title": "HTML dev server and production builds",
+      "when": "Running or building an HTML entrypoint, multi-page apps, streaming browser console logs, binding the host, or producing standalone HTML.",
+      "entries": [
+        {
+          "id": "bun-frontend:html-dev-server",
+          "api": "bun ./index.html",
+          "what": "Run a zero-config HTML dev server: bundles JS/TS/JSX, CSS, images and serves with HMR.",
+          "replaces": [
+            "vite dev",
+            "webpack-dev-server"
+          ],
+          "better": "No config or npm deps; HTML imports handle TS, JSX, CSS and assets out of the box.",
+          "worse": "Plugins only via bunfig dev-server config or Bun.build API, not bun build CLI.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static",
+          "tags": [
+            "dev-server",
+            "html",
+            "frontend"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static"
+            },
+            {
+              "type": "runtime",
+              "note": "bun ./index.html documented usage; help text shows Bun v1.3.3 output"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:html-multi-page",
+          "api": "bun ./index.html ./about.html (or HTML glob)",
+          "what": "Serve multiple HTML entrypoints or a glob pattern as a multi-page app (MPA).",
+          "replaces": [
+            "vite multi-page config",
+            "webpack html-webpack-plugin"
+          ],
+          "better": "Just list HTML files or a glob; URLs mirror the longest common path prefix.",
+          "worse": "Single HTML file is treated as an SPA fallback instead of an MPA.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#multi-page-apps-mpa",
+          "tags": [
+            "dev-server",
+            "html",
+            "mpa"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#multi-page-apps-mpa"
+            },
+            {
+              "type": "runtime",
+              "note": "bun ./index.html ./about.html documented CLI; no config file"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:html-processing",
+          "api": "HTML entrypoint processing (script/link/img/video/audio)",
+          "what": "HTML entries automatically bundle scripts, stylesheets, images and media, hashing local assets.",
+          "replaces": [
+            "html-webpack-plugin",
+            "vite:build-html"
+          ],
+          "better": "Local script, link, img, picture, video, audio and source references are hashed and rewritten.",
+          "worse": "External URLs are left untouched; asset handling options are still limited per docs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#what-gets-processed",
+          "tags": [
+            "dev-server",
+            "html",
+            "assets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#what-gets-processed"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:cli:--console",
+          "api": "bun ./index.html --console",
+          "what": "Stream browser console logs to the terminal over the dev server's HMR WebSocket.",
+          "replaces": [
+            "browser devtools console",
+            "vite-plugin-console"
+          ],
+          "better": "Browser `console.log` and `console.error` appear in the same terminal you run the server from.",
+          "worse": "Hidden from `bun --help`; dev-server only, not a production build feature.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#echo-console-logs-from-browser-to-terminal",
+          "tags": [
+            "cli",
+            "dev-server",
+            "debug"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#echo-console-logs-from-browser-to-terminal"
+            },
+            {
+              "type": "runtime",
+              "note": "grep of bun --help in 1.5.0: --console not listed"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:cli:--host",
+          "api": "bun ./index.html --host 0.0.0.0",
+          "what": "Set the interface the HTML dev server listens on and the hostname allowed in `Host`.",
+          "replaces": [
+            "vite --host"
+          ],
+          "better": "Bind all interfaces for devices on the LAN; the given host is also allowed in the Host check.",
+          "worse": "With HMR on (default), other Host names get 403; list them in `[serve.static] allowedHosts`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#reach-the-dev-server-by-another-name",
+          "tags": [
+            "cli",
+            "dev-server",
+            "network"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#reach-the-dev-server-by-another-name"
+            },
+            {
+              "type": "runtime",
+              "note": "grep of bun --help in 1.5.0: --host not listed; docs document it"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:html-production-build",
+          "api": "bun build ./index.html --minify --outdir=dist",
+          "what": "Build HTML entrypoints for production: bundles, minifies and hashes JS, CSS and assets.",
+          "replaces": [
+            "vite build",
+            "webpack --mode production"
+          ],
+          "better": "Same import graph and semantics as the dev server in one command; no separate toolchain.",
+          "worse": "`bun build` CLI has no plugin flag; use Bun.build API or bunfig dev-server plugins.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#build-for-production-1",
+          "tags": [
+            "cli",
+            "html",
+            "build"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#build-for-production-1"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#plugins"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:standalone-html",
+          "api": "bun build --compile --target=browser ./index.html --outdir=dist",
+          "what": "Inline all HTML, JS, CSS, media and fonts into one self-contained HTML file.",
+          "replaces": [
+            "vite-plugin-singlefile",
+            "webpack-inline-source-plugin"
+          ],
+          "better": "One file with no external files: double-click offline, upload to S3, or embed in a webview.",
+          "worse": "No code splitting; local assets inline as base64 (about 33% overhead); external URLs stay.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/standalone-html#everything-gets-inlined",
+          "tags": [
+            "cli",
+            "html",
+            "standalone",
+            "compile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/standalone-html#everything-gets-inlined"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/standalone-html#javascript-api"
+            },
+            {
+              "type": "runtime",
+              "note": "`bun build --compile --target=browser ./index.html --outdir=dist` documented; compile flag present in bun build --help"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:dev-server-error-overlay",
+          "api": "development mode browser error page; Bun.serve({ error }) overrides it",
+          "what": "Dev error overlay: message, stack and source context for uncaught handler errors, grouped and scrollable with light/dark themes (1.4.4 redesign).",
+          "replaces": [
+            "webpack error-overlay plugins",
+            "vite-error-overlay",
+            "react-error-overlay"
+          ],
+          "better": "Built into the dev server for handler errors; a custom `error` handler response replaces it; redesigned in 1.4.4 with grouping and themes.",
+          "worse": "Shown for any uncaught handler error in dev (fetch fallback and fetch-only too); production returns plain 500 \"Something went wrong!\"; documented mostly in release notes.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/blog/release-notes/bun-v1.4.4#redesigned-error-overlay-in-the-dev-server",
+          "tags": [
+            "development",
+            "errors",
+            "overlay",
+            "devserver"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#redesigned-error-overlay-in-the-dev-server"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#redesigned-error-overlay"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/http/error-handling"
+            },
+            {
+              "type": "runtime",
+              "note": "development:true server: HTML route error and fetch-fallback error both -> 500 text/html ~50 KB overlay containing message; fetch-only server (no HTML routes) with development:true -> same overlay; production (default/development:false) -> 500 text/plain 21 B 'Something went wrong!'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "hmr",
+      "title": "Hot reloading and React Fast Refresh",
+      "when": "Writing `import.meta.hot` accept/data/dispose/prune handlers, subscribing to HMR events, or enabling React Fast Refresh.",
+      "entries": [
+        {
+          "id": "bun-frontend:import.meta.hot",
+          "api": "import.meta.hot",
+          "what": "Per-module HMR API in the dev server; guarded `import.meta.hot` code is dropped from production.",
+          "replaces": [
+            "vite import.meta.hot",
+            "webpack module.hot"
+          ],
+          "better": "HMR is on by default in the HTML/full-stack dev server with no client setup.",
+          "worse": "`invalidate()` and `send()` unimplemented; `.prune()` is never called and untyped; callbacks via alias/passing defeat DCE.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-api-reference",
+          "tags": [
+            "hmr",
+            "frontend",
+            "dev-server"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-api-reference"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 devserver.d.ts declares ImportMeta.hot: data, accept, dispose, decline, on, off; prune() commented out; no invalidate/send"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import.meta.hot.accept",
+          "api": "import.meta.hot.accept(cb?) / .accept(dep, cb) / .accept([deps], cb)",
+          "what": "Self-accept a module or accept dependencies/assets; callback receives the updated module.",
+          "replaces": [
+            "vite import.meta.hot.accept"
+          ],
+          "better": "No-arg boundary, single dep, array of deps, assets and import-source wasm all supported.",
+          "worse": "Without any accept handler, updates trigger a full page reload with a console warning.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-accept",
+          "tags": [
+            "hmr",
+            "api"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-accept"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading#accepting-other-modules"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import.meta.hot.data",
+          "api": "import.meta.hot.data",
+          "what": "Plain object persisted across module replacements; writing to it marks the module self-accepting.",
+          "replaces": [
+            "vite import.meta.hot.data"
+          ],
+          "better": "Carry state across reloads without globals; inlined as `{}` in production output.",
+          "worse": "",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-data",
+          "tags": [
+            "hmr",
+            "state"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-data"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import.meta.hot.dispose",
+          "api": "import.meta.hot.dispose(cb)",
+          "what": "Register a callback that runs just before the module is replaced or pruned.",
+          "replaces": [
+            "vite import.meta.hot.dispose"
+          ],
+          "better": "Returning a Promise delays replacement until cleanup resolves; supports async teardown.",
+          "worse": "Not called on route navigation or when the tab closes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-dispose",
+          "tags": [
+            "hmr",
+            "cleanup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-dispose"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import.meta.hot.prune",
+          "api": "import.meta.hot.prune(cb)",
+          "what": "Register a callback for when a module is pruned from the module graph.",
+          "replaces": [
+            "vite import.meta.hot.prune"
+          ],
+          "better": "",
+          "worse": "Experimental: docs state the callback is currently never called.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-prune",
+          "tags": [
+            "hmr",
+            "cleanup"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-prune"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import.meta.hot.decline",
+          "api": "import.meta.hot.decline()",
+          "what": "Mark that this module does not accept updates; currently a no-op in Bun.",
+          "replaces": [
+            "vite import.meta.hot.decline"
+          ],
+          "better": "",
+          "worse": "No-op: calling it does not force a full reload or reject updates.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-api-reference",
+          "tags": [
+            "hmr",
+            "api"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-api-reference"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 devserver.d.ts: decline(): void (no parameters)"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import.meta.hot.on-off",
+          "api": "import.meta.hot.on(event, cb) / .off(event, cb)",
+          "what": "Listen to dev-server lifecycle events; also exposes `vite:*` compatibility aliases.",
+          "replaces": [
+            "vite import.meta.hot.on/off"
+          ],
+          "better": "Events: bun:beforeUpdate, afterUpdate, beforeFullReload, beforePrune, invalidate, error, ws connect/disconnect.",
+          "worse": "Listeners are removed when the module is replaced; `vite:*` aliases exist only for compatibility.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-on-and-off",
+          "tags": [
+            "hmr",
+            "events"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-on-and-off"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:react-fast-refresh",
+          "api": "React Fast Refresh transform (dev server / --react-fast-refresh)",
+          "what": "Fast Refresh for React components in the dev server; build flag requires `--development`.",
+          "replaces": [
+            "react-refresh",
+            "vite @vitejs/plugin-react"
+          ],
+          "better": "React edits update components in place during development without a full reload.",
+          "worse": "`--react-fast-refresh` is a bundler flag and does not itself emit hot-module client code.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/hot-reloading",
+          "tags": [
+            "hmr",
+            "react",
+            "dev-server"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/hot-reloading"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-the-bundler"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "imports-assets",
+      "title": "Imports, assets, CSS and JSX",
+      "when": "Using `import.meta.glob`, query suffixes, CSS transpiling/modules/targets, Tailwind, or JSX and TS loading.",
+      "entries": [
+        {
+          "id": "bun-frontend:import.meta.glob",
+          "api": "import.meta.glob(pattern, { eager?, import?, query?, base?, exhaustive? })",
+          "what": "Vite-compatible glob import: lazily or eagerly import files matching a literal pattern (1.5).",
+          "replaces": [
+            "vite import.meta.glob",
+            "fast-glob",
+            "glob import plugins"
+          ],
+          "better": "Built into bun run/test/build; arrays, `!` excludes, tsconfig paths, query `?raw`/`?url` options.",
+          "worse": "Non-literal pattern throws TypeError; eager throws in CJS; watch/HMR misses new files until caller changes.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-meta-glob",
+          "tags": [
+            "imports",
+            "glob",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-meta-glob"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#import-meta-glob"
+            },
+            {
+              "type": "runtime",
+              "note": "probe: import.meta.glob worked in bun run and bun build --target=bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import-suffix-raw",
+          "api": "import text from './file.txt?raw'",
+          "what": "`?raw` suffix imports a file's contents as a string in bun run and bun test.",
+          "replaces": [
+            "raw-loader",
+            "vite ?raw"
+          ],
+          "better": "No loader plugin needed for raw text imports under `bun run` and `bun test`.",
+          "worse": "`bun build` reports an error for query suffixes; other ?queries/#hashes are ignored to find the file.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-suffixes",
+          "tags": [
+            "imports",
+            "suffix",
+            "assets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-suffixes"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import-suffix-url",
+          "api": "import url from './file.png?url'",
+          "what": "`?url` suffix returns the absolute path or URL string of the resolved asset.",
+          "replaces": [
+            "file-loader",
+            "vite ?url"
+          ],
+          "better": "Get an asset's absolute path from runtime code with no plugin.",
+          "worse": "Not supported by `bun build`; use the file loader or import attributes for bundling.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-suffixes",
+          "tags": [
+            "imports",
+            "suffix",
+            "assets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-suffixes"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import-suffix-inline",
+          "api": "import data from './file.png?inline'",
+          "what": "`?inline` returns CSS as text and other assets as a base64 `data:` URL.",
+          "replaces": [
+            "vite ?inline",
+            "url-loader"
+          ],
+          "better": "Inline small assets directly from code with no bundler step.",
+          "worse": "Not supported by `bun build`; works only in bun run and bun test.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-suffixes",
+          "tags": [
+            "imports",
+            "suffix",
+            "assets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-suffixes"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import-suffix-worker",
+          "api": "import Worker from './w.ts?worker' / '?sharedworker' / '?worker&url'",
+          "what": "`?worker` returns a Worker starter function; `?sharedworker` a SharedWorker starter; `&url` a path.",
+          "replaces": [
+            "worker-loader",
+            "vite ?worker"
+          ],
+          "better": "Start a worker from source, or get its URL with `?worker&url`.",
+          "worse": "Bun provides no `SharedWorker` global; `bun build` does not support these query suffixes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-suffixes",
+          "tags": [
+            "imports",
+            "suffix",
+            "workers"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-suffixes"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:import-suffix-init",
+          "api": "import init from './add.wasm?init'",
+          "what": "`?init` on a .wasm file returns an async function resolving a WebAssembly.Instance.",
+          "replaces": [
+            "vite ?init",
+            "wasm-loader"
+          ],
+          "better": "Pass imports to the returned async function and get a ready instance without boilerplate.",
+          "worse": "`bun build` does not support the `?init` query suffix.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/module-resolution#import-suffixes",
+          "tags": [
+            "imports",
+            "suffix",
+            "wasm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/module-resolution#import-suffixes"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:css-transpiling",
+          "api": "import './styles.css' / <link rel=\"stylesheet\" href=\"./styles.css\">",
+          "what": "Bundles and transpiles CSS out of the box with @import, url(), nesting and modern syntax.",
+          "replaces": [
+            "postcss",
+            "css-loader",
+            "style-loader"
+          ],
+          "better": "No PostCSS or loader setup; works in dev server, bun build, Bun.build and CSS Modules.",
+          "worse": "Lowering depends on cssTarget; check assumptions if you rely on very new CSS syntax.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/css#transpiling",
+          "tags": [
+            "css",
+            "bundler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/css#transpiling"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/css#syntax-lowering"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:css-browser-targets",
+          "api": "cssTarget (Bun.build / [serve.static]) / --css-target",
+          "what": "Target browsers for CSS lowering; 1.5 defaults to Chrome 111, Edge 111, Firefox 114, Safari 16.4.",
+          "replaces": [
+            "browserslist",
+            "autoprefixer",
+            "lightningcss targets"
+          ],
+          "better": "Newer 1.5 defaults emit less legacy fallback; override per build or dev server with cssTarget.",
+          "worse": "Changing targets can drop prefixes and fallbacks that older browsers relied on.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/css#browser-compatibility",
+          "tags": [
+            "css",
+            "targets",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/css#browser-compatibility"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#css-targets-newer-browsers"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:css-modules",
+          "api": "import styles from './button.module.css'",
+          "what": "`.module.css` files export scoped class names; supports composes, `:global` and `:local`.",
+          "replaces": [
+            "css-loader modules",
+            "postcss-modules"
+          ],
+          "better": "CSS Modules are built in; 1.5 also exports `@keyframes` names.",
+          "worse": "1.5 no longer exports names that appear only in `:global` rules.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/css#css-modules",
+          "tags": [
+            "css",
+            "modules"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/css#css-modules"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-css"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:css-import-in-js",
+          "api": "import './app.css' (from a JS/TS entry)",
+          "what": "Importing CSS from JavaScript emits a single CSS bundle per JS entry.",
+          "replaces": [
+            "style-loader",
+            "mini-css-extract-plugin"
+          ],
+          "better": "Zero-config styling from app or component files; the dev server injects it automatically.",
+          "worse": "",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#importing-css-in-javascript",
+          "tags": [
+            "css",
+            "imports"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#importing-css-in-javascript"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:css-local-asset-url",
+          "api": "url('./assets/logo.png') / @import in CSS",
+          "what": "Local CSS `url()` assets are copied and hashed with rewritten URLs; `@import` is inlined.",
+          "replaces": [
+            "css-loader url handling",
+            "postcss-url"
+          ],
+          "better": "Assets are content-hashed automatically; external URLs are left as-is.",
+          "worse": "",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#referencing-local-assets-in-css",
+          "tags": [
+            "css",
+            "assets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#referencing-local-assets-in-css"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:tailwind-plugin",
+          "api": "bun add tailwindcss bun-plugin-tailwind + [serve.static] plugins",
+          "what": "Use Tailwind CSS with Bun's dev server through the `bun-plugin-tailwind` plugin.",
+          "replaces": [
+            "tailwindcss PostCSS setup",
+            "postcss-cli"
+          ],
+          "better": "Configure once in bunfig; use `<link rel=\"stylesheet\" href=\"tailwindcss\">` or `@import \"tailwindcss\"`.",
+          "worse": "Plugin is set in bunfig `[serve.static] plugins`, not via a `bun build` CLI flag.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#tailwindcss-plugin",
+          "tags": [
+            "css",
+            "tailwind",
+            "plugins"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#tailwindcss-plugin"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:jsx-automatic-runtime",
+          "api": "JSX runtime (tsconfig jsx/jsxImportSource; bundler `jsx` options)",
+          "what": "Bun transpiles JSX/TSX natively; the runtime comes from tsconfig or bundler `jsx` options.",
+          "replaces": [
+            "babel @babel/preset-react",
+            "typescript jsx compiler"
+          ],
+          "better": "No Babel or tsc step; automatic, classic and preserve runtimes plus factory/importSource options.",
+          "worse": "1.5 breaking: `jsx` options passed to Bun override tsconfig instead of merging with it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/jsx#configuration",
+          "tags": [
+            "jsx",
+            "tsx",
+            "runtime"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/jsx#configuration"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#jsx-options-you-pass-to-bun-override-tsconfig-json"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:javascript-typescript-jsx",
+          "api": "HTML <script src=\"./app.tsx\"> and JS/TS/JSX imports",
+          "what": "Dev server and bundler load JS, TS, JSX and TSX directly, supporting ESM and CommonJS.",
+          "replaces": [
+            "tsc",
+            "babel-loader",
+            "ts-loader"
+          ],
+          "better": "Run TypeScript and JSX in the browser with no separate compiler or bundler config.",
+          "worse": "Types are stripped, not checked; run `bun check` separately for type errors.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#javascript-typescript-and-jsx",
+          "tags": [
+            "typescript",
+            "jsx",
+            "dev-server"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#javascript-typescript-and-jsx"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "config-plugins",
+      "title": "Dev-server env and framework tooling",
+      "when": "Open when using `import.meta.env` in the dev server or running Vite with Bun; `[serve.static]` plugins/env keys live in bun-config.",
+      "entries": [
+        {
+          "id": "bun-frontend:import.meta.env",
+          "api": "import.meta.env.FOO (dev server)",
+          "what": "Dev server inlines only `import.meta.env.MODE`; `.env.FOO` reads hit an undefined `env`; `bun build` ignores it.",
+          "replaces": [
+            "vite import.meta.env"
+          ],
+          "better": "Vite-style env access in dev; a `define` for `import.meta.env` takes priority over the env option.",
+          "worse": "In 1.5.0 dev server `import.meta.env.FOO` reads a missing `env` object and throws; only MODE is inlined; `bun build` ignores it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#inline-environment-variables",
+          "tags": [
+            "env",
+            "dev-server",
+            "vite"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#inline-environment-variables"
+            },
+            {
+              "type": "runtime",
+              "note": "probe 1.5.0-canary.1 dev server: import.meta.env.FOO rewritten to hmr.importMeta.env.FOO (client importMeta has no env); only import.meta.env.MODE inlined to 'development'; define for import.meta.env works and wins"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend:vite-compat",
+          "api": "bunx --bun vite",
+          "what": "Run Vite's CLI on Bun's runtime with the `--bun` flag; Vite works with Bun unconfigured.",
+          "replaces": [
+            "node vite CLI"
+          ],
+          "better": "Keeps an existing Vite project while using Bun as package manager and runtime.",
+          "worse": "Vite still performs its own transforms and bundling; HTML imports are Bun's lighter alternative.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/ecosystem/vite",
+          "tags": [
+            "vite",
+            "ecosystem"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/ecosystem/vite"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1959 @@
+{
+  "skill": "bun-sql",
+  "title": "Bun.SQL multi-database client",
+  "summary": "Bun's built-in PostgreSQL, MySQL, MariaDB and SQLite client: tagged-template queries, pooling, transactions, COPY streams, LISTEN/NOTIFY, cancellation and transforms.",
+  "description": "Unified SQL client via Bun.SQL / bun:sql: new SQL(url|options), default sql tag from env (DATABASE_URL), postgres:// / mysql:// / mariadb:// / sqlite:// adapters, tagged-template queries, sql()/sql.unsafe()/sql.file()/sql.array()/sql.json() helpers, prepared statements, pooling and timeouts, TLS/auth (checkServerIdentity, channelBinding), transactions/savepoints/distributed transactions, reserved connections, query cancellation, COPY readable()/writable() web streams, LISTEN/NOTIFY, column-name transforms, error classes. Use when a task mentions Bun.SQL, sql``, pg / postgres.js / mysql2 replacement, COPY, LISTEN/NOTIFY, sql.begin, sql.reserve, DATABASE_URL or query cancellation.",
+  "guidance": [
+    "Prefer `sql` tagged templates; use `sql.unsafe()`/`sql.file()` only for trusted SQL text, and pass identifiers through `sql(\"name\")` — never concatenate user input into SQL.",
+    "Queries are lazy and start on `await`/`then`/`.execute()`; call `query.execute()` explicitly when you need to `cancel()` or manage timing, and create/await the query in one place.",
+    "Wrap multi-write operations in `sql.begin(async tx => ...)` and run every query on `tx`; never use `tx` after its callback returns — leaked queries reject with `ERR_*_INVALID_TRANSACTION_STATE`.",
+    "Create one client per process (module scope) and close it with `sql.close()` (or `close({ timeout })`) at shutdown; under `bun --hot`, new clients with identical settings reuse pooled connections.",
+    "PostgreSQL-only features: COPY `readable()`/`writable()` streams, `listen`/`notify`, `reserve()`, distributed transactions, arrays; they reject on SQLite/MySQL. For sync SQLite use `bun:sqlite` instead.",
+    "Pass JS arrays to PostgreSQL array columns directly (1.4.4) or use `sql.array(values, type)` for explicit types; use `sql.json(value)` for JSON numbers/null/booleans and SQLite JSON.",
+    "Set `bigint: true` when BIGINT/int8 values exceed JS safe integers; on SQLite pass Dates as ISO strings; inspect `error.code`/`errno` on `SQL.PostgresError`/`SQL.SQLiteError`/`SQL.MySQLError`.",
+    "Use `transform: SQL.camel` (or custom `{ column: { from, to } }`) to map snake_case columns to camelCase; `from` maps DB->JS names and `to` maps JS->DB names."
+  ],
+  "related": [
+    {
+      "skill": "bun-sqlite",
+      "kind": "see-also",
+      "why": "Synchronous better-sqlite3-style SQLite driver for embedded databases and raw statement control."
+    },
+    {
+      "skill": "bun-backend",
+      "kind": "see-also",
+      "why": "Using Bun.SQL per-process clients, pooling and transactions inside Bun.serve handlers."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "DATABASE_URL and PG*/MYSQL_* variables are loaded from .env by Bun's env handling."
+    },
+    {
+      "skill": "bun-redis",
+      "kind": "see-also",
+      "why": "Sibling built-in client for Redis caching and pub/sub."
+    }
+  ],
+  "references": [
+    {
+      "slug": "client",
+      "title": "Client, adapters, options, TLS & pooling",
+      "when": "When creating a SQL client, choosing an adapter or URL scheme, configuring connection/TLS/pool options, using env vars or --sql-preconnect, hot reload, closing pools, prepared statements, or handling SQL error classes.",
+      "entries": [
+        {
+          "id": "bun-sql:SQL",
+          "api": "new Bun.SQL(connectionString, options?) / new SQL(options?)",
+          "what": "Create a multi-database SQL client; adapter comes from the URL scheme or `adapter` option (PostgreSQL default).",
+          "replaces": [
+            "pg Pool",
+            "mysql2 pool",
+            "postgres.js",
+            "mariadb pool"
+          ],
+          "better": "One API for PostgreSQL, MySQL, MariaDB and SQLite with tagged templates, pooling, TLS and cancellation.",
+          "worse": "Bun-only; not a drop-in for pg/mysql2 internals — result shapes and option names differ.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#database-support",
+          "tags": [
+            "sql",
+            "client",
+            "constructor"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#database-support"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: class SQL with constructor(url, options?), constructor(options?), constructor(url?)"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-sql"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: typeof Bun.SQL === 'function'; new SQL() defaults options.adapter to 'postgres'; cannot be subclassed (TypeError)"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:sql",
+          "api": "import { sql } from \"bun\"; sql`...` / Bun.sql",
+          "what": "Default SQL client from env vars (DATABASE_URL etc.), callable as a tagged-template query function.",
+          "replaces": [
+            "pg default client",
+            "postgres.js default sql"
+          ],
+          "better": "Zero setup from env; same object as `Bun.sql`; `Bun.postgres` remains a deprecated alias.",
+          "worse": "Configured from env/defaults — use `new SQL(url, options)` for explicit settings.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#database-environment-variables",
+          "tags": [
+            "sql",
+            "default",
+            "env"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#database-environment-variables"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: export const sql: SQL; export const postgres: SQL (@deprecated)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: sql === Bun.sql; Bun.postgres === Bun.sql (17 own keys)"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:adapters",
+          "api": "postgres://, postgresql://, mysql://, mysql2://, mariadb://, sqlite://, sqlite:, file://, file:, :memory:",
+          "what": "URL scheme selects the adapter; `adapter: \"postgres\"|\"mysql\"|\"mariadb\"|\"sqlite\"` or `{ filename }` overrides it.",
+          "replaces": [
+            "manual driver selection"
+          ],
+          "better": "One connection-string convention across PostgreSQL, MySQL, MariaDB and SQLite; bare `:memory:` selects SQLite.",
+          "worse": "Unknown schemes (`pg://`, `sqlite3://`) throw; bare `myapp.db` parses as PG host unless `adapter:'sqlite'` or `filename`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#database-support",
+          "tags": [
+            "sql",
+            "adapter",
+            "url"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#database-support"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: 'sqlite:///tmp/x.db' => adapter sqlite; 'myapp.db' => postgres; ':memory:' => sqlite; bad ?mode=bogus throws"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Connection options",
+          "api": "new SQL(url, { hostname, port, username, password, database, path, tls, max, idleTimeout, maxLifetime, connectionTimeout, prepare, bigint, connection, transform, onconnect, onclose })",
+          "what": "PG/MySQL/MariaDB options: credentials, socket path, TLS, pool size, timeouts, prepared statements, callbacks.",
+          "replaces": [
+            "pg Pool config",
+            "mysql2 pool options"
+          ],
+          "better": "camelCase names with deprecated aliases (host, user, pass, db, ssl, idle_timeout, connection_timeout, connectTimeout, max_lifetime).",
+          "worse": "`prepare: false` is PostgreSQL-only (MySQL throws, MariaDB ignores); `connection` startup params are PostgreSQL-only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#postgresql-and-mysql-options",
+          "tags": [
+            "sql",
+            "options",
+            "pool",
+            "tls"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#postgresql-and-mysql-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: PostgresOrMySQLOptions fields incl. deprecated aliases; foundRows/channelBinding/prepare"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new SQL('postgres://u:p@localhost:5432/db').options shows hostname, port, username, database, tls, prepare:true, allowPublicKeyRetrieval:false, foundRows:false, channelBinding:'disable', max:10"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:SQLite options",
+          "api": "new SQL({ adapter: \"sqlite\", filename, readonly?, create?, readwrite?, strict?, safeIntegers?, bigint?, transform? })",
+          "what": "SQLite adapter options: filename/`:memory:`, access flags, strict, safeIntegers/bigint, transform, callbacks.",
+          "replaces": [
+            "better-sqlite3 async wrappers",
+            "sqlite3 driver"
+          ],
+          "better": "Same tagged-template API and transactions over SQLite; synchronous execution hidden behind promises; `sqlite://path` and `file:path` URLs.",
+          "worse": "Single connection (no pooling); no Date parameters; multi-statement queries return only the first result; invalid ?mode throws.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#sqlite-options",
+          "tags": [
+            "sql",
+            "sqlite",
+            "options"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#sqlite-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: SQLiteOptions extends DatabaseOptions {filename?, url?, bigint?, transform?, onconnect?, onclose?}"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: {adapter:'sqlite', filename:':memory:'} works; sqlite://...db?mode=ro sets options.readonly true"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:options property",
+          "api": "sql.options",
+          "what": "Resolved client config object (adapter, host/port, user, database, tls, prepare, timeouts, max).",
+          "replaces": [
+            "postgres.js sql.options"
+          ],
+          "better": "Inspect effective configuration after URL parsing, env resolution and defaults.",
+          "worse": "Shape varies by adapter and includes resolved defaults; treat as read-only diagnostics.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#connection-options",
+          "tags": [
+            "sql",
+            "options",
+            "diagnostics"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#connection-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1194: options: SQL.Options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: sql.options printed {adapter:'sqlite', filename:':memory:'} for SQLite and resolved host/port/prepare/tls fields for a postgres URL"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:TLS and SSL modes",
+          "api": "tls: false | \"disable\" | \"allow\" | \"prefer\" | \"require\" | \"verify-ca\" | \"verify-full\" | TLSOptions | Bun.file(\"ca.pem\")",
+          "what": "TLS config: boolean, SSL mode string, TLSOptions (ca/key/cert), or a Bun.file CA bundle (implies verify-full).",
+          "replaces": [
+            "pg ssl option",
+            "mysql2 ssl option"
+          ],
+          "better": "Postgres-style SSL modes plus custom CA via Bun.file; `tls: Bun.file('ca.pem')` verifies certificate and hostname.",
+          "worse": "`rejectUnauthorized: false` skips hostname checks (and checkServerIdentity); modes are interpreted per adapter.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#ssl-modes-overview",
+          "tags": [
+            "sql",
+            "tls",
+            "ssl",
+            "auth"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#ssl-modes-overview"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#custom-ca-certificates"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: tls/ssl accept BunFile | TLSOptions | boolean | SSL mode strings; ca: Bun.file('./ca.pem')"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-sql-and-sqlite"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:checkServerIdentity",
+          "api": "tls: { checkServerIdentity(hostname: string, cert: PeerCertificate) }",
+          "what": "Custom synchronous certificate identity check for PostgreSQL/MySQL/MariaDB; undefined accepts, Error rejects.",
+          "replaces": [
+            "node:tls checkServerIdentity with driver TLS options"
+          ],
+          "better": "New in 1.4.4; same semantics as node:tls; returning an Error upgrades the SSL mode to verify-full.",
+          "worse": "Must be synchronous; not called when `rejectUnauthorized: false`; does not apply to SQLite.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#checking-the-server-s-identity",
+          "tags": [
+            "sql",
+            "tls",
+            "security",
+            "verification"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#checking-the-server-s-identity"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#new-bun-sql-connection-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 298: checkServerIdentity?: ConnectionOptions['checkServerIdentity']"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:channelBinding",
+          "api": "channelBinding: \"disable\" | \"prefer\" | \"require\" (also ?channel_binding=, PGCHANNELBINDING)",
+          "what": "SCRAM-SHA-256-PLUS channel binding for PostgreSQL authentication; default 'disable'.",
+          "replaces": [
+            "pg channel_binding option"
+          ],
+          "better": "New in 1.4.4; binds SCRAM auth to the TLS channel when the server supports SCRAM-SHA-256-PLUS.",
+          "worse": "PostgreSQL SCRAM only; 'require' fails unless the connection uses TLS with channel binding support.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#channel-binding",
+          "tags": [
+            "sql",
+            "auth",
+            "tls",
+            "postgres"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#channel-binding"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#new-bun-sql-connection-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 739: channelBinding?: 'disable' | 'prefer' | 'require'"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: postgres URL options.channelBinding === 'disable' by default"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:foundRows",
+          "api": "foundRows: true (also ?foundRows=)",
+          "what": "MySQL/MariaDB: report matched (found) rows instead of changed rows in UPDATE affectedRows.",
+          "replaces": [
+            "mysql2 CLIENT_FOUND_ROWS flag"
+          ],
+          "better": "New in 1.4.4; lets MySQL RETURN matched-row counts like PostgreSQL.",
+          "worse": "MySQL/MariaDB only; default false reports 0 for UPDATEs that set identical values.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#mysql-options",
+          "tags": [
+            "sql",
+            "mysql",
+            "options"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#mysql-options"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#new-bun-sql-connection-options"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 717: foundRows?: boolean; default false, ?foundRows= URL param"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:allowPublicKeyRetrieval",
+          "api": "allowPublicKeyRetrieval: true",
+          "what": "MySQL: allow RSA public-key retrieval for caching_sha2_password over non-TLS connections; default false.",
+          "replaces": [
+            "mysql2 allowPublicKeyRetrieval"
+          ],
+          "better": "Explicit opt-in that avoids ERR_MYSQL_PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED without disabling TLS.",
+          "worse": "Off by default; prefer TLS or a unix socket; MySQL/MariaDB only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#mysql-options",
+          "tags": [
+            "sql",
+            "mysql",
+            "auth",
+            "options"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#mysql-options"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#authentication"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 706: allowPublicKeyRetrieval?: boolean (MySQL only, default false)"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Authentication",
+          "api": "PostgreSQL: SCRAM-SHA-256(-PLUS), MD5, cleartext; MySQL: mysql_native_password, caching_sha2_password, sha256_password",
+          "what": "Supported database authentication methods per adapter, with TLS or unix socket for password exchange.",
+          "replaces": [
+            "pg auth stacks",
+            "mysql2 auth plugins"
+          ],
+          "better": "Built-in support for PostgreSQL SCRAM and MySQL 8 SHA-2 plugins, including SCRAM-SHA-256-PLUS via channel binding.",
+          "worse": "GSSAPI auth and streaming replication are not implemented.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#authentication",
+          "tags": [
+            "sql",
+            "auth",
+            "postgres",
+            "mysql"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#authentication"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#database-specific-features"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Environment variables",
+          "api": "DATABASE_URL, POSTGRES_URL/PGURL/PG_URL, MYSQL_URL, MARIADB_URL, SQLITE_URL, PG*/MYSQL_*/MARIADB_*",
+          "what": "Env vars for the default `sql` client: DATABASE_URL, POSTGRES_URL/PGURL, MYSQL_URL, MARIADB_URL, SQLITE_URL, PG*.",
+          "replaces": [
+            "dotenv + pg config glue",
+            "postgres.js env loading"
+          ],
+          "better": "Works with standard PG/MySQL variables; PGDATABASE/MYSQL_DATABASE/MARIADB_DATABASE field vars outrank the URL database.",
+          "worse": "`PASSWORD` env var is no longer read (use PGPASSWORD/MYSQL_PASSWORD); MYSQL_*/MARIADB_* vars don't select the MySQL adapter by themselves.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#database-environment-variables",
+          "tags": [
+            "sql",
+            "env",
+            "config",
+            "connection"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#database-environment-variables"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#precedence"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-sql-and-sqlite"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: new SQL() without args defaults options.adapter to 'postgres', hostname 'localhost'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:URL query parameters",
+          "api": "?sslmode=require&connect_timeout=5&max=10&path=/var/run/pg.sock&channel_binding=require&sslcert=client.crt",
+          "what": "URL params: TLS mode, timeouts, max pool size, prepare, path/socket, channel_binding, foundRows, libpq params.",
+          "replaces": [
+            "libpq connection URIs"
+          ],
+          "better": "libpq-compatible params (host, port, user, password, dbname, sslrootcert, sslcert, sslkey, sslpassword) work directly in URLs.",
+          "worse": "libpq options keepalives and target_session_attrs are not supported.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#connection-url-parameters",
+          "tags": [
+            "sql",
+            "url",
+            "config",
+            "libpq"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#connection-url-parameters"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#new-bun-sql-connection-options"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:--sql-preconnect",
+          "api": "bun --sql-preconnect ./app.ts",
+          "what": "Preconnect the default SQL client at startup when a supported DATABASE_URL is set; failures don't crash.",
+          "replaces": [
+            "lazy first-query connection latency"
+          ],
+          "better": "Removes first-query connection/handshake latency for PostgreSQL/MySQL/MariaDB.",
+          "worse": "Only preconnects the default client; SQLite and explicitly created clients are unaffected.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#runtime-preconnection",
+          "tags": [
+            "sql",
+            "cli",
+            "preconnect",
+            "startup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#runtime-preconnection"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --help lists '--sql-preconnect  Preconnect to PostgreSQL at startup'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Connection pooling",
+          "api": "max (default 10), idleTimeout, maxLifetime, connectionTimeout (default 30 s)",
+          "what": "Lazy pool: max (default 10), idleTimeout, maxLifetime, connectionTimeout (30 s); retries one extra connection.",
+          "replaces": [
+            "pg-pool",
+            "mysql2 connection pool",
+            "generic-pool"
+          ],
+          "better": "Queuing, oldest-waiting-first dispatch, idle and max-lifetime eviction, and exponential backoff built into the client.",
+          "worse": "PostgreSQL/MySQL/MariaDB only — SQLite uses a single connection; timeouts are in seconds, not milliseconds.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#connection-pooling",
+          "tags": [
+            "sql",
+            "pool",
+            "timeouts",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#connection-pooling"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#timeouts"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: max?, idleTimeout?, maxLifetime?, connectionTimeout? plus deprecated aliases"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Hot reloading connection reuse",
+          "api": "bun --hot + new SQL(sameOptions)",
+          "what": "Under `bun --hot`, a new SQL client with the same settings reuses pooled connections instead of reconnecting.",
+          "replaces": [
+            "manual pool re-use across dev-server reloads"
+          ],
+          "better": "New in 1.4.4; keeps TLS handshakes and session state; onconnect runs again for the new client.",
+          "worse": "Changed settings open new connections (old kept one reload); LISTEN subscriptions persist — unlisten/keep on globalThis before re-subscribe.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#hot-reloading",
+          "tags": [
+            "sql",
+            "hot",
+            "dev",
+            "pool"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#hot-reloading"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#bun-hot-reuses-database-connections"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: connection reuse/hot-reload behavior documented in option comments"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:close",
+          "api": "sql.close(options?: { timeout?: number }): Promise<void>; sql.end(...) alias",
+          "what": "Close the pool, waiting for earlier queries; later ones reject ERR_*_CONNECTION_CLOSED; timeout in seconds.",
+          "replaces": [
+            "pg pool.end()",
+            "mysql2 pool.end()"
+          ],
+          "better": "`{ timeout: 0 }` closes immediately; `{ timeout: N }` bounds the wait; repeated calls are idempotent; `end()` alias.",
+          "worse": "Shortest timeout across calls wins; queries awaited in the same tick as close() reject because queries start in a microtask.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#closing-the-pool",
+          "tags": [
+            "sql",
+            "close",
+            "shutdown",
+            "pool"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#closing-the-pool"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts lines 1256/1268: close(options?) and end(options?) alias"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: after sql.close() a query rejects ERR_SQLITE_CONNECTION_CLOSED 'Connection closed'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:connect and flush",
+          "api": "sql.connect(): Promise<SQL>; sql.flush(): void",
+          "what": "connect() opens/waits for a connection and resolves the client; flush() flushes pending work (no-op on SQLite).",
+          "replaces": [
+            "eager driver connection setup"
+          ],
+          "better": "Explicit warm-up of the connection before first request; flush() is a no-op on SQLite where queries run synchronously.",
+          "worse": "Not shown in the docs page — types/runtime only; connect() returns the same client object.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql",
+          "tags": [
+            "sql",
+            "connect",
+            "lifecycle"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts lines 1235/1279: connect(): Promise<SQL>; flush(): void ('Does nothing on SQLite')"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: sql.connect() resolves to the same client (=== db); sql.flush() returns undefined"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Error classes",
+          "api": "SQL.SQLError, SQL.PostgresError, SQL.MySQLError, SQL.SQLiteError",
+          "what": "SQLError base; PostgresError (detail/hint), MySQLError (sqlState), SQLiteError (code/errno/byteOffset).",
+          "replaces": [
+            "pg DatabaseError",
+            "mysql2 error types",
+            "better-sqlite3 SqliteError"
+          ],
+          "better": "Adapter-specific classes let code branch on `instanceof SQL.PostgresError`, `errno` (SQLSTATE) or `sqlState`.",
+          "worse": "Some failures are plain Error/TypeError/SyntaxError (TLS certs, bad arguments, misused SQL helpers) — not SQLError.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#error-classes",
+          "tags": [
+            "sql",
+            "errors",
+            "postgres",
+            "mysql",
+            "sqlite"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#error-classes"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: namespace SQL { SQLError, PostgresError, MySQLError, SQLiteError }"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQL.SQLError, SQL.PostgresError, SQL.SQLiteError, SQL.MySQLError are exported statics; readonly SQLite write rejected with code SQLITE_READONLY"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Prepared statements",
+          "api": "prepare: true (PostgreSQL default), LRU cache 1024 PostgreSQL / 256 MySQL+MariaDB",
+          "what": "Server-side prepared statements with shared LRU cache (1024 PG, 256 MySQL/MariaDB); PostgreSQL auto re-prepares.",
+          "replaces": [
+            "manual pg prepared statement caches"
+          ],
+          "better": "Automatic caching, eviction and re-prepare for parameterized tagged templates; no user-managed statement names.",
+          "worse": "`prepare: false` is PostgreSQL-only (MySQL throws, MariaDB ignores); unnamed extended-protocol queries are still parsed per execution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#prepared-statements",
+          "tags": [
+            "sql",
+            "prepared",
+            "cache",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#prepared-statements"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: prepare?: boolean (PostgreSQL only, default true)"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Connection callbacks",
+          "api": "onconnect(err?), onclose(err?)",
+          "what": "Callbacks invoked when a pooled connection opens (onconnect) or closes (onclose).",
+          "replaces": [
+            "pg pool 'connect'/'remove' events"
+          ],
+          "better": "Per-connection lifecycle hooks; run again for new connections and after `--hot` takeover.",
+          "worse": "SQLite: onconnect may receive a database open error; onclose receives an Error 'Connection closed' instead of a clean-close signal.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#connection-callbacks",
+          "tags": [
+            "sql",
+            "callbacks",
+            "lifecycle",
+            "pool"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#connection-callbacks"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: SQLiteOptions/PostgresOrMySQLOptions include onconnect?, onclose?"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite onconnect called with null; onclose called with Error 'Connection closed'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Dynamic passwords",
+          "api": "password: () => string | Promise<string>",
+          "what": "Pass a sync or async function returning the password so credentials are resolved when a connection is opened.",
+          "replaces": [
+            "pre-fetching rotating DB tokens manually"
+          ],
+          "better": "Supports secret managers and short-lived IAM/token passwords without rebuilding the client or URL.",
+          "worse": "Called per new connection/reconnect, so keep it fast and cache upstream secrets.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#dynamic-passwords",
+          "tags": [
+            "sql",
+            "auth",
+            "password",
+            "secrets"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#dynamic-passwords"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: password?: string | (() => MaybePromise<string>)"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:SQLite specifics",
+          "api": "SQLite adapter: placeholders ? ?1 $1 :name $name @name; PRAGMA via sql`...`; single connection",
+          "what": "SQLite adapter: sync behind promises, single connection, ?/:name placeholders, PRAGMA via tagged template.",
+          "replaces": [
+            "async wrappers around better-sqlite3"
+          ],
+          "better": "Same Bun.SQL API over embedded SQLite files or :memory:, with new SQL({ adapter: 'sqlite', filename }) and sqlite:// URLs.",
+          "worse": "No Date params; no reserve(), LISTEN/NOTIFY, COPY streams or distributed transactions; multi-statement returns only first result.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#sqlite-specific-features",
+          "tags": [
+            "sql",
+            "sqlite",
+            "pragmas",
+            "placeholders"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#sqlite-specific-features"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: Date param on SQLite threw 'Binding expected string, TypedArray, boolean, number, bigint or null'; reserve/listen/notify/readable/writable rejected with 'not supported by this adapter'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "queries",
+      "title": "Queries, helpers, results & transforms",
+      "when": "When writing tagged-template queries, using sql()/unsafe()/file()/array()/json() helpers, controlling query execution or cancellation, reading values/raw/result metadata, transforming column names, or handling parameters, bigint and dates.",
+      "entries": [
+        {
+          "id": "bun-sql:Tagged template queries",
+          "api": "sql`SELECT * FROM users WHERE id = ${id}`",
+          "what": "Tagged-template query: interpolated values bind as parameters; returns a lazy Promise-like SQL.Query.",
+          "replaces": [
+            "pg pool.query with $1 placeholders",
+            "postgres.js sql``"
+          ],
+          "better": "No manual $1/$2 placeholders; nested sql`` fragments compose safely; lazy until awaited or executed.",
+          "worse": "Only sql`` templates parameterize — sql.unsafe() and string concatenation do not; queries start on await/then/execute().",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#features",
+          "tags": [
+            "sql",
+            "query",
+            "tagged-template"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#features"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: SQL callable as tagged template <T>(strings, ...values): SQL.Query<T>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql`SELECT ${1} AS x` resolved to rows; lazy until awaited"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:sql() insert/update helper",
+          "api": "sql(object) / sql(objects) / sql(object, \"col1\", \"col2\")",
+          "what": "Build INSERT/UPDATE column lists and VALUES from a row object, array of rows (bulk insert) or selected columns.",
+          "replaces": [
+            "manual INSERT column building",
+            "pg-format helpers"
+          ],
+          "better": "Generates multi-row bulk inserts, chooses columns from the union of keys, and maps JS keys through transforms automatically.",
+          "worse": "Only valid for INSERT, UPDATE and IN commands — using it in SELECT throws SyntaxError.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#inserting-data",
+          "tags": [
+            "sql",
+            "insert",
+            "bulk",
+            "helper"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#inserting-data"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#bulk-insert"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: sql({name:'Ada', age:36}) in INSERT/UPDATE worked on SQLite; sql([{id:1},{id:2}],'id') in SELECT threw SyntaxError 'Helpers are only allowed for INSERT, UPDATE and IN commands'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:sql(identifier) helper",
+          "api": "sql`SELECT * FROM ${sql(\"users\")}`",
+          "what": "Insert a trusted identifier (table/column name) safely quoted for the target adapter.",
+          "replaces": [
+            "pg-format %I identifier escaping"
+          ],
+          "better": "Quotes identifiers per adapter — the supported way to build dynamic table/column names.",
+          "worse": "Still accepts only trusted strings; never pass user input. In SELECT it is the identifier form, not a value binding.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#dynamic-table-names",
+          "tags": [
+            "sql",
+            "identifier",
+            "dynamic",
+            "helper"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#dynamic-table-names"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: sql`SELECT COUNT(*) c FROM ${db('t')}` worked on SQLite"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:sql(list) IN helper",
+          "api": "sql([1, 2, 3]) / sql(rows, \"id\") in WHERE ... IN ${...}",
+          "what": "Expand a JS array or a row column into a bound IN list: sql([...]) / sql(rows, \"id\"); also for dynamic SET clauses.",
+          "replaces": [
+            "manual placeholder list generation"
+          ],
+          "better": "Safe multi-value IN lists without string building; empty list becomes IN (NULL) on PG/MySQL so NOT IN matches nothing.",
+          "worse": "SQLite empty list becomes `IN ()`, so `NOT IN ()` matches every row; values must be bindable scalars.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#dynamic-values-and-where-in",
+          "tags": [
+            "sql",
+            "in",
+            "helper",
+            "dynamic"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#dynamic-values-and-where-in"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: sql`SELECT * FROM t WHERE id IN ${sql([1,2])}` and `WHERE id IN ${sql([1,2])}` worked on SQLite"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:SQL fragments",
+          "api": "sql`... ${sql`inner ${x}`} ...` and `${[fragments]}` arrays",
+          "what": "Compose reusable SQL fragments from nested templates and arrays of fragments; each value stays parameterized.",
+          "replaces": [
+            "query-builder composition",
+            "manual where-clause string joins"
+          ],
+          "better": "Fragments nest without losing parameter binding; arrays of fragments expand in place for optional conditions and SET clauses.",
+          "worse": "Only sql`` template results compose — plain strings passed to sql.unsafe() bypass binding.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#sql-fragments",
+          "tags": [
+            "sql",
+            "fragments",
+            "composition",
+            "query-builder"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#sql-fragments"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#conditional-queries"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: nested sql`...` and array of fragments interpolated into a SQLite query produced bound params"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:sql.json",
+          "api": "sql.json(value)",
+          "what": "Wrap a value as JSON (numbers, booleans, JSON null, SQLite objects/arrays, JSON strings sent as-is).",
+          "replaces": [
+            "manual JSON.stringify for JSON columns"
+          ],
+          "better": "New in 1.4.4; every adapter; sql.json(null) stores JSON null (not SQL NULL); plain objects/arrays are sent as JSON automatically.",
+          "worse": "Use sql.json for JSON number/boolean/null, SQLite objects/arrays and JSON strings on MySQL/MariaDB/SQLite/prepare:false PostgreSQL.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#sql-json",
+          "tags": [
+            "sql",
+            "json",
+            "parameters",
+            "helper"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#sql-json"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#sql-json"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1366: json(value: unknown): SQLJSONParameter | string | undefined"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql.json({a:1}) stored '{\"a\":1}'; sql.json(null) => 'null'; sql.json(42) => '42'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:sql.array",
+          "api": "sql.array(values, typeNameOrTypeID?)",
+          "what": "PostgreSQL array helper: bind a JS array/TypedArray as an array parameter with optional element type name or OID.",
+          "replaces": [
+            "pg array literal formatting",
+            "pg-promise array helpers"
+          ],
+          "better": "New in 1.4.4: pass JS arrays to PG array columns; optional type ('INT', 'JSONB') or inference; null stays SQL NULL.",
+          "worse": "PostgreSQL only (SQLite throws 'SQLite doesn't support arrays'); 1.5: sql.array() no longer casts to JSON[] without a type argument.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#sql-array-helper",
+          "tags": [
+            "sql",
+            "postgres",
+            "array",
+            "parameters"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#sql-array-helper"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#pass-javascript-arrays-to-postgresql-array-columns"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-sql-and-sqlite"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1347: array(values, typeNameOrTypeID?: number | ArrayType): SQLArrayParameter"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql.array([1,2]) threw 'SQLite doesn't support arrays'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:sql.unsafe",
+          "api": "sql.unsafe<T>(query: string, values?: any[] | Record<string, any>): SQL.Query<T>",
+          "what": "Run a raw SQL string with positional or named native placeholders.",
+          "replaces": [
+            "pg pool.query(text, values)",
+            "mysql2 query(text, values)"
+          ],
+          "better": "Escape hatch for dynamic SQL text and native placeholders; accepts positional arrays or named objects (with/without prefix on SQLite).",
+          "worse": "No template parsing; nested unsafe with params can't follow other params on PG (SyntaxError); SQLite multi-statement returns first result.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#unsafe-queries",
+          "tags": [
+            "sql",
+            "unsafe",
+            "raw",
+            "parameters"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#unsafe-queries"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1572: unsafe<T>(string, values?: any[] | Record<string, any>): SQL.Query<T>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite unsafe('SELECT * FROM t WHERE id = ?', [1]) and named {id:1}/{$id:1} worked; multi-statement returned first result"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:sql.file",
+          "api": "sql.file<T>(filename: string, values?: any[] | Record<string, any>): SQL.Query<T>",
+          "what": "Execute SQL from a file with positional or named parameters; the query is lazy.",
+          "replaces": [
+            "fs.readFile + pool.query SQL scripts"
+          ],
+          "better": "Loads a .sql file directly, supports params and multiple statements.",
+          "worse": "On SQLite multi-command files without params still resolve to one result; PostgreSQL/MySQL simple multi-statement rules apply.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#queries-in-files",
+          "tags": [
+            "sql",
+            "file",
+            "query"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#queries-in-files"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1587: file<T>(filename, values?): SQL.Query<T>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: sql.file('/tmp/sqltest/q.sql', [1]) and named {id:1}/{':id':1} worked on SQLite"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Query.simple",
+          "api": "query.simple(): SQL.Query<T>",
+          "what": "Use the simple query protocol for the statement: multiple ;-separated statements allowed, but no parameters.",
+          "replaces": [
+            "pg simple query for multi-statement SQL"
+          ],
+          "better": "PostgreSQL/MySQL return an array of results, one per statement; useful for scripts and CALL/multiple result sets.",
+          "worse": "Cannot combine with bound parameters (SQLite threw 'SQLite query expected 1 values, received 2'); SQLite returns only the first result.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#sql-simple",
+          "tags": [
+            "sql",
+            "simple",
+            "multi-statement"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#sql-simple"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 958: simple(): Query<T>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql`SELECT 1 a; SELECT 2 b`.simple() returned one result [{a:1}]; simple with params threw"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Query.execute",
+          "api": "query.execute(): SQL.Query<T>",
+          "what": "Explicitly start a lazy query (same effect as awaiting it) and return the query for cancellation or inspection.",
+          "replaces": [
+            "pg client.query() eager execution"
+          ],
+          "better": "Gives a handle to cancel a running/unsent query or apply timeouts; needed when not awaiting immediately.",
+          "worse": "Started queries reject as unhandled if not awaited (attach await/catch); after execute() on SQLite, .values()/.raw() cannot change format.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#execute-and-cancelling-queries",
+          "tags": [
+            "sql",
+            "query",
+            "lazy",
+            "execute"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#execute-and-cancelling-queries"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#unhandled-rejections"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1001: execute(): Query<T>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: q.execute() started query and returned q; subsequent await resolved rows"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Query.cancel",
+          "api": "query.cancel(): SQL.Query<T>; query.active; query.cancelled",
+          "what": "Cancel a query: unsent rejects ERR_*_QUERY_CANCELLED; running PostgreSQL queries get a server cancel request.",
+          "replaces": [
+            "pg client cancel / separate cancel client",
+            "mysql query timeout kill"
+          ],
+          "better": "New in 1.4.4: PG server-side cancel via second connection (SQLSTATE 57014); `active`/`cancelled` booleans track state.",
+          "worse": "MySQL running queries run to completion; SQLite only cancels unstarted queries; PG cancel stops whatever is running on that connection.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#execute-and-cancelling-queries",
+          "tags": [
+            "sql",
+            "cancel",
+            "postgres",
+            "query"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#execute-and-cancelling-queries"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#query-cancel-cancels-a-running-postgresql-query"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: cancel(): Query<T>; active: boolean; cancelled: boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite q.cancel() before start => promise rejected ERR_SQLITE_QUERY_CANCELLED 'Query cancelled', cancelled:true, active:false"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Query.values",
+          "api": "query.values(): SQL.Query<T>",
+          "what": "Return each row as an array of values instead of an object keyed by column name.",
+          "replaces": [
+            "pg rowMode: 'array'"
+          ],
+          "better": "Avoids per-row object creation and preserves duplicate column names.",
+          "worse": "Columns are positional; must call before the query starts (after execute() it has no effect on SQLite).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#sql-values-format",
+          "tags": [
+            "sql",
+            "values",
+            "query",
+            "rows"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#sql-values-format"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1025: values(): Query<T>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql`SELECT 1 a, 2 b`.values() resolved [[1,2]]"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Query.raw",
+          "api": "query.raw(): SQL.Query<T>",
+          "what": "Return rows as arrays of raw driver values: Buffer on PostgreSQL/MySQL, Uint8Array on SQLite.",
+          "replaces": [
+            "pg types: { getTypeParser: () => String }"
+          ],
+          "better": "Bypasses type parsing for binary/exact values; works with binary result formats.",
+          "worse": "No JS type decoding — integers/text may come back as binary buffers; call before the query starts.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#sql-raw-format",
+          "tags": [
+            "sql",
+            "raw",
+            "binary",
+            "query"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#sql-raw-format"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1017: raw(): Query<T>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql`SELECT 1`.raw() resolved [[Uint8Array]]"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Result metadata",
+          "api": "result.count, affectedRows, lastInsertRowid, command; 1.4.4: columns, statement",
+          "what": "Result fields: count, affectedRows, lastInsertRowid, command, and (1.4.4) columns/statement metadata.",
+          "replaces": [
+            "pg result.rowCount/command",
+            "mysql2 ResultSetHeader"
+          ],
+          "better": "1.5: affectedRows is a number; 1.5 decodes PG array types like uuid[] as JS arrays; metadata fields are attached to the rows array.",
+          "worse": "count/command/lastInsertRowid/affectedRows are enumerable; columns/statement are non-enumerable; multi-statement results are a plain array.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#result-metadata",
+          "tags": [
+            "sql",
+            "result",
+            "metadata",
+            "affectedRows"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#result-metadata"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#new-in-bun-sql-and-bun-sqlite"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-sql-and-sqlite"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: ResultMetadata {count, affectedRows, lastInsertRowid, command, columns, statement}"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite INSERT result metadata count:1, affectedRows:1, lastInsertRowid:1, command:'INSERT', columns:null, statement:null"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Column metadata",
+          "api": "result.columns: {name, type, table, number?, length?, flags?}[]; result.statement: {string, types, columns}",
+          "what": "New in 1.4.4: per-column metadata (name, type, table, ordinal, length, flags) and the statement text/types.",
+          "replaces": [
+            "pg result.fields",
+            "mysql2 field packets"
+          ],
+          "better": "Inspect result column types and source tables directly on the result; null when adapter provides none (SQLite).",
+          "worse": "Non-enumerable properties; null when the adapter/statement provides no columns (SQLite returns null).",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#column-metadata",
+          "tags": [
+            "sql",
+            "columns",
+            "metadata",
+            "result"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#column-metadata"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#new-in-bun-sql-and-bun-sqlite"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: ResultColumn {name,type,table,number?,length?,flags?}; ResultStatement {string,types,columns}"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite query result.columns === null and result.statement === null"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:transform option",
+          "api": "new SQL(url, { transform: SQL.camel }) or transform: { column: { from, to } }",
+          "what": "New in 1.4.4: map DB/JS column names for results and sql(object); `from` maps DB->JS, `to` maps JS->DB.",
+          "replaces": [
+            "manual snake_case/camelCase row mappers"
+          ],
+          "better": "Presets SQL.camel/pascal/kebab; custom {column:{from,to}}; presets stay stable across --hot reloads.",
+          "worse": "Only column names are transformed — no value or row transforms; new function identities count as changed settings under --hot.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#column-name-transforms",
+          "tags": [
+            "sql",
+            "transform",
+            "camelCase",
+            "columns"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#column-name-transforms"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#column-name-transforms-in-bun-sql"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: Transform / NameTransform {column:{from,to}, undefined?}; SQL.camel/pascal/kebab statics"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: {adapter:'sqlite', transform: SQL.camel} mapped DB first_name -> JS firstName and sql({firstName:'Ada'}) -> first_name; custom {column:{from,to}} worked"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Transform helpers",
+          "api": "SQL.camel, SQL.pascal, SQL.kebab, SQL.toCamel/fromCamel, SQL.toPascal/fromPascal, SQL.toKebab/fromKebab",
+          "what": "Static presets and name-conversion functions exported on SQL for building transforms.",
+          "replaces": [
+            "change-case / lodash camelCase helpers for DB columns"
+          ],
+          "better": "No extra dependency: SQL.camel converts first_name <-> firstName for queries and sql() helpers; SQL.toCamel('first_name') === 'firstName'.",
+          "worse": "Only case conversion; toKebab turns first_name into 'first-name' but leaves 'firstName' unchanged (no camelCase splitting).",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#column-name-transforms",
+          "tags": [
+            "sql",
+            "transform",
+            "helpers",
+            "camelCase"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#column-name-transforms"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: static camel, pascal, kebab, toCamel, toPascal, toKebab, fromCamel, fromPascal, fromKebab"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: toCamel('first_name')='firstName'; fromCamel('firstName')='first_name'; toPascal('first_name')='FirstName'; toKebab('first_name')='first-name', toKebab('firstName')='firstName'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Parameters and types",
+          "api": "sql`... ${value}` parameter binding (string, number, bigint, boolean, null, Date, arrays, objects, TypedArray, sql.json)",
+          "what": "JS to parameter mapping: scalars, Dates on PG/MySQL, arrays/objects as JSON, TypedArrays as bytea/BLOB.",
+          "replaces": [
+            "pg parameter serialization",
+            "mysql2 value escaping"
+          ],
+          "better": "Automatic JSON for objects, TypedArray binding and sql.json()/sql.array() for control; booleans/numbers map sensibly.",
+          "worse": "SQLite rejects Date and bare arrays ('Binding expected string, TypedArray, boolean, number, bigint or null'); objects sent as JSON.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#parameter-types",
+          "tags": [
+            "sql",
+            "parameters",
+            "types",
+            "dates"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#parameter-types"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql`SELECT ${undefined}` => NULL, ${true} => 1, ${10n} => 10, Uint8Array ok; ${[1,2,3]} and new Date() threw TypeError"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:When Bun reads parameters",
+          "api": "lazy parameter capture at send time (await/execute)",
+          "what": "Bun reads tagged-template parameters when the query is sent, not when the template is evaluated.",
+          "replaces": [
+            "manual defensive copies before async query execution"
+          ],
+          "better": "Lets you build lazy queries while values are still being prepared — but only mutate safe values before send.",
+          "worse": "Mutating a TypedArray/Buffer/ArrayBuffer/Date/sql(object) before the query settles changes what is sent; copy with .slice() first.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#when-bun-reads-parameters",
+          "tags": [
+            "sql",
+            "parameters",
+            "lazy",
+            "caveat"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#when-bun-reads-parameters"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:bigint option",
+          "api": "bigint: true",
+          "what": "Return 64-bit BIGINT/int8 columns as JS BigInt instead of strings; SQLite maps it to safeIntegers.",
+          "replaces": [
+            "pg types int8 parser",
+            "mysql2 supportBigNumbers"
+          ],
+          "better": "Avoids stringifying int8 (PostgreSQL default) and preserves precision; lastInsertRowid returns bigint on SQLite.",
+          "worse": "Default false: PostgreSQL int8 arrives as strings, MySQL BIGINT may be number/string; enabling changes result types everywhere.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#numbers-and-bigint",
+          "tags": [
+            "sql",
+            "bigint",
+            "numbers",
+            "int8"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#numbers-and-bigint"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#bigint-instead-of-strings"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite {adapter:'sqlite', bigint:true} returned 9007199254741093n (typeof bigint) and lastInsertRowid bigint"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Dates and time zones",
+          "api": "Date parameters and timestamp/date/timestamptz results",
+          "what": "Date binding and decoding per adapter: timestamp/DATETIME as UTC, timestamptz everywhere, date at UTC midnight.",
+          "replaces": [
+            "pg/mysql2 date parsing differences"
+          ],
+          "better": "Consistent UTC decoding across adapters, avoiding local-time shifts for timestamp/DATETIME and date columns.",
+          "worse": "Differs from pg/postgres.js/mysql2/mariadb local-time behavior; SQLite has no Date parameters (pass ISO string or epoch number).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#dates-and-time-zones",
+          "tags": [
+            "sql",
+            "dates",
+            "timezone",
+            "types"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#dates-and-time-zones"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-sql-and-sqlite"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite binding new Date() threw TypeError 'Binding expected string, TypedArray, boolean, number, bigint or null'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Unhandled rejections",
+          "api": "query.execute() / unawaited SQL.Query rejection behavior",
+          "what": "Rules for queries that were started (execute() or then) and reject without an attached handler.",
+          "replaces": [
+            "floating pg client.query() promise leaks"
+          ],
+          "better": "Explicitly documented behavior so fire-and-forget queries do not silently vanish after execute().",
+          "worse": "A started query that rejects later (connect error, cancel, close timeout) can surface as an unhandled rejection — always await or .catch().",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#unhandled-rejections",
+          "tags": [
+            "sql",
+            "errors",
+            "promises",
+            "caveat"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#unhandled-rejections"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts lines 911-917: failure of a query only started with execute() documented"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "transactions",
+      "title": "Transactions, savepoints, distributed transactions & reserved connections",
+      "when": "When wrapping work in sql.begin/transaction, using tx.savepoint, two-phase distributed transactions, or reserving a dedicated pooled connection with sql.reserve.",
+      "entries": [
+        {
+          "id": "bun-sql:begin",
+          "api": "sql.begin(fn) / sql.begin(\"read write\", fn); alias sql.transaction",
+          "what": "Run a callback inside BEGIN...COMMIT, rolling back on throw; reserves a connection and passes a scoped `tx` client.",
+          "replaces": [
+            "pg BEGIN/COMMIT boilerplate",
+            "mysql2 getConnection + beginTransaction"
+          ],
+          "better": "Scoped tx client, array results pipeline, callback return value; SQLite nested begins become savepoints.",
+          "worse": "MySQL DDL commits implicitly and won't roll back; queries awaited on leaked `tx` after end reject ERR_*_INVALID_TRANSACTION_STATE.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#basic-transactions",
+          "tags": [
+            "sql",
+            "transaction",
+            "begin"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#basic-transactions"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: begin<T>(fn) / begin(options: string, fn); transaction alias; ContextCallbackResult<T>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql.begin committed on return and rolled back on throw; sql.begin === sql.transaction (true); array returned from callback resolved to array results"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Transaction lifecycle",
+          "api": "tx (TransactionSQL) after callback ends; tx.close(options?)",
+          "what": "After the callback commits/rolls back, tx is done; tx.close() rolls back; later queries on tx reject.",
+          "replaces": [
+            "manual connection.release() error handling"
+          ],
+          "better": "Explicit tx.close() aborts via ROLLBACK and makes sql.begin() reject with ERR_*_CONNECTION_CLOSED.",
+          "worse": "Queries awaited on tx after it ended reject ERR_*_INVALID_TRANSACTION_STATE ('cannot run a query after its transaction or savepoint ended').",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#after-the-transaction-ends",
+          "tags": [
+            "sql",
+            "transaction",
+            "lifecycle",
+            "close"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#after-the-transaction-ends"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: TransactionSQL extends SQL {savepoint, close, reserve}"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite leaked query after tx end rejected ERR_SQLITE_INVALID_TRANSACTION_STATE; tx.close() made sql.begin reject ERR_SQLITE_CONNECTION_CLOSED"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:savepoint",
+          "api": "tx.savepoint(fn) / tx.savepoint(name, fn)",
+          "what": "SAVEPOINT around part of a transaction; throwing rolls back and rejects, catching continues the transaction.",
+          "replaces": [
+            "manual SAVEPOINT / ROLLBACK TO / RELEASE SQL"
+          ],
+          "better": "Scoped `sp` client, optional explicit name, returns callback value; nested begin() on SQLite also becomes a savepoint.",
+          "worse": "Savepoints of one transaction hold the connection — run them sequentially; a failed one also rolls back a sibling running alongside it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#savepoints",
+          "tags": [
+            "sql",
+            "savepoint",
+            "transaction",
+            "nested"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#savepoints"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts lines 136-137: savepoint(name, fn) and savepoint(fn)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite tx.savepoint(async sp => ...) and tx.savepoint('audit', fn) both worked and rolled back inner failure only"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:Distributed transactions",
+          "api": "sql.beginDistributed(name, fn) / sql.distributed; sql.commitDistributed(name); sql.rollbackDistributed(name)",
+          "what": "Two-phase commit: beginDistributed prepares, then commitDistributed or rollbackDistributed finalizes.",
+          "replaces": [
+            "manual PG PREPARE TRANSACTION",
+            "raw MySQL XA START/END/PREPARE/COMMIT"
+          ],
+          "better": "One API for PostgreSQL PREPARE TRANSACTION and MySQL XA; prepared transactions persist beyond process restart.",
+          "worse": "SQLite throws; MariaDB XA is bound to the connection; automatically rolls back if the callback throws before commit.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#distributed-transactions",
+          "tags": [
+            "sql",
+            "transaction",
+            "2pc",
+            "xa",
+            "distributed"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#distributed-transactions"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: beginDistributed(name, fn), distributed alias, commitDistributed(name), rollbackDistributed(name)"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite beginDistributed rejected 'This adapter doesn't support distributed transactions.'; commitDistributed/rollbackDistributed rejected 'SQLite doesn't support distributed transactions.'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:reserve",
+          "api": "sql.reserve(options?: { signal?: AbortSignal }): Promise<ReservedSQL>",
+          "what": "Reserve a pooled connection as ReservedSQL: release() returns it, close() destroys it, Disposable via using.",
+          "replaces": [
+            "pg pool.connect()",
+            "mysql2 getConnection()"
+          ],
+          "better": "`using`/`await using` auto-release; reserve({signal}) aborts waiting; reserved.begin() keeps the same connection.",
+          "worse": "PostgreSQL/MySQL only — SQLite rejects; released clients reject later queries (ERR_*_CONNECTION_CLOSED); close() destroys the connection.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#reserved-connections",
+          "tags": [
+            "sql",
+            "reserve",
+            "pool",
+            "connection"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#reserved-connections"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#after-release"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts: reserve(options?): Promise<ReservedSQL>; ReservedSQL extends SQL, Disposable {release(), close()}"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql.reserve() rejected 'This adapter doesn't support connection reservation'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "streams",
+      "title": "COPY web streams, LISTEN/NOTIFY",
+      "when": "When bulk-loading or exporting PostgreSQL data with COPY readable()/writable() web streams, or using PostgreSQL LISTEN/NOTIFY via sql.listen and sql.notify.",
+      "entries": [
+        {
+          "id": "bun-sql:COPY writable",
+          "api": "sql`COPY users FROM STDIN (FORMAT csv)`.writable(): WritableStream",
+          "what": "New in 1.4.4: WritableStream for PostgreSQL COPY FROM STDIN; pipe raw text/csv/binary bytes from a file or stream.",
+          "replaces": [
+            "pg-copy-streams",
+            "psql \\copy"
+          ],
+          "better": "Web WritableStream with real backpressure; 1.4.4 docs benchmark ~255 MiB/s at 59 MiB RSS; no JS row parsing.",
+          "worse": "PostgreSQL only; raw bytes not parsed (chunks can split rows); no ${value} params; always close/abort — pipeTo() rejects on server error.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#copy-postgresql",
+          "tags": [
+            "sql",
+            "copy",
+            "postgres",
+            "stream",
+            "bulk-load"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#copy-postgresql"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#copy-streams-for-postgresql"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 995: writable(): WritableStream<string | TypedArray | DataView | ArrayBufferLike>; 'pipeTo(sql`COPY users FROM STDIN...`.writable())'"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite writable() rejected 'readable() and writable() are not supported by this adapter (PostgreSQL only)'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:COPY readable",
+          "api": "sql`COPY users TO STDOUT (FORMAT csv)`.readable(): ReadableStream<Uint8Array>",
+          "what": "New in 1.4.4: ReadableStream for PostgreSQL COPY TO STDOUT; raw bytes with backpressure; chunks can split rows.",
+          "replaces": [
+            "pg-copy-streams",
+            "pg-cursor for exports"
+          ],
+          "better": "Web ReadableStream for large exports; wrap Node streams with Readable.fromWeb()/Writable.fromWeb(); query resolves {count}.",
+          "worse": "PostgreSQL only; no row parsing; close/abort — Bun aborts open streams at tx/savepoint/reservation end; reader.cancel() ends COPY.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/api/sql#copy-postgresql",
+          "tags": [
+            "sql",
+            "copy",
+            "postgres",
+            "stream",
+            "export"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#copy-postgresql"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#copy-streams-for-postgresql"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 974: readable(): ReadableStream<Uint8Array<ArrayBuffer>>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite readable() rejected with the same PostgreSQL-only message"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:listen",
+          "api": "sql.listen(channel, onnotify, onlisten?): Promise<SQL.ListenSubscription>",
+          "what": "PostgreSQL LISTEN: calls onnotify(payload); resolves to subscription {channel, unlisten(), AsyncDisposable}.",
+          "replaces": [
+            "pg Client LISTEN + reconnect code",
+            "postgres.js sql.listen"
+          ],
+          "better": "Shared dedicated connection per client; exponential backoff reconnect (250ms to 32s + jitter) and automatic re-subscribe; `await using`.",
+          "worse": "PostgreSQL only; onlisten runs initially and after reconnect (keep idempotent); channel names max 63 bytes; callback throws are uncaught.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#listen-notify-postgresql",
+          "tags": [
+            "sql",
+            "listen",
+            "notify",
+            "postgres",
+            "pubsub"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#listen-notify-postgresql"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#how-it-works"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts lines 1620-1624: listen(channel, onnotify: (payload: string) => void, onlisten?: () => void): Promise<SQL.ListenSubscription>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql.listen() rejected 'LISTEN/NOTIFY is not supported by this adapter (PostgreSQL only)'"
+            }
+          ]
+        },
+        {
+          "id": "bun-sql:notify",
+          "api": "sql.notify(channel, payload?): Promise<void>",
+          "what": "Send PostgreSQL NOTIFY via pg_notify on this handle; in a transaction it fires on commit, discarded on rollback.",
+          "replaces": [
+            "pg NOTIFY queries"
+          ],
+          "better": "Payload is optional (sends empty notification like bare NOTIFY); works on main, reserved, transaction and savepoint handles.",
+          "worse": "PostgreSQL only; payload limited to the server's ~8000 byte default; SQLite/MySQL reject.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/api/sql#notify",
+          "tags": [
+            "sql",
+            "notify",
+            "postgres",
+            "pubsub",
+            "transaction"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/api/sql#notify"
+            },
+            {
+              "type": "types",
+              "note": "bun-types@1.5.0 sql.d.ts line 1638: notify(channel: string, payload?: string): Promise<void>"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -e: SQLite sql.notify() rejected with the LISTEN/NOTIFY PostgreSQL-only message"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Checked and NOT present in Bun 1.5.0 Bun.SQL: adapter classes Bun.SQL.Postgres / Bun.SQL.MySQL / Bun.SQL.MariaDB / Bun.SQL.SQLite (statics are error classes SQLError/PostgresError/SQLiteError/MySQLError and transform helpers camel/pascal/kebab/toCamel/fromCamel/toPascal/fromPascal/toKebab/fromKebab); query.cursor(); query.forEach(); query.array() (the helper is client-level sql.array(values, type)); SQL.snake transform preset (default is identity; presets are camel/pascal/kebab); top-level sql.savepoint() (savepoint exists only on the transaction callback client `tx`).",
+    "SQLite adapter methods reserve(), listen(), notify(), beginDistributed()/commitDistributed()/rollbackDistributed(), readable()/writable() exist as functions but reject with adapter-not-supported errors — there is no SQLite support for those features.",
+    "sql.connect() and sql.flush() exist in bun-types and at runtime but are not documented on https://bun.sh/docs/api/sql, so their docsUrl is the page without a fragment; similarly Statement-level toJSON-type details are types-only.",
+    "Docs Roadmap: column type transforms (values) are not implemented yet — only column-name transforms exist; `transform` has no snake preset because snake_case is the default/identity. Transform direction probe: SQL.camel column.from = toCamel (DB->JS names), column.to = fromCamel (JS->DB names); SQL.toKebab('first_name') === 'first-name' but SQL.toKebab('firstName') === 'firstName' (does not split camelCase)."
+  ]
+}

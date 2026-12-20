@@ -1,0 +1,48 @@
+{
+  "name": "@dimaef/bun-agent-skills",
+  "version": "1.5.0",
+  "description": "Agent skills for writing Bun-native code: compact, verified references generated from a structured catalog of Bun APIs (line 1.5).",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DimaEff/bun-agent-skills.git"
+  },
+  "type": "module",
+  "bin": {
+    "bun-agent-skills": "./src/cli.ts"
+  },
+  "files": [
+    "src",
+    "skills",
+    ".claude-plugin",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "generate": "bun run src/generate.ts",
+    "generate:check": "bun run src/generate.ts --check",
+    "test": "bun test",
+    "mirror:check": "bun run src/mirror-check.ts",
+    "merge:research": "bun run scripts/merge-research.ts",
+    "cli": "bun run src/cli.ts"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "keywords": [
+    "bun",
+    "agent-skills",
+    "claude-code",
+    "skills",
+    "ai",
+    "codex",
+    "cursor"
+  ],
+  "license": "MIT",
+  "packageManager": "bun@1.5.0",
+  "devDependencies": {
+    "@types/bun": "^1.5.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
+}

@@ -1,0 +1,989 @@
+{
+  "skill": "bun-backend-test",
+  "title": "Backend integration testing with bun test",
+  "summary": "Backend testing patterns on bun test: ephemeral Bun.serve test servers and WebSockets, in-memory SQLite/Bun.SQL databases, test.extend fixtures, external-service mocks, per-worker isolation, and API snapshots.",
+  "description": "Backend integration testing with `bun test`: starting real `Bun.serve` test servers on port 0 with beforeAll/afterAll or `test.extend` fixtures, HTTP/WebSocket/streaming tests over `fetch(new URL(path, server.url))`, route handler calls and `server.fetch` caveats, per-test `new Database(\":memory:\")` and `Bun.SQL(\"sqlite://:memory:\")`, temp SQLite files, `aroundEach` transaction rollbacks, `mock.module(\"bun:sqlite\")`, hoisted external-service mocks, fake upstream HTTP servers, `vi.stubGlobal(\"fetch\")`, env isolation and `.env.test`, per-worker `BUN_TEST_WORKER_ID`/`JEST_WORKER_ID`/`VITEST_*` resources, `--isolate=modules`, API JSON snapshots and `Bun.cron` fake-timer tests. Use when writing backend API, database, queue, cron or external-service integration tests in Bun, or fixing port/DB/mock leakage in test suites. Core runner APIs live in bun-test.",
+  "guidance": [
+    "Start real servers with `Bun.serve({ port: 0, ... })` and read `server.port`/`server.url`; stop them with `server.stop(true)` in `afterAll` or use a `test.extend` server fixture (1.5).",
+    "Test HTTP routes over the network with `fetch(new URL(path, server.url))`; `server.fetch(req)` only runs the `fetch` handler and bypasses `routes`.",
+    "Route handlers receive `(req, server)`; test WebSockets by upgrading with `server.upgrade(req)` and awaiting open/message on a `ws://localhost:<port>/...` client.",
+    "Prefer `new Database(\":memory:\")` or `new Bun.SQL(\"sqlite://:memory:\")` per test via beforeEach or `test.extend`; for shared DBs use unique temp files or async-capable rollback wrappers (`aroundEach`), never sync `db.transaction` around async tests.",
+    "Under `--parallel`, derive DB names, ports and temp paths from `BUN_TEST_WORKER_ID`/`JEST_WORKER_ID`/`VITEST_*`; keep shared server state serial (`test.serial`) or per-test.",
+    "Mock external services with hoisted `vi.mock`/`jest.mock` + `vi.hoisted` (1.5), preload `mock.module`, or a local fake `Bun.serve`; never hit real external services, and don't expect `mock.module(\"bun\")` to replace global `Bun.SQL`.",
+    "Use `--isolate` or `--isolate=modules` (1.5) when DB pools/singletons leak across files; with modules mode changes to built-in module exports still persist across files."
+  ],
+  "related": [
+    {
+      "skill": "bun-test",
+      "kind": "requires",
+      "why": "Core runner, hooks, fixtures, expect matchers, mocks, fake timers and snapshots used by backend tests."
+    },
+    {
+      "skill": "bun-http",
+      "kind": "see-also",
+      "why": "Bun.serve, routes, WebSockets and fetch API details used by the test-server patterns."
+    },
+    {
+      "skill": "bun-sqlite",
+      "kind": "see-also",
+      "why": "bun:sqlite Database/Statement API for :memory: test databases and sync transaction caveats."
+    },
+    {
+      "skill": "bun-sql",
+      "kind": "see-also",
+      "why": "Bun.SQL tagged-template API and SQLite/Postgres/MySQL clients used in integration tests."
+    },
+    {
+      "skill": "bun-backend",
+      "kind": "see-also",
+      "why": "Backend application architecture, env handling and server conventions that tests exercise."
+    }
+  ],
+  "references": [
+    {
+      "slug": "http-testing",
+      "title": "Bun.serve test servers, HTTP/WebSocket/streaming tests and server fixtures",
+      "when": "Open when testing APIs or WebSockets with Bun.serve, choosing beforeAll/afterAll vs test.extend server fixtures, using port 0 and server.url, hitting server.fetch/routes directly, testing streaming or request IP, handling concurrent integration tests/timeouts, or running preload setup.",
+      "entries": [
+        {
+          "id": "bun-backend-test:ephemeral-port",
+          "api": "Bun.serve({ port: 0, fetch }) → server.port / server.url",
+          "what": "Start a real test server on an OS-assigned free port and read the actual port and base URL from the server object.",
+          "replaces": [
+            "supertest(app) ephemeral listen",
+            "express app.listen(0) + address()",
+            "get-port package"
+          ],
+          "better": "No port collisions in parallel CI: port 0 picks a free port and server.url gives http://localhost:<port>/ for clients.",
+          "worse": "Bun.serve API itself belongs to bun-http; this entry covers only the test-server pattern.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#api-server-setup",
+          "tags": [
+            "pattern",
+            "http",
+            "server",
+            "parallel"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#api-server-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/server.test.ts: Bun.serve({port:0}) set server.port > 0 and server.url http://localhost:<port>/"
+            },
+            {
+              "type": "runtime",
+              "note": "docs lifecycle api-server-setup example uses startServer({port:3001}) placeholder; use port 0 in tests"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:server-lifecycle",
+          "api": "beforeAll start server + afterAll(() => server.stop(true))",
+          "what": "Manage an integration server with file-scoped hooks: start in beforeAll, stop and release sockets in afterAll.",
+          "replaces": [
+            "jest beforeAll supertest server",
+            "mocha before/after server hooks",
+            "testcontainers teardown"
+          ],
+          "better": "One server per test file keeps integration tests fast while afterAll(stop(true)) prevents open handles and leaked sockets.",
+          "worse": "Shared mutable server state between tests can cause ordering dependence; reset state in beforeEach or use per-test fixtures.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#api-server-setup",
+          "tags": [
+            "pattern",
+            "http",
+            "lifecycle",
+            "teardown"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#api-server-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/server2.test.ts: beforeAll server + afterAll stop(true) passed"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:network-fetch",
+          "api": "fetch(new URL(\"/path\", server.url))",
+          "what": "Exercise the test server over real HTTP with fetch and URL resolution; assert status, headers, JSON and streaming bodies.",
+          "replaces": [
+            "supertest",
+            "axios test client",
+            "node-fetch test client",
+            "undici MockAgent"
+          ],
+          "better": "Tests the real HTTP stack, routes and middleware without extra client libraries.",
+          "worse": "Uses real sockets and ports; parallel tests need unique state/DB per worker.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#api-server-setup",
+          "tags": [
+            "pattern",
+            "http",
+            "fetch",
+            "integration"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#api-server-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/server2.test.ts: fetch(new URL('/api/hello', server.url)) returned expected JSON"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:server-fetch-caveat",
+          "api": "server.fetch(request) calls only the fetch handler, not routes",
+          "what": "server.fetch(new Request(...)) invokes only the Bun.serve fetch handler without a socket and does not dispatch routes.",
+          "replaces": [
+            "supertest(app) direct handler invocation",
+            "light-my-request",
+            "fastify inject"
+          ],
+          "better": "Lets you test the fetch handler in-process without opening a port when no routes are used.",
+          "worse": "Routes are bypassed: server.fetch returned the fetch-handler fallback in 1.5.0; use network fetch or call route handlers directly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#api-server-setup",
+          "tags": [
+            "behavior",
+            "http",
+            "caveat",
+            "server"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#api-server-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/server2.test.ts: server.fetch(new Request('http://localhost/api/hello')) hit fetch handler fallback instead of route"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:route-handler-call",
+          "api": "routes[\"/path\"]: (req, server) => Response",
+          "what": "Call a route handler directly with (req, server) to unit-test route behavior, or hit it over the network for full integration.",
+          "replaces": [
+            "express router unit tests",
+            "fastify inject route tests",
+            "supertest"
+          ],
+          "better": "Direct route tests avoid ports and networking while keeping the real handler signature.",
+          "worse": "Args are (req, server): reversing them failed server.upgrade is not a function in probe; direct calls skip Bun.serve routing.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#api-server-setup",
+          "tags": [
+            "pattern",
+            "http",
+            "routes",
+            "unit"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#api-server-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/server2.test.ts: route handler (req, srv) worked directly and over network; reversed args failed"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:websocket-test",
+          "api": "routes \"/ws\": (req, server) => server.upgrade(req) + new WebSocket(ws://localhost:port/ws)",
+          "what": "Test WebSocket endpoints by upgrading requests and driving a real WebSocket client through open/message events.",
+          "replaces": [
+            "ws test clients",
+            "socket.io test harness",
+            "msw websocket mocks"
+          ],
+          "better": "Real WebSocket handshake and message exchange against Bun.serve without extra server libraries.",
+          "worse": "Must await open/message promises; close client/server sockets in finally/afterEach to avoid leaks.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#api-server-setup",
+          "tags": [
+            "pattern",
+            "http",
+            "websocket",
+            "integration"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#api-server-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/server2.test.ts: route and fetch upgrade paths both echoed WebSocket messages via ws://localhost:<port>/ws"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:streaming-test",
+          "api": "res.body.getReader() + TextDecoder streaming assertions",
+          "what": "Assert streaming/SSE responses incrementally by reading response body chunks from fetch with a reader and decoder.",
+          "replaces": [
+            "supertest streaming hacks",
+            "got stream client",
+            "axios stream clients"
+          ],
+          "better": "Tests Web Streams and chunked responses with standard fetch APIs and no buffering surprises.",
+          "worse": "Must consume/cancel reader to avoid open streams; chunk boundaries are not guaranteed stable.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#api-server-setup",
+          "tags": [
+            "pattern",
+            "http",
+            "streaming",
+            "integration"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#api-server-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/patterns.test.ts: res.body.getReader() + TextDecoder read streamed chunks"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:request-ip-test",
+          "api": "server.requestIP(req) in tests",
+          "what": "Inspect client address metadata for a request handled by the test server, e.g. asserting proxy/rate-limit logic.",
+          "replaces": [
+            "req.ip in express tests",
+            "supertest ip assertions"
+          ],
+          "better": "Gives direct access to Bun.serve request IP objects inside handlers for assertions.",
+          "worse": "Returns an object whose address may be fallback/loopback in local tests; implementation is Bun.serve's, see bun-http.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#api-server-setup",
+          "tags": [
+            "pattern",
+            "http",
+            "request-metadata"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#api-server-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/server2.test.ts: server.requestIP(req) returned client info with address"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:server-fixture",
+          "api": "test.extend<{ server: Bun.Server<undefined> }>({ server: async ({}, use) => ... })",
+          "what": "Create a server per test with a typed fixture: Bun.serve({ port: 0 }) then await use(server), then stop in teardown automatically.",
+          "replaces": [
+            "beforeEach/afterEach server lifecycle boilerplate",
+            "testcontainers per-test server",
+            "supertest beforeEach app"
+          ],
+          "better": "Fresh isolated server per test, automatic teardown even on failure, typed fixture injection, no shared-state ordering bugs.",
+          "worse": "Requires 1.5 test.extend fixtures and an object destructuring first test param; per-test server startup costs more than file-scoped server.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/writing-tests#fixtures",
+          "tags": [
+            "pattern",
+            "http",
+            "fixtures",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/writing-tests#fixtures"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility",
+              "note": "bun-v1.5 sample test: test.extend server fixture with Bun.serve({port:0}) and await server.stop()"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/patterns.test.ts: fixture-based setup/teardown worked"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:worker-resources",
+          "api": "BUN_TEST_WORKER_ID / JEST_WORKER_ID / VITEST_POOL_ID / VITEST_WORKER_ID for per-worker DB/ports/tmp",
+          "what": "Give each --parallel worker its own database name, port range, temp directory or fixture namespace using 1-based worker env vars.",
+          "replaces": [
+            "jest workerId hacks",
+            "vitest poolId globals",
+            "pytest-xdist worker_id"
+          ],
+          "better": "Lets parallel workers share one external service or filesystem safely without port/data collisions.",
+          "worse": "Without --parallel only VITEST_* equal \"1\"; BUN_TEST_WORKER_ID and JEST_WORKER_ID are unset, so fallback defaults matter.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/parallel#worker-environment",
+          "tags": [
+            "pattern",
+            "parallel",
+            "environment",
+            "isolation"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/parallel#worker-environment"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/patterns.test.ts: worker env vars observed under --parallel workers"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:concurrent-server-tests",
+          "api": "test.concurrent / --concurrent for stateless endpoints; test.serial for stateful ones",
+          "what": "Run I/O-bound integration tests concurrently within a file, keeping stateful or shared-server mutations serial.",
+          "replaces": [
+            "jest test.concurrent",
+            "vitest test.concurrent",
+            "async test runners"
+          ],
+          "better": "Cuts integration suite wall time when endpoints hit independent rows/users; --max-concurrency bounds load.",
+          "worse": "Hooks, shared DB rows and onTestFinished are unsafe in concurrent tests; server handlers must be concurrency-safe.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test#concurrent-test-execution",
+          "tags": [
+            "pattern",
+            "execution",
+            "concurrency",
+            "http"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test#concurrent-test-execution"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: test.concurrent and test.serial ran in expected modes"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:integration-timeout",
+          "api": "test(name, fn, timeout) / { timeout } / --timeout for slow integration tests",
+          "what": "Raise per-test or global timeouts for integration tests that spawn servers or wait on real I/O, while keeping unit defaults short.",
+          "replaces": [
+            "jest testTimeout",
+            "vitest testTimeout",
+            "mocha this.timeout"
+          ],
+          "better": "Avoids spurious CI timeouts on slow integration tests without slowing failure feedback for unit tests.",
+          "worse": "Long timeouts hide hangs; prefer polling assertions (expect.poll/vi.waitFor) and ensure servers/clients close.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/writing-tests#timeouts",
+          "tags": [
+            "pattern",
+            "timeouts",
+            "integration"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/writing-tests#timeouts"
+            },
+            {
+              "type": "runtime",
+              "note": "docs writing-tests: timeout option and --timeout behavior read"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:preload-db-migrations",
+          "api": "bunfig [test].preload ./test-setup.ts with beforeAll migrations/seed",
+          "what": "Run schema migrations, seed fixtures or env defaults once per test file from a preload script using beforeAll/afterAll.",
+          "replaces": [
+            "jest globalSetup + setupFiles",
+            "vitest globalSetup",
+            "testcontainers init scripts"
+          ],
+          "better": "Preload runs before every test file and integrates with beforeAll/afterAll, so each isolated file gets a migrated test DB.",
+          "worse": "With --isolate preloads re-run per file; without it shared DB state can bleed between files. Keep migrations idempotent.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/configuration#preload-scripts",
+          "tags": [
+            "pattern",
+            "preload",
+            "database",
+            "setup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/configuration#preload-scripts"
+            },
+            {
+              "type": "runtime",
+              "note": "docs configuration preload-scripts and lifecycle global setup/teardown read"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "data-and-services",
+      "title": "Databases, fixtures, external-service mocks, isolation and API snapshots",
+      "when": "Open when testing SQLite/Bun.SQL with :memory: or temp files, creating DB fixtures or transaction wrappers, mocking bun:sqlite or external SDKs, stubbing fetch or faking upstream servers, isolating env vars, running per-worker resources, using --isolate=modules, snapshotting API responses, or testing Bun.cron.",
+      "entries": [
+        {
+          "id": "bun-backend-test:sqlite-memory",
+          "api": "new Database(\":memory:\") per test (beforeEach / afterEach close)",
+          "what": "Create a fresh in-memory SQLite database for each backend test so every test starts with a clean schema and rows.",
+          "replaces": [
+            "testcontainers postgres for unit tests",
+            "pg-mem",
+            "sqlite3 temp files",
+            "better-sqlite3 test DB"
+          ],
+          "better": "Instant, isolated, fileless SQLite DB using Bun's built-in driver; no external service or cleanup files.",
+          "worse": "In-memory DB disappears on close and is per connection; migrations must run in beforeEach or a setup helper.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#database-setup",
+          "tags": [
+            "pattern",
+            "database",
+            "sqlite",
+            "isolation"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#database-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/patterns.test.ts: per-test :memory: Database migrated and closed cleanly"
+            },
+            {
+              "type": "types",
+              "note": "bun-types sqlite.d.ts: Database constructor accepts \":memory:\""
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:sqlite-fixture",
+          "api": "test.extend<{ db: Database }>({ db: async ({}, use) => { const db = new Database(\":memory:\"); ...; await use(db); db.close(); } })",
+          "what": "Provide a migrated in-memory SQLite DB as a fixture with automatic close in teardown.",
+          "replaces": [
+            "beforeEach/afterEach DB boilerplate",
+            "jest test DB fixture patterns",
+            "pytest db fixture"
+          ],
+          "better": "Each test gets an isolated migrated DB, passed via fixture destructuring, with guaranteed close after the test.",
+          "worse": "Requires 1.5 fixtures; schema setup runs per test, so very large migrations may be slow—reuse or use file-scope options.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/writing-tests#fixtures",
+          "tags": [
+            "pattern",
+            "database",
+            "sqlite",
+            "fixtures",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/writing-tests#fixtures"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/patterns.test.ts: db fixture setup/use/close pattern passed"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility",
+              "note": "bun-v1.5 test.extend fixtures"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:sqlite-temp-file",
+          "api": "join(tmpdir(), `app-test-${workerId}-${random}.db`) + Bun.file(path).delete()",
+          "what": "Use unique temp-file SQLite DBs when persistence or multiple connections are needed, cleaning up files in teardown.",
+          "replaces": [
+            "sqlite temp files with manual cleanup",
+            "tempfile npm package",
+            "testcontainers volumes"
+          ],
+          "better": "Persists across connections/restarts and isolates parallel tests via worker ID and random names.",
+          "worse": "Can leave junk files if teardown fails; ensure unique names so parallel workers and retries never collide.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#database-setup",
+          "tags": [
+            "pattern",
+            "database",
+            "sqlite",
+            "temp-files"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#database-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/patterns.test.ts: tmpdir DB file created, closed and deleted with Bun.file(path).delete()"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:aroundEach-transaction",
+          "api": "aroundEach(async runTest => { await db.transaction(runTest); })",
+          "what": "Wrap each async test in a transaction that rolls back afterward via aroundEach, isolating tests on a shared database.",
+          "replaces": [
+            "pytest db transaction rollback",
+            "django TestCase transaction rollback",
+            "manual beforeEach truncate"
+          ],
+          "better": "Rollback isolation without re-migrating a shared DB; works for async ORM/SQL clients that expose transaction(callback).",
+          "worse": "Sync bun:sqlite db.transaction(fn) cannot wrap async tests; use :memory: DB or table resets instead.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#wrapping-tests",
+          "tags": [
+            "pattern",
+            "database",
+            "fixtures",
+            "transactions",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#wrapping-tests"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: aroundEach wraps async runTest; docs show db.transaction(runTest) pattern"
+            },
+            {
+              "type": "runtime",
+              "note": "bun:sqlite docs: db.transaction callback must be synchronous"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:bun-sql-memory",
+          "api": "new Bun.SQL(\"sqlite://:memory:\")",
+          "what": "Use Bun.SQL's SQLite adapter with an in-memory database URL to test tagged-template queries without Postgres/MySQL.",
+          "replaces": [
+            "postgres testcontainers",
+            "mysql container tests",
+            "pg-mem",
+            "slonik test clients"
+          ],
+          "better": "Same Bun.SQL tagged-template API against SQLite in memory; queries and close() work with no external server; 1.4.4 improved 1.5.",
+          "worse": "SQL dialect differs from Postgres/MySQL; no Bun.SQL.SQLite adapter class exists—use the sqlite:// URL form; mock.module(\"bun\") doesn't replace it.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/test/lifecycle#database-setup",
+          "tags": [
+            "pattern",
+            "database",
+            "Bun.SQL",
+            "sqlite"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/lifecycle#database-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/sqlprobe.test.ts: Bun.SQL('sqlite://:memory:') ran CREATE/INSERT/SELECT and close(); no SQLite adapter property"
+            },
+            {
+              "type": "types",
+              "note": "bun-types: Bun.SQL constructor and tagged-template query types"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:mock-bun-sqlite",
+          "api": "mock.module(\"bun:sqlite\", () => ({ Database: class FakeDatabase { ... } }))",
+          "what": "Replace bun:sqlite exports with a fake Database class to assert queries or simulate failures without a real database.",
+          "replaces": [
+            "proxyquire sqlite3",
+            "jest.mock('better-sqlite3')",
+            "sqlite3 mock packages"
+          ],
+          "better": "Mocks the driver at module boundary for unit tests of repository/query-building code; cleaned up after each test file.",
+          "worse": "Mock must implement every Database/Statement method used (query, prepare, run, etc.); module mocks are removed after the file.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/mocks#module-mocks-with-mock-module",
+          "tags": [
+            "pattern",
+            "database",
+            "sqlite",
+            "mocks"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/mocks#module-mocks-with-mock-module"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/modsqlite.test.ts: mock.module('bun:sqlite') returned fake Database class to importers"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:mock-bun-global-limitation",
+          "api": "mock.module(\"bun\", ...) does not replace global Bun / Bun.SQL",
+          "what": "mock.module(\"bun\", ...) doesn't replace global Bun or Bun.SQL in 1.5.0; wrap Bun.SQL in your own module and mock that.",
+          "replaces": [
+            "jest.mock('pg') replacing Bun.SQL",
+            "proxyquire global injection"
+          ],
+          "better": "Documents the boundary so tests mock an injectable wrapper or use sqlite://:memory: rather than relying on replacing Bun.",
+          "worse": "mock.module(\"bun\") probe still showed real Bun.SQL/version globally; database clients behind wrapper modules are easier to test.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/mocks#module-mocks-with-mock-module",
+          "tags": [
+            "behavior",
+            "database",
+            "mocks",
+            "caveat",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/mocks#module-mocks-with-mock-module"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/mockbun.test.ts: mock.module('bun', () => ({SQL: fake})) left global Bun.SQL real (1.5.0)"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:mock-external-service",
+          "api": "Hoisted vi.mock(\"redis\", factory) / jest.mock(\"@aws-sdk/client-s3\", factory) / vi.hoisted",
+          "what": "Replace external SDK imports with mocks before load; hoist handles with vi.hoisted and keep real exports via importOriginal.",
+          "replaces": [
+            "nock for SDK calls",
+            "msw for service mocks",
+            "jest.mock external clients",
+            "manual dependency injection"
+          ],
+          "better": "Keeps tests off real Redis/S3/HTTP services; hoisting (1.5) ensures imported clients are mocked, factories return fake clients.",
+          "worse": "Factory can't close over top-level variables except primitive literals or vi.hoisted(); only your own code's imports are mocked by vi.mock.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/mocks#mocking-external-dependencies",
+          "tags": [
+            "pattern",
+            "external-services",
+            "mocks",
+            "vitest",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/mocks#mocking-external-dependencies"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vi-mock-and-jest-mock-are-hoisted",
+              "note": "bun-v1.5: vi.mock/jest.mock hoisted; use vi.hoisted for factory vars and importOriginal for partials"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe hoist.test.ts / hoisted_fn.test.ts: hoisted mocks and vi.hoisted worked"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:external-http-fake-server",
+          "api": "Bun.serve({ port: 0, fetch: fakeHandler }) as a fake upstream + point client base URL at server.url",
+          "what": "Replace a remote HTTP dependency with a local port-0 Bun.serve fake server and point the client base URL at server.url.",
+          "replaces": [
+            "nock",
+            "msw/node",
+            "wiremock",
+            "http-proxy mock servers"
+          ],
+          "better": "Tests real HTTP client behavior (headers, retries, streaming, timeouts) in-process without mocking fetch internals or hitting the network.",
+          "worse": "More setup than a fetch stub; tests that spawn real sockets need cleanup and unique config per test.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/mocks#mocking-external-dependencies",
+          "tags": [
+            "pattern",
+            "external-services",
+            "http",
+            "mocks"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/mocks#mocking-external-dependencies"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/server2.test.ts: local Bun.serve on port 0 served fake API over fetch"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:stub-fetch",
+          "api": "vi.stubGlobal(\"fetch\", vi.fn(async () => new Response(...))) / vi.unstubAllGlobals()",
+          "what": "Stub global fetch with vi.stubGlobal to return crafted Responses or reject for network failures, then restore globals.",
+          "replaces": [
+            "nock interceptors",
+            "msw fetch mocks",
+            "jest-fetch-mock",
+            "manual globalThis.fetch override"
+          ],
+          "better": "No real sockets; easy to assert request URLs/init and throw network errors; auto-undone at file end or via vi.unstubAllGlobals.",
+          "worse": "Only works for code calling global fetch (not undici/SDK direct agents); reusing mocked Response bodies can fail second read.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/mocks#stubs-and-waiting",
+          "tags": [
+            "pattern",
+            "external-services",
+            "http",
+            "mocks",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/mocks#stubs-and-waiting"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/patterns.test.ts: vi.stubGlobal('fetch', vi.fn(...)) and vi.unstubAllGlobals worked"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility",
+              "note": "bun-v1.5: vi.stubGlobal and unstubAllGlobals"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:env-isolation",
+          "api": "Snapshot/restore process.env in beforeEach/afterEach or vi.stubEnv; .env.test auto-loading; NODE_ENV=test",
+          "what": "Isolate env vars per test by saving/restoring process.env or vi.stubEnv; .env.test loads automatically and NODE_ENV=test.",
+          "replaces": [
+            "dotenv-flow test setup",
+            "cross-env per command",
+            "jest setupFiles env mocks"
+          ],
+          "better": "Keeps each test's env deterministic; .env.test loads automatically and stubbed envs restore without cross-test leakage.",
+          "worse": "Without cleanup mutated process.env leaks to later tests; vi.stubEnv is 1.5+ and undone at file end, so use unstubAllEnvs per test for isolation.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/runtime-behavior#environment-variables",
+          "tags": [
+            "pattern",
+            "environment",
+            "env",
+            "isolation"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/runtime-behavior#environment-variables"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe backend/runtime/env.test.ts: .env.test auto-loaded and process.env restore pattern verified"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility",
+              "note": "bun-v1.5: vi.stubEnv/unstubAllEnvs"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:isolate-modules-backend",
+          "api": "--isolate / --isolate=modules for DB pools, singletons and connections",
+          "what": "Fresh modules per file recreate pools, clients and singletons; --isolate also closes leftover sockets and re-runs preloads.",
+          "replaces": [
+            "jest resetModules per file",
+            "vitest isolate default",
+            "manual close connection pools in afterAll"
+          ],
+          "better": "Prevents stale pools/sockets and module state leaking across integration files; --isolate=modules keeps JIT and shares built-ins.",
+          "worse": "Built-in module exports (e.g. bun:sqlite) stay shared with --isolate=modules; preloads DB clients in a preload still need per-file cleanup.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/parallel#isolate-modules",
+          "tags": [
+            "pattern",
+            "database",
+            "isolation",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/parallel#isolate-modules"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-test-isolate-is-faster",
+              "note": "bun-v1.5: --isolate closes servers/sockets/watchers/subprocesses, fresh modules per file; --isolate=modules keeps JIT"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: --isolate and --isolate=modules runs passed"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:json-api-snapshots",
+          "api": "expect(await res.json()).toMatchSnapshot() / property matchers / toMatchFileSnapshot",
+          "what": "Snapshot API response JSON for contract checks; property matchers ignore ids/timestamps, file snapshots hold large payloads.",
+          "replaces": [
+            "pact contract tests",
+            "json-schema snapshot scripts",
+            "approvals"
+          ],
+          "better": "Readable contract diffs in PRs; property matchers ignore volatile fields and existing Jest/Vitest .snap files work in 1.5.",
+          "worse": "Snapshots are not schema validation; dynamic fields need property matchers and large fixtures may suit toMatchFileSnapshot.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/snapshots#basic-snapshots",
+          "tags": [
+            "pattern",
+            "api",
+            "snapshots",
+            "contracts"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/snapshots#basic-snapshots"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe snap/: snapshot creation and property matchers verified; reference probe"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:test-bun-cron",
+          "api": "vi.useFakeTimers() + advanceTimersByTime(...) around Bun.cron callbacks",
+          "what": "Test scheduled Bun.cron jobs deterministically with fake timers instead of waiting for real time.",
+          "replaces": [
+            "node-cron test sleeps",
+            "cron test mocks",
+            "jest fake timers with cron"
+          ],
+          "better": "Bun.cron follows the fake clock when setTimeout is faked, so scheduled callbacks can be advanced and asserted deterministically.",
+          "worse": "Fake timer options and Node timers saved before useFakeTimers stay real; cron behavior depends on fake clock rules documented in dates-times.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/dates-times#choose-what-to-fake",
+          "tags": [
+            "pattern",
+            "cron",
+            "fake-timers",
+            "scheduling"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dates-times#choose-what-to-fake"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: typeof Bun.cron === 'function'; docs dates-times state Bun.cron follows fake clock when setTimeout faked"
+            }
+          ]
+        },
+        {
+          "id": "bun-backend-test:global-preload-mocks",
+          "api": "mock.module/vi.mock in a --preload script shared across backend test files",
+          "what": "Place shared external-service mocks (SDK clients, fetch, env) in a preload so every file starts wired; --isolate re-runs them.",
+          "replaces": [
+            "jest global setup mock files",
+            "msw server setupFiles",
+            "sinon global stubs"
+          ],
+          "better": "One preload config wires shared fakes for all integration tests and works with --isolate re-runs.",
+          "worse": "Preload top-level mocks persist across files without --isolate; stateful shared mock state can leak unless reset or isolated.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/mocks#when-to-use-preload",
+          "tags": [
+            "pattern",
+            "preload",
+            "mocks",
+            "external-services"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/mocks#when-to-use-preload"
+            },
+            {
+              "type": "runtime",
+              "note": "docs mocks: when-to-use-preload and preload sharing read"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: --preload mocks ran before test files"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "`mock.module(\"bun\", () => ({ SQL: ... }))` did not replace global `Bun.SQL` (or a Bun namespace import) in a 1.5.0 runtime probe; wrap Bun.SQL behind an injectable module, use `sqlite://:memory:`, or mock `bun:sqlite` instead.",
+    "`server.fetch(request)` invoked only the `fetch` handler and returned its fallback instead of dispatching `routes` in a 1.5.0 probe; use real `fetch(new URL(path, server.url))` or call route handlers directly. Route handlers are `(req, server)` — reversed args fail with `server.upgrade is not a function` when upgrading.",
+    "`Bun.SQL` exposes no `SQLite` adapter property/class in 1.5.0 (`Bun.SQL.SQLite` is undefined); connect via `new Bun.SQL(\"sqlite://:memory:\")`. Static members include error classes and camel/pascal/kebab naming helpers — see bun-sql.",
+    "Lifecycle docs examples use placeholder `createConnection`/`startServer` helpers rather than concrete Bun.serve or bun:sqlite code; concrete snippets here were verified with runtime probes in /tmp and by linking the docs sections for the patterns."
+  ]
+}

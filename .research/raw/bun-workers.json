@@ -1,0 +1,507 @@
+{
+  "skill": "bun-workers",
+  "title": "Workers, threads & isolation",
+  "summary": "Bun's web-standard Worker, shared-memory and messaging primitives, node:worker_threads compatibility, and Bun.ModuleGraph for in-process app instances.",
+  "description": "Bun workers: global `Worker` (preload, smol, ref/unref, events, blob/file/TS entrypoints), `postMessage` and `transferList`, `MessageChannel`/`MessagePort`, `BroadcastChannel`, `SharedArrayBuffer`/`Atomics`, `Bun.isMainThread`, `node:worker_threads`, and experimental `Bun.ModuleGraph`. Use when offloading CPU work to threads, moving data between threads/ports, running one app in multiple isolated module graphs, or migrating Node `worker_threads` code.",
+  "guidance": [
+    "`Worker` is documented as experimental (especially termination); pin down lifecycle with `close`/`error` handlers and tests before relying on it.",
+    "Create workers with `new Worker(new URL(\"./worker.ts\", import.meta.url).href)`; string specifiers resolve from the project root/cwd, not the importing file. String `file://` URLs fail in `node:worker_threads` (use a URL object or `./path`).",
+    "In worker code set `self.onmessage` (and declare `self: Worker`) before any top-level await; main-thread messages queue until the worker is ready.",
+    "Prefer transferring `ArrayBuffer`/`MessagePort` via `transferList`; an object holding a port still must list that port or it throws `DataCloneError`. Transferring moves ownership, cloning copies.",
+    "Call `worker.unref()` (or `new Worker(url, { ref: false })`) so an idle worker does not keep the process alive; `ref()` re-pins it. Messages/ports with listeners do keep the loop alive.",
+    "Inside a worker `process.exit()` does not kill the main thread; use `Bun.isMainThread` instead of guessing and `process.on(\"worker\", ...)` to audit worker creation.",
+    "`Bun.ModuleGraph` gives each graph fresh module state/timers/I/O, but shares `globalThis`, `process`, builtin module caches and native addons; it is not a security sandbox and `dispose()` is silent like a terminated worker.",
+    "AsyncLocalStorage context does not propagate into MessagePort, BroadcastChannel or Worker events (compat docs); pass context explicitly in messages."
+  ],
+  "related": [
+    {
+      "skill": "bun-code",
+      "kind": "requires",
+      "why": "Worker URL anchoring uses `import.meta.url`; `Bun.argv`/`env` and runtime helpers live there."
+    },
+    {
+      "skill": "bun-shell",
+      "kind": "see-also",
+      "why": "Processes via `Bun.spawn`/`Bun.$` are the alternative to threads for isolation and crashes."
+    },
+    {
+      "skill": "bun-build",
+      "kind": "see-also",
+      "why": "Bundling worker entrypoints (`bun build --target bun`) and build-time code paths belong to bun-build."
+    },
+    {
+      "skill": "bun-frontend",
+      "kind": "see-also",
+      "why": "Browser Workers (`?worker`, `import.meta.glob`) are frontend bundler features, not Bun's server Worker."
+    },
+    {
+      "skill": "bun-node-compatibility",
+      "kind": "see-also",
+      "why": "Node module parity (`node:worker_threads`, `node:async_hooks`) status is tracked there."
+    }
+  ],
+  "notes": [
+    "`Worker` docs carry an explicit experimental warning ('particularly for terminating workers'). Global Worker entries are marked status experimental; node:worker_threads and ModuleGraph likewise are documented as partial/experimental.",
+    "No public `Bun.build` or plugin parallel-worker API was found in Bun 1.5.0 bun-types or runtime globals; pointer is via related bun-build only.",
+    "`WorkerOptions.type` and `credentials` are ignored in Bun ('does nothing' per bun-types); `name` was not exposed as `self.name` in a probe. Docs say a worker is ref'd by default while the bun-types comment says `ref` default false — entries avoid claiming a default.",
+    "Probe found that an undocumented `data` option passed to the global `Worker` appeared as `workerData` via `node:worker_threads` inside the worker. It is absent from types/docs and is not catalogued as public API.",
+    "`node:worker_threads` ignores `resourceLimits` and `trackUnmanagedFds`, is missing `moveMessagePortToContext` and `locks`, and `worker.performance.eventLoopUtilization()` is a stub (compat docs). The v1.4 blog mentions memory-limit options; only the compat page caveat is catalogued.",
+    "`fs.promises.glob`/NodeWorker probes showed `promises.glob` returns an async iterator; node:worker_threads `terminate()` returns a Promise and exit code 1 was observed after terminate, unlike the global Worker's void `terminate()` (code 0).",
+    "Runtime header printed `Bun v1.5.0-canary.1+2af5bdfce` while `Bun.version` is `1.5.0`; version tags rely on `Bun.version` and release notes."
+  ],
+  "references": [
+    {
+      "slug": "workers",
+      "title": "Workers: creation, messaging & lifecycle",
+      "when": "Creating a Worker, passing options, posting messages, handling open/close/error events, terminating, or keeping workers ref'd/unref'd.",
+      "entries": [
+        {
+          "id": "bun-workers:Worker",
+          "api": "new Worker(url: string | URL, options?: WorkerOptions): Worker",
+          "what": "Spawn a Bun worker thread from a path, file:/blob: URL, or inline blob URL; implements the web Worker shape.",
+          "replaces": ["node:worker_threads Worker", "workerpool", "piscina"],
+          "better": "No npm wrapper; TypeScript/JSX entrypoints run directly; string specifiers resolve from project root; options for preload, smol, ref, argv, env.",
+          "worse": "Docs mark Worker experimental (especially termination); no runtime module option; resolution root differs from Node relative paths.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#creating-a-worker",
+          "tags": ["worker", "thread", "concurrency"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#creating-a-worker" },
+            { "type": "types", "note": "bun-types 1.5.0 globals.d.ts: global new (url: string | URL, options?: WorkerOptions): Worker; docs warning on experimental status" },
+            { "type": "runtime", "note": "probe: new Worker(new URL/string/blob URL/file URL) spawned; threadId 1; worker had postMessage/self/onmessage; process.on('worker') fired" }
+          ]
+        },
+        {
+          "id": "bun-workers:WorkerOptions",
+          "api": "new Worker(url, { preload?: string[] | string; smol?: boolean; ref?: boolean; name?: string; argv?: string[]; env?: Record<string, string> | SHARE_ENV })",
+          "what": "Worker options: modules preloaded before start, small heap, ref pinning, worker argv, env/SHARE_ENV; `type` and `credentials` ignored.",
+          "replaces": ["node:worker_threads execArgv/env/argv"],
+          "better": "`preload` can be a string or array; `smol` cuts JSC heap small; `env`/SHARE_ENV mirror node:worker_threads semantics.",
+          "worse": "`type` and `credentials` do nothing; `name` not exposed on self; `preload` paths resolve relative to project root.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#preload-load-modules-before-the-worker-starts",
+          "tags": ["worker", "options", "preload", "smol", "env"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#preload-load-modules-before-the-worker-starts" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#memory-usage-with-smol" },
+            { "type": "types", "note": "bun-types 1.5.0 WorkerOptions: name?, smol?, ref?, type? (does nothing), argv?, env?, credentials? (does nothing), preload?" },
+            { "type": "runtime", "note": "probe: argv arrived as process.argv extras, env replaced env, SHARE_ENV shared parent vars; type/credentials had no effect; name not visible as self.name" }
+          ]
+        },
+        {
+          "id": "bun-workers:Worker-self",
+          "api": "self: Worker; self.onmessage = (e: MessageEvent) => void; self.postMessage(value)",
+          "what": "Inside a worker, `self` is the Worker-like global with `postMessage`, `onmessage`, `onerror`; `globalThis` and `self` are the worker scope.",
+          "replaces": ["node:worker_threads parentPort"],
+          "better": "Web Worker style: `postMessage` and `onmessage` directly on self; no import needed; `declare var self: Worker` gives types.",
+          "worse": "Set `onmessage` before any top-level await or early messages queue; `node:worker_threads` `parentPort` also exists but is a different object.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#worker-thread",
+          "tags": ["worker", "self", "onmessage", "worker-thread"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#worker-thread" },
+            { "type": "types", "note": "bun-types 1.5.0 globals.d.ts Worker has postMessage/onmessage/onmessageerror/onerror/close? (worker scope uses global self)" },
+            { "type": "runtime", "note": "probe: worker self.postMessage/self.onmessage/self.addEventListener function; early messages delivered once listener attached" }
+          ]
+        },
+        {
+          "id": "bun-workers:postMessage",
+          "api": "worker.postMessage(message: any, transferList?: Transferable[]); worker.postMessage(message, { transfer?: Transferable[] })",
+          "what": "Send a structured-cloned message to a worker; fast paths skip full clone for strings and plain objects of primitives.",
+          "replaces": ["node:worker_threads Worker.postMessage"],
+          "better": "Docs: 2-241x faster than Node; 1.5 Rust rewrite: 100-object round trip 37.7 µs vs 196 µs (5.2x); messages queue until worker ready.",
+          "worse": "Only ArrayBuffer and MessagePort are transferable (compat docs); functions/classes throw DataCloneError; cloned Errors lose cause.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#messages-with-postmessage",
+          "tags": ["worker", "postmessage", "clone", "fast-path", "1.5"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#messages-with-postmessage" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#performance-optimizations" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#structuredclone" },
+            { "type": "blog", "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#structuredclone-is-up-to-18x-faster" },
+            { "type": "runtime", "note": "probe: strings/objects/typed arrays cloned; postMessage before listener queued; unlisted MessagePort threw DataCloneError" }
+          ]
+        },
+        {
+          "id": "bun-workers:Worker.terminate",
+          "api": "worker.terminate(): void",
+          "what": "Stop a worker thread immediately; the main thread receives the `close` event with the exit code.",
+          "replaces": ["node:worker_threads Worker.terminate"],
+          "better": "Synchronous stop; `close` event carries exit code (0 normally, code from process.exit(n) otherwise); docs call termination still experimental.",
+          "worse": "Returns `void` (not a Promise); docs flag terminating workers as the least mature part of the API; in-flight work is lost.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#terminating-a-worker",
+          "tags": ["worker", "terminate", "close", "lifecycle"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#terminating-a-worker" },
+            { "type": "types", "note": "bun-types 1.5.0 globals.d.ts Worker.terminate(): void" },
+            { "type": "runtime", "note": "probe: terminate() returned undefined; close event {code:0}; process.exit(7) yielded close code 7; worker's process.exit did not kill main" }
+          ]
+        },
+        {
+          "id": "bun-workers:Worker.ref",
+          "api": "worker.ref(): void; worker.unref(): void; new Worker(url, { ref: false })",
+          "what": "Control whether an active worker keeps the main process alive: `unref()`/`{ ref: false }` let Bun exit when only workers remain; `ref()` pins again.",
+          "replaces": ["node:worker_threads Worker.unref", "node:worker_threads Worker.ref"],
+          "better": "Same ref/unref model as Node timers/workers; `ref: false` at construction; avoid manual shutdown logic.",
+          "worse": "Docs say workers are ref'd by default; bun-types comment says ref default false — verify if relying on the default.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#managing-lifetime",
+          "tags": ["worker", "unref", "ref", "lifetime", "event-loop"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#managing-lifetime" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#worker-unref" },
+            { "type": "types", "note": "bun-types 1.5.0 Worker.ref()/unref(); WorkerOptions.ref doc comment says @default false, conflicting with docs wording" },
+            { "type": "runtime", "note": "probe: worker.ref()/unref() present and returned undefined; unref'd worker allowed process exit while a listener was absent" }
+          ]
+        },
+        {
+          "id": "bun-workers:Worker-events",
+          "api": "worker.addEventListener(\"open\" | \"close\" | \"message\" | \"messageerror\" | \"error\", fn); worker.onmessage; process.on(\"worker\", cb)",
+          "what": "Worker lifecycle events: `open` on start, `close` with exit code, `message`, `messageerror`, `error` for load/syntax failures; process-level `worker` event.",
+          "replaces": ["node:worker_threads worker.on('exit'|'error'|'message')"],
+          "better": "Web EventTarget plus a `close` event carrying exit code; `process.on('worker')` observes every created worker.",
+          "worse": "Missing entrypoint surfaces as an `error` event (not a throw); `close`/`error` differ from Node's EventEmitter API.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#worker-events",
+          "tags": ["worker", "events", "close", "error", "open"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#worker-events" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#close" },
+            { "type": "runtime", "note": "probe: open/close/message/error fired; missing worker emitted error {type:'error', message:'BuildMessage: Could not find the entry point'}; process.on('worker') got {threadId:1}" }
+          ]
+        },
+        {
+          "id": "bun-workers:Worker.threadId",
+          "api": "worker.threadId: number",
+          "what": "Numeric id of the worker thread; main thread is 0, workers get 1, 2, ...; usable as map key in `process.on(\"worker\")`.",
+          "replaces": ["node:worker_threads Worker.threadId"],
+          "better": "Matches node:worker_threads `threadId`; exposed on the global Worker and in process 'worker' events.",
+          "worse": "Unique per process only; ids may be reused after workers exit.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#worker-events",
+          "tags": ["worker", "threadid", "id"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#worker-events" },
+            { "type": "types", "note": "bun-types 1.5.0 globals.d.ts Worker.threadId: number" },
+            { "type": "runtime", "note": "probe: main isMainThread true; first worker threadId 1; process 'worker' event object has threadId number" }
+          ]
+        },
+        {
+          "id": "bun-workers:Worker-blob-url",
+          "api": "new Worker(URL.createObjectURL(new Blob([\"...\"], { type: \"application/typescript\" }))); new Worker(new URL(\"./worker.tsx\", import.meta.url))",
+          "what": "Start a worker from a blob: URL with inline TS/JS source, or directly from a file: URL/.ts/.tsx module; Bun transpiles on load.",
+          "replaces": ["worker-loader", "esbuild + worker_threads"],
+          "better": "Inline code needs no temp file; TypeScript and JSX work without a build step; file/blob specifiers supported.",
+          "worse": "Blob source has no import.meta.url to anchor relative imports; huge inline source is hard to debug; TS needs `application/typescript` type.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#blob-urls",
+          "tags": ["worker", "blob", "typescript", "inline", "url"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#blob-urls" },
+            { "type": "runtime", "note": "probe: blob URL worker ran TS code and replied; file URL worker .ts ran; new Blob TS application/typescript worked" }
+          ]
+        },
+        {
+          "id": "bun-workers:Bun.isMainThread",
+          "api": "Bun.isMainThread: boolean",
+          "what": "True on the main thread, false inside any worker or worker-like thread.",
+          "replaces": ["node:worker_threads isMainThread"],
+          "better": "Global property with no import; works in both main and worker modules.",
+          "worse": "",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#bun-ismainthread",
+          "tags": ["worker", "mainthread", "boolean"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#bun-ismainthread" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts: isMainThread: boolean" },
+            { "type": "runtime", "note": "probe: main true, worker false" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "shared-memory",
+      "title": "Messaging, shared memory & channels",
+      "when": "Transferring ports or ArrayBuffers, sharing memory via SharedArrayBuffer/Atomics, broadcasting across threads/tabs, or choosing transferList vs clone.",
+      "entries": [
+        {
+          "id": "bun-workers:MessageChannel",
+          "api": "const { port1, port2 } = new MessageChannel(); port.postMessage(msg, transferList?); port.onmessage; port.start(); port.close(); worker.postMessage(port2, [port2])",
+          "what": "Two linked MessagePorts for direct messaging; transfer a port to a worker to open an independent channel per worker.",
+          "replaces": ["node:worker_threads MessageChannel"],
+          "better": "Web standard and fully implemented (compat docs); transferable; messages queue until a listener is attached; low overhead.",
+          "worse": "EventEmitter-style `on()`/`once()`/`off()` are only installed after `node:worker_threads` is loaded; `start()` needed when using `onmessage`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#messagechannel",
+          "tags": ["messagechannel", "messageport", "channel", "transfer"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#messagechannel" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#messageport" },
+            { "type": "runtime", "note": "probe: MessageChannel ping-pong worked; port2 transferred to worker with transferList; ports array reached worker; queued messages delivered" }
+          ]
+        },
+        {
+          "id": "bun-workers:BroadcastChannel",
+          "api": "const ch = new BroadcastChannel(\"name\"); ch.postMessage(msg); ch.onmessage = (e) => {}; ch.close()",
+          "what": "Named channel broadcasting to all other BroadcastChannel instances of the same name (workers, iframes, tabs); does not deliver to self.",
+          "replaces": ["node:worker_threads BroadcastChannel"],
+          "better": "Fully implemented (compat docs); same name protocol across worker threads and browser contexts; no port passing needed.",
+          "worse": "Sender does not receive its own messages; AsyncLocalStorage context is not propagated into BroadcastChannel events.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#broadcastchannel",
+          "tags": ["broadcastchannel", "broadcast", "pubsub"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#broadcastchannel" },
+            { "type": "runtime", "note": "probe: BroadcastChannel between main and worker delivered message; same-channel instance did not self-deliver" }
+          ]
+        },
+        {
+          "id": "bun-workers:SharedArrayBuffer",
+          "api": "const sab = new SharedArrayBuffer(bytes); const view = new Int32Array(sab); Atomics.wait(view, 0, 0); Atomics.store/notify(view, 0, 1)",
+          "what": "Shared memory shared by reference between threads; use `Atomics` for synchronization, waits, and lock-free flags.",
+          "replaces": ["node:worker_threads shared memory + atomics"],
+          "better": "Fully implemented (compat docs); zero-copy sharing via postMessage; Atomics.wait/notify work in workers.",
+          "worse": "No built-in locking primitives (`Atomics.Mutex` absent); data races are your responsibility; main thread cannot `Atomics.wait` in some browsers (not a Bun issue).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#atomics",
+          "tags": ["sharedarraybuffer", "atomics", "shared-memory", "threads"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#atomics" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#messages-with-postmessage" },
+            { "type": "runtime", "note": "probe: SharedArrayBuffer posted to worker; worker wrote Int32Array and Atomics.notify woke main Atomics.wait" }
+          ]
+        },
+        {
+          "id": "bun-workers:postMessage-transferList",
+          "api": "worker.postMessage(value, [arrayBuffer, port]); port.postMessage(value, [port]); worker.postMessage(value, { transfer: [port] })",
+          "what": "Transfer ownership of ArrayBuffers/MessagePorts instead of copying; listed items are detached in the sender and usable in the receiver.",
+          "replaces": ["node:worker_threads transferList"],
+          "better": "Zero-copy binary moves (SAB is shared, AB is moved); options-object form `{ transfer }` also accepted.",
+          "worse": "Only ArrayBuffer and MessagePort transfer (compat docs); ports nested inside objects still need explicit listing or DataCloneError.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#structuredclone",
+          "tags": ["transferlist", "transferable", "arraybuffer", "messageport", "clone"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#structuredclone" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#messages-with-postmessage" },
+            { "type": "runtime", "note": "probe: ArrayBuffer transferred (sender detached); MessagePort not listed threw DataCloneError code 25; listing port in transferList delivered it" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "worker-threads-compat",
+      "title": "node:worker_threads compatibility",
+      "when": "Porting Node code using node:worker_threads: Worker class options, parentPort, workerData, SHARE_ENV, setEnvironmentData, receiveMessageOnPort.",
+      "entries": [
+        {
+          "id": "bun-workers:node:worker_threads",
+          "api": "import { Worker, isMainThread, parentPort, workerData, SHARE_ENV, setEnvironmentData, getEnvironmentData, receiveMessageOnPort } from \"node:worker_threads\"",
+          "what": "Node-compatible worker_threads module implemented on Bun workers; use when existing Node code depends on its API.",
+          "replaces": ["node:worker_threads"],
+          "better": "Runs Node worker_threads code without Node; supports eval workers, stdout/stderr streams, workerData, MessageChannel ports, and most options.",
+          "worse": "Ignores `resourceLimits`/`trackUnmanagedFds`; missing `moveMessagePortToContext` and `locks`; `eventLoopUtilization()` is a stub; string `file://` paths throw ERR_WORKER_PATH.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-worker-threads",
+          "tags": ["node:worker_threads", "compat", "worker", "threads"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#node-worker-threads" },
+            { "type": "runtime", "note": "probe: imported and ran Worker, parentPort, workerData, eval, stdout/stderr, MessageChannel transfer, receiveMessageOnPort, SHARE_ENV, setEnvironmentData; execArgv limited" }
+          ]
+        },
+        {
+          "id": "bun-workers:worker_threads-Worker",
+          "api": "new Worker(filename: string | URL, options?: { eval?: boolean; workerData?: any; stdout?: boolean; stderr?: boolean; name?: string; env?: object | SHARE_ENV; transferList?: Transferable[]; resourceLimits?: ... })",
+          "what": "Node Worker constructor: `./relative` file or URL object (not file:// string), `eval: true` inline code, `workerData`, `stdout`/`stderr`.",
+          "replaces": ["node:worker_threads Worker"],
+          "better": "Familiar Node API: `eval` inline workers, `workerData`, `stdout`/`stderr` streams, `terminate()` returns a Promise, `threadName` exposed.",
+          "worse": "String `file://` URL throws `ERR_WORKER_PATH` (wrap with new URL or use `./path`); `resourceLimits` ignored; `terminate()` exit code observed as 1.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-worker-threads",
+          "tags": ["node:worker_threads", "worker", "workerdata", "eval", "compat"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#node-worker-threads" },
+            { "type": "runtime", "note": "probe: ./wdata.ts and new URL() worked; file:// string threw TypeError code ERR_WORKER_PATH; eval:true printed eval-ok; workerData/stdout/stderr/name/threadName; resourceLimits ignored; terminate() Promise" }
+          ]
+        },
+        {
+          "id": "bun-workers:parentPort",
+          "api": "import { parentPort, workerData } from \"node:worker_threads\"",
+          "what": "Worker-side message port (`parentPort === null` on main) and the `workerData` value passed to `new Worker(src, { workerData })`.",
+          "replaces": ["node:worker_threads parentPort", "node:worker_threads workerData"],
+          "better": "Standard Node API; `parentPort.on(\"message\")`/`postMessage` work; messages posted before a listener attaches are queued.",
+          "worse": "`workerData` is `undefined` for global `Worker` unless starting via node:worker_threads Worker with `workerData`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-worker-threads",
+          "tags": ["node:worker_threads", "parentport", "workerdata", "compat"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/nodejs-compat#node-worker-threads" },
+            { "type": "runtime", "note": "probe: main parentPort null, isMainThread true, threadId 0; node Worker received workerData {a:2}, parentPort non-null, threadId 1; delayed listener still got early message" }
+          ]
+        },
+        {
+          "id": "bun-workers:setEnvironmentData",
+          "api": "setEnvironmentData(key: string, value: any); getEnvironmentData(key: string): any",
+          "what": "Set/get a structured-cloned value visible in every worker (Node environment data API).",
+          "replaces": ["node:worker_threads setEnvironmentData", "node:worker_threads getEnvironmentData"],
+          "better": "No env serialization: pass objects; readable from global Worker as well as node:worker_threads workers.",
+          "worse": "Values are cloned per worker read; not reactive (no change events).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/workers#environment-data",
+          "tags": ["environment", "worker", "node:worker_threads", "shared-data"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#environment-data" },
+            { "type": "runtime", "note": "probe: setEnvironmentData('cfg', {v:7}) then global Worker read getEnvironmentData('cfg') => {cfg:{v:7}}" }
+          ]
+        },
+        {
+          "id": "bun-workers:SHARE_ENV",
+          "api": "import { SHARE_ENV } from \"node:worker_threads\"; new Worker(url, { env: SHARE_ENV }); new Worker(url, { env: { ONLY_THIS: \"1\" } })",
+          "what": "Pass `SHARE_ENV` to let worker and parent share one live environment; passing a plain object gives the worker a fresh copy of only that env.",
+          "replaces": ["node:worker_threads SHARE_ENV"],
+          "better": "Same semantics as Node: SHARE_ENV writes are visible in the parent; plain env fully replaces the environment.",
+          "worse": "Works for both global and node:worker_threads Worker, but a plain `env` object is a full replacement (no merge with process.env).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-worker-threads",
+          "tags": ["share_env", "env", "worker", "node:worker_threads"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/workers#environment-data" },
+            { "type": "runtime", "note": "probe: global Worker env:SHARE_ENV shared parent SHARED_TEST; env:{ONLY_THIS:'1'} yielded ONLY_THIS present, HOME absent" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "module-graph",
+      "title": "Bun.ModuleGraph (in-process app instances)",
+      "when": "Running multiple isolated instances of an app inside one process with fresh module state/timers/I/O, observing errors, or disposing an instance cleanly.",
+      "entries": [
+        {
+          "id": "bun-workers:Bun.ModuleGraph",
+          "api": "new Bun.ModuleGraph(options?: { globals?: Record<string, unknown>; onError?: (error: unknown, kind: \"uncaughtException\" | \"unhandledRejection\") => void })",
+          "what": "Experimental 1.4.3 API to run an app multiple times in one process: each graph has fresh ES module instances, timers, sockets, and I/O.",
+          "replaces": [],
+          "better": "Runs many isolated instances in one process; shares parsed code/bytecode/JIT across graphs; each graph gets own module registry, require.cache, import.meta.",
+          "worse": "Not a sandbox: globalThis, process, builtin module caches, native addons and event loop are shared; dispose is silent.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/module-graph#what-a-graph-owns",
+          "tags": ["modulegraph", "isolation", "module", "1.4", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/module-graph#what-a-graph-owns" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.4#bun-modulegraph-experimental" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts ModuleGraphOptions { globals?, onError? } and class ModuleGraph" },
+            { "type": "runtime", "note": "probe: two graphs each had import.meta.main true, own module counter and globals; shared compiled module cache; bulk memory accounted per graph" }
+          ]
+        },
+        {
+          "id": "bun-workers:ModuleGraph.import",
+          "api": "await graph.import<T = any>(specifier: string): Promise<T>",
+          "what": "Import an ES module into the graph (typically its entrypoint); first imported module gets `import.meta.main === true`; repeat imports return cached namespace.",
+          "replaces": ["node:vm", "dynamic import cache tricks"],
+          "better": "Relative specifiers resolve against process.cwd(); shared parsed code/bytecode across graphs; per-graph module state and globals injection.",
+          "worse": "A relative import resolves from cwd, not from the caller file; after dispose it rejects with `ERR_INVALID_STATE`.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/module-graph#what-is-shared",
+          "tags": ["modulegraph", "import", "module-registry", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/module-graph#what-is-shared" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts ModuleGraph.import<T>(specifier: string): Promise<T>; first module import.meta.main true; relative resolved against process.cwd()" },
+            { "type": "runtime", "note": "probe: same graph imported twice returned identical namespace; counter shared 1 then 2; import after dispose rejected ERR_INVALID_STATE" }
+          ]
+        },
+        {
+          "id": "bun-workers:ModuleGraph.run",
+          "api": "graph.run<A extends unknown[], R>(fn: (...args: A) => R, ...args: A): R; Bun.ModuleGraph.current",
+          "what": "Call a function in the graph's context and read the current graph via `Bun.ModuleGraph.current`; returned values are plain host references.",
+          "replaces": [],
+          "better": "Host-called exports run in host context, so use `run()` to bind context and get proper `onError`; synchronous calls return directly.",
+          "worse": "Errors thrown synchronously by `run()` propagate to the caller instead of `onError`; after dispose throws `ERR_INVALID_STATE`.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/module-graph#calling-into-a-graph",
+          "tags": ["modulegraph", "run", "context", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/module-graph#calling-into-a-graph" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/module-graph#errors" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts ModuleGraph.run and static current; doc: host-called graph functions run in host context; throws ERR_INVALID_STATE after dispose" },
+            { "type": "runtime", "note": "probe: run((a,b)=>a+b,2,3)=>5; inside run Bun.ModuleGraph.current===g1, outside undefined; sync throw propagated; after dispose threw ERR_INVALID_STATE; onError fired for rejection/throw scheduled via run" }
+          ]
+        },
+        {
+          "id": "bun-workers:ModuleGraph.dispose",
+          "api": "graph.dispose(): void; graph[Symbol.dispose](): void",
+          "what": "Close everything the graph's code opened (timers, sockets, servers), drop its modules, and make further `run`/`import` throw; idempotent and silent.",
+          "replaces": [],
+          "better": "Works with `using graph = new Bun.ModuleGraph()`; idempotent; closes graph-owned servers/connections in one call.",
+          "worse": "No close handler/onExit/error event; pending promises stay pending; already-queued microtasks/nextTick run once after dispose; not a sandbox boundary.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/module-graph#disposing",
+          "tags": ["modulegraph", "dispose", "lifecycle", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/module-graph#disposing" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/module-graph#what-dispose-doesn-t-stop" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts ModuleGraph.dispose(): void (@experimental) and [Symbol.dispose](): void" },
+            { "type": "runtime", "note": "probe: graph-created server stopped serving after dispose; run/import threw ERR_INVALID_STATE: ModuleGraph has been disposed; second dispose no-op; Symbol.dispose works" }
+          ]
+        },
+        {
+          "id": "bun-workers:ModuleGraph.onError",
+          "api": "new Bun.ModuleGraph({ onError(error: unknown, kind: \"uncaughtException\" | \"unhandledRejection\") })",
+          "what": "Error hook receiving uncaught exceptions and unhandled rejections originating in the graph's context, with kind tag.",
+          "replaces": ["process.on('uncaughtException')", "process.on('unhandledRejection')"],
+          "better": "Per-instance error attribution without global process handlers; `kind` distinguishes throw vs rejection; handler runs in parent context.",
+          "worse": "Only fires for errors in graph context (`run()`/timers/sockets); calling graph exports directly from host bypasses it; sync throws from `run()` propagate.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/module-graph#errors",
+          "tags": ["modulegraph", "onerror", "errors", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/module-graph#errors" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts ModuleGraphOptions.onError(error, kind: 'uncaughtException'|'unhandledRejection')" },
+            { "type": "runtime", "note": "probe: g.run(()=>m.scheduleThrow()) and g.run(()=>m.rejectLater()) produced onError [unhandledRejection, uncaughtException]; direct host calls did not; run(()=>syncThrow()) propagated to caller" }
+          ]
+        },
+        {
+          "id": "bun-workers:ModuleGraph.globals",
+          "api": "new Bun.ModuleGraph({ globals: { MYGLOBAL: \"G1\" } })",
+          "what": "Per-graph values for free identifiers named in `globals`; each graph sees its own values while sharing the same compiled module code.",
+          "replaces": [],
+          "better": "Inject per-instance configuration without rewriting imports; values are lexical per graph, so one compiled module serves all graphs.",
+          "worse": "Does not override host `globalThis`/`process`; same names share compiled code, and graphs still share object references passed in.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/module-graph#what-a-graph-owns",
+          "tags": ["modulegraph", "globals", "isolation", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/module-graph#what-a-graph-owns" },
+            { "type": "types", "note": "bun-types 1.5.0 bun.d.ts ModuleGraphOptions.globals?: Record<string, unknown>" },
+            { "type": "runtime", "note": "probe: graph G1 and G2 each imported same ./mod.mjs and read MYGLOBAL as 'G1'/'G2'; globalThis/process shared" }
+          ]
+        }
+      ]
+    }
+  ]
+}

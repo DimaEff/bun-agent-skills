@@ -1,0 +1,304 @@
+{
+  "skill": "bun-web-apis",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 28,
+    "confirmed": 24,
+    "fixed": 3,
+    "rejected": 1
+  },
+  "entries": [
+    {
+      "id": "bun-web-apis:URL",
+      "verdict": "confirmed",
+      "notes": "Confirmed: globals.d.ts URL canParse/parse/createObjectURL/revokeObjectURL; docs #url + runtime/web-apis; runtime parsed URL/href/searchParams; v1.5 blog 133 vs 155 ns (1.2x).",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:URLSearchParams",
+      "verdict": "confirmed",
+      "notes": "Confirmed: overrides.d.ts toJSON(): Record<string,string>; runtime toJSON/size/sort/getAll; v1.5 blog query parse 325 ns vs 1.11 µs (3.4x); docs #urlsearchparams.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:URLPattern",
+      "verdict": "confirmed",
+      "notes": "Confirmed: globals.d.ts URLPattern constructor/test/exec; runtime pathname pattern test and exec groups {id:'42'}; docs #urlpattern; v1.5 blog lists URLPattern among Rust-ported APIs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:AbortController",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime AbortSignal.any/timeout/abort/throwIfAborted, timeout TimeoutError, fetch abort AbortError; docs #abortcontroller/#abortsignal; v1.5 blog 1.60 vs 3.17 µs and 83 vs 490 bytes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:EventTarget",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime CustomEvent detail, dispatchEvent/listener, global dispatchEvent function; docs #eventtarget; v1.5 blog dispatch 149 vs 358 ns.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:Blob",
+      "verdict": "confirmed",
+      "notes": "Confirmed: overrides.d.ts Blob bytes/formData/arrayBuffer/image/stream(chunkSize); runtime text/bytes/json/formData/stream(16)/slice; endings ignored; BYOB reader unsupported; docs #blob.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:File",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime new File with lastModified Date/0, instanceof Blob, name/size/type/text; docs #file; worse notes FileReader absent (runtime typeof undefined).",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:FormData",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime toJSON {a:'1', f:{}} (Blob -> {}), length 2, entries; types toJSON/length; docs #formdata; v1.5 blog lists FormData Rust port.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:structuredClone",
+      "verdict": "fixed",
+      "notes": "Fixed worse: runtime shows structuredClone(fn) and structuredClone(Symbol()) throw DataCloneError ('The object can not be cloned'), they are not silently dropped. Clone/transfer/detach behavior, cycle support and v1.5 18x numbers confirmed.",
+      "corrected": {
+        "id": "bun-web-apis:structuredClone",
+        "api": "structuredClone(value, { transfer?: Transferable[] }?)",
+        "what": "Native deep clone with `{ transfer }`; 1.5 Rust port is up to 18x faster on nested objects (182 ns vs 3.29 µs).",
+        "replaces": [
+          "lodash.cloneDeep",
+          "rfdc",
+          "fast-clone"
+        ],
+        "better": "1.5: nested object 182 ns vs 3.29 µs, 100 objects 13.2 µs vs 197 µs per Bun benchmark; supports transfer and cycles.",
+        "worse": "Throws DataCloneError on functions/symbols; transferring an `ArrayBuffer` detaches the source (length 0); no replacer/reviver hooks.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#structuredclone",
+        "tags": [
+          "clone",
+          "structured-clone",
+          "web"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#structuredclone"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/web-apis"
+          },
+          {
+            "type": "types",
+            "note": "globals.d.ts structuredClone<T>(value, options?: Bun.StructuredSerializeOptions)"
+          },
+          {
+            "type": "runtime",
+            "note": "clone preserved Date/array/cycles; transfer: source ArrayBuffer length 0, clone 4; functions and symbols throw DataCloneError"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#structuredclone-is-up-to-18x-faster"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-web-apis:MessageChannel",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime MessageChannel postMessage delivery, BroadcastChannel between two instances delivers, MessagePort EventEmitter methods absent until node:worker_threads import; docs #messagechannel/#broadcastchannel.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:ReadableStream",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime prototype getReader/pipeThrough/pipeTo/tee/values/text/bytes/json/blob, async iterator, ReadableStream.from; types BunConsumerConvenienceMethods; docs #readablestream/#streams.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:ReadableStream.direct",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #direct-readablestream and #handling-backpressure (pull once for whole-body destinations, 64 KiB highWaterMark, controller.write number or promise, flush(true), close/end); runtime direct stream for-await 'hello'; types DirectReadableStreamController.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:async-generator-streams",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #async-generator-streams (generator return value ignored, return() on consumer exit, never throw()); fetch.d.ts BodyInit includes AsyncIterable/AsyncGenerator; runtime Response async generator 'ab' and Symbol.asyncIterator controller 'hello'.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:WritableStream",
+      "verdict": "confirmed",
+      "notes": "Confirmed: globals.d.ts WritableStream/ByteLengthQueuingStrategy/CountQueuingStrategy; runtime globals exist; docs #writablestream.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:TransformStream",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime TransformStream/TransformStreamDefaultController exist; TextEncoderStream->TextDecoderStream pipeThrough roundtrip 'hello'; docs #transformstream.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:TextEncoder",
+      "verdict": "confirmed",
+      "notes": "Confirmed: globals.d.ts TextEncoder/TextEncoderStream; runtime encode('héllo') 6 bytes, encodeInto {read:3,written:3}, new TextEncoder('latin1').encoding 'utf-8'; docs #textencoder/#textencoderstream.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:TextDecoder",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime utf-8 decode, gbk/shift-jis/big5/euc-jp/utf-16le accepted, latin1/ascii -> windows-1252, unknown label throws RangeError, fatal invalid byte TypeError; docs #textdecoder/#textdecoderstream.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:atob",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime atob('aGk=') 'hi', btoa('hi') 'aGk='; docs #atob/#btoa; globals.d.ts declarations.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:Uint8Array.fromBase64",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime fromBase64/toBase64, omitPadding 'aA', toHex/fromHex; web-apis docs table lists Uint8Array toBase64/fromBase64; page has no heading ids so page-root docsUrl is correct.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:Bun.ArrayBufferSink",
+      "verdict": "rejected",
+      "notes": "Rejected: duplicated in other skills and outside this skill's web-standards scope. Same API is an entry in bun-code (bun-code:Bun.ArrayBufferSink) and bun-file-io (bun-file-io:Bun.ArrayBufferSink); it is absent from bun-net. Recommendation: bun-file-io owns it (docs live under /docs/runtime/streams and the skill covers streams/incremental writers); drop it from bun-web-apis and bun-code. Entry facts themselves confirmed (typeof Bun.ArrayBufferSink 'function', docs #bun-arraybuffersink and TCP #buffering live).",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:setTimeout",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime setTimeout/setInterval '[object Timeout]', setImmediate '[object Immediate]', Number(id) integer, ref/unref/hasRef and clearTimeout work; types; docs #settimeout/#setimmediate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:navigator",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime Object.keys(navigator) userAgent/platform/hardwareConcurrency; values Bun/1.5.0, MacIntel, 10; language/languages/locks undefined; typeof Navigator undefined; docs #navigator.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:performance",
+      "verdict": "fixed",
+      "notes": "Fixed better: docs #performanceresourcetiming/#performance state performance.markResourceTiming() is a no-op and PerformanceResourceTiming entries are never created, so 'markResourceTiming() present' was misleadingly positive. Global/observer/mark/measure and no gc/dns/resource entries confirmed.",
+      "corrected": {
+        "id": "bun-web-apis:performance",
+        "api": "performance.now() / timeOrigin / mark() / measure() / getEntries*() + PerformanceObserver",
+        "what": "`performance` global: `now()`, User Timing (`mark`, `measure`, `getEntries*`), `toJSON()`, `PerformanceObserver`.",
+        "replaces": [
+          "node:perf_hooks performance",
+          "process.hrtime",
+          "performance-now npm"
+        ],
+        "better": "Global without importing `node:perf_hooks`; `PerformanceObserver` works for `mark`/`measure`; `markResourceTiming()` is a no-op.",
+        "worse": "Never emits `gc`, `dns` or `resource` entries; Node-only `perf_hooks` extras (histograms, `eventLoopUtilization`) need `node:perf_hooks`.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#performance",
+        "tags": [
+          "performance",
+          "timing",
+          "globals"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#performance"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-perf-hooks"
+          },
+          {
+            "type": "types",
+            "note": "globals.d.ts performance/PerformanceObserver"
+          },
+          {
+            "type": "runtime",
+            "note": "performance.now() > 0; timeOrigin number; proto has mark/measure/toJSON/markResourceTiming; PerformanceObserver observe mark + mark worked"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-web-apis:crypto",
+      "verdict": "fixed",
+      "notes": "Fixed worse: runtime crypto.subtle successfully imports an HKDF key and derives 128 bits and performs AES-GCM encryption; docs say SubtleCrypto is fully implemented (gaps listed, covered in bun-crypto). Ciphers/HKDF are not node:crypto-only. getRandomValues/randomUUID/timingSafeEqual (boolean true) confirmed.",
+      "corrected": {
+        "id": "bun-web-apis:crypto",
+        "api": "crypto.getRandomValues(typedArray), crypto.randomUUID(), crypto.timingSafeEqual(a, b), crypto.subtle",
+        "what": "Web Crypto: `getRandomValues`, `randomUUID`, `subtle`, `timingSafeEqual(a, b)`; SubtleCrypto/CryptoKey exist.",
+        "replaces": [
+          "node:crypto randomBytes/randomUUID/timingSafeEqual"
+        ],
+        "better": "Browser API available globally; `timingSafeEqual` sits on `crypto` and returns boolean (probed true for equal arrays); `subtle` for Web Crypto.",
+        "worse": "Randomness/UUID/timingSafeEqual are on `crypto`; ciphers and HKDF go through `crypto.subtle` (see `bun-crypto` for algorithm coverage).",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#crypto",
+        "tags": [
+          "crypto",
+          "web",
+          "globals"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#crypto"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#subtlecrypto-crypto"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/web-apis"
+          },
+          {
+            "type": "types",
+            "note": "globals.d.ts crypto/Crypto/CryptoKey/SubtleCrypto"
+          },
+          {
+            "type": "runtime",
+            "note": "crypto.getRandomValues/randomUUID/timingSafeEqual functions; timingSafeEqual([1,2],[1,2]) true; subtle supports HKDF deriveBits (16 bytes) and AES-GCM encrypt"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-web-apis:console",
+      "verdict": "confirmed",
+      "notes": "Confirmed: overrides.d.ts console[Symbol.asyncIterator]; runtime function; docs #console/#node-console (writes fds, layout, trace stdout).",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:alert",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime typeof alert/confirm/prompt functions; types globals.d.ts; docs web-apis table says intended for interactive CLIs; page has no heading ids so page-root docsUrl correct.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:ShadowRealm",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime typeof ShadowRealm function and evaluate callable; docs web-apis table lists ShadowRealm (Stage 3); page has no heading ids so page-root docsUrl correct; status experimental appropriate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-web-apis:globals",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime self===globalThis, typeof global object, window/document/localStorage/sessionStorage/WebSocketStream/ImageData/OffscreenCanvas/XMLHttpRequest undefined, reportError/queueMicrotask functions; docs runtime/globals table live (no heading ids, page-root correct).",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "Cross-skill duplicate: Bun.ArrayBufferSink is owned in three raw files — bun-file-io:Bun.ArrayBufferSink (canonical docsUrl https://bun.sh/docs/runtime/streams#bun-arraybuffersink), bun-code:Bun.ArrayBufferSink (docsUrl https://bun.sh/docs/runtime/streams) and bun-web-apis:Bun.ArrayBufferSink (rejected here); it is NOT in bun-net. Recommend bun-file-io as sole owner (docs under /docs/runtime/streams; skill covers files, streams, incremental writers); merge should remove it from bun-web-apis and bun-code.",
+    "docsUrl audit: all 28 docsUrls live and anchors exist. Page-root links confirmed necessary because /docs/runtime/web-apis and /docs/runtime/globals have no heading ids: Uint8Array.fromBase64, alert, ShadowRealm (web-apis), globals (runtime/globals). No fabricated anchors.",
+    "since convention accepted: all entries are pre-1.5 (APIs existed before 1.5; 1.5 only brought Rust speedups recorded in better), matching the researcher convention — no blog-tagged additions in this skill.",
+    "Cross-skill overlap to dedupe at merge: navigator, console, setTimeout, performance and globals deviations overlap bun-node-compatibility (node-console, node-timers, globals) and bun-code globals; kept here as web-platform globals; recommend one owner per global (web-apis) and pointers elsewhere.",
+    "No issues with description ('Use when' present with concrete triggers), guidance (8 rules), related (5 valid skill ids), reference grouping (3 references), or the 7 notes (absent localStorage/sessionStorage/WebSocketStream/ImageData/OffscreenCanvas/FileReader/EventSource/DOMParser/XMLHttpRequest/ImageBitmap/window/document re-verified at runtime). Compactness warning only: 14 raw entries exceed the soft limits by at most 3 chars (what max 113 vs ~110; better/worse max 143 vs ~140) — optional trim."
+  ]
+}

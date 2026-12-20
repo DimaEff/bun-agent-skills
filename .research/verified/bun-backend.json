@@ -1,0 +1,355 @@
+{
+  "skill": "bun-backend",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 19,
+    "confirmed": 12,
+    "fixed": 7,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-backend:graceful-shutdown",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs os-signals, server#server-stop and ctrl-c live; graceful stop finishes in-flight, closes idle keep-alive, sends Connection: close/GOAWAY, waits up to 10s for incomplete heads, stop(true) immediate with WS 1001; watch-kill-signal defaults SIGTERM.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:beforeExit-exit",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs guides/process/os-signals live: beforeExit fires on empty loop and can schedule async work; exit event sync-only; unhandled signals skip both and need explicit signal listeners/process.exit.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:watch-kill-signal",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/watch-mode#watch-mode live; bun --help lists --watch-kill-signal=<signal> (default SIGTERM); SIGKILL cannot be trapped; applies to hard watch restarts.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:reusePort",
+      "verdict": "fixed",
+      "notes": "Fixed better: removed unsupported 'with fewer historical bugs' — docs only describe reusePort as 'a faster but more limited alternative' to node:cluster. Linux-only, SO_REUSEPORT+SO_REUSEADDR and 1.5 no longer auto-enabling via development:false (must set reusePort:true or EADDRINUSE) verified.",
+      "corrected": {
+        "id": "bun-backend:reusePort",
+        "api": "Bun.serve({ port: 3000, reusePort: true, fetch })",
+        "what": "SO_REUSEPORT + SO_REUSEADDR let multiple processes bind the same port with kernel load balancing; Linux only.",
+        "replaces": [
+          "node:cluster round-robin master",
+          "pm2 cluster mode",
+          "nginx upstream to multiple local ports"
+        ],
+        "better": "Kernel-level balancing with no master process; docs call reusePort a faster but more limited alternative to node:cluster.",
+        "worse": "Linux only — macOS and Windows ignore it; Bun 1.5 no longer enables it via `development: false`, so set `reusePort: true` or hit EADDRINUSE.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/guides/http/cluster",
+        "tags": [
+          "scaling",
+          "reuseport",
+          "cluster",
+          "linux"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/guides/http/cluster"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+          },
+          {
+            "type": "types",
+            "note": "serve.d.ts BaseServeOptions.reusePort?: boolean JSDoc SO_REUSEPORT"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-backend:cluster-spawn",
+      "verdict": "fixed",
+      "notes": "Fixed better: Bun.spawn does not inherit stdio by default — bun-types defaults stdio to ['ignore','pipe','inherit'] and env to process.env; the cluster guide explicitly passes stdin/stdout/stderr 'inherit'. Raw 'inherits env/stdio' was wrong. Guide's hardwareConcurrency loop and SIGINT/exit forwarding verified.",
+      "corrected": {
+        "id": "bun-backend:cluster-spawn",
+        "api": "for (let i = 0; i < navigator.hardwareConcurrency; i++) Bun.spawn({ cmd: [process.execPath, import.meta.path] })",
+        "what": "Spawn one Bun.spawn server per CPU, each with Bun.serve({ reusePort: true }); forward SIGINT/exit to kill.",
+        "replaces": [
+          "node:cluster fork loop",
+          "pm2 cluster mode",
+          "shell supervisor scripts"
+        ],
+        "better": "Plain processes share nothing and crash independently; Bun.spawn inherits env but defaults stdio to ignore/pipe/inherit — pass inherit.",
+        "worse": "You own restart, crash handling and signal forwarding; no built-in IPC or shared state between workers.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/guides/http/cluster",
+        "tags": [
+          "scaling",
+          "cluster",
+          "bun.spawn",
+          "workers"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/guides/http/cluster"
+          },
+          {
+            "type": "types",
+            "note": "bun.d.ts SpawnOptions: stdio @default ['ignore','pipe','inherit'] for spawn; env defaults to process.env; guide passes stdin/stdout/stderr 'inherit'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-backend:node-cluster",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs guides/http/cluster live ('Bun also implements the node:cluster module; reusePort is a faster but more limited alternative'); runtime import cluster from node:cluster exposes isPrimary, isMaster, fork, workers.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:Bun.cron-in-process",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/cron#bun-cron-schedule-handler-in-process live; bun-types CronJob/cron(schedule, handler, options?: {tz}); runtime returned job handle, invalid first arg threw ERR_INVALID_ARG_TYPE; TypeError on invalid expression/tz and no-overlap/error semantics match docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:CronJob",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/cron#the-cronjob-handle live (stop/ref/unref return job for chaining; Disposable via Symbol.dispose; no-overlap/fake timers); runtime prototype has cron, ref, stop, unref and job[Symbol.dispose] is a function, each method returned job.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:Bun.cron-os-level",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/cron#bun-cron-path-schedule-title-os-level live: path string|URL (file: URL 1.5 per release notes #49199), resolved relative to caller, same title overwrites in place, standalone executables throw, remove works in executables, Windows containers unsupported, 48-trigger cap, macOS logs moved to DARWIN_USER_TEMP_DIR in 1.5 (v1.5 notes). Note: no OS-level job was registered during verification.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:scheduled-handler",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/cron#the-scheduled-handler live (Cloudflare Workers-style default export scheduled(controller)); bun-types CronController { type: 'scheduled'; cron: string; scheduledTime: number }; only invoked for OS-level jobs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:Bun.cron.parse",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/cron#bun-cron-parse live (Date|null, null if no match within 8 years, relativeDate defaults Date.now(), tz option); runtime parse('*/5 * * * *') returned Date, '0 0 30 2 *' null, invalid expression and unknown tz threw TypeError.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:Bun.cron.remove",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/cron#bun-cron-remove live (removing missing job resolves without error; works in standalone executables too); runtime Object.keys(Bun.cron) = ['remove','parse'] and remove is function.",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:cron-syntax",
+      "verdict": "fixed",
+      "notes": "Fixed worse: raw said '`*/7`-style monthly steps'; docs Trigger limit say minute steps expanded across 24 hours (9 minute values × 24 hours = 216 CalendarTriggers) exceed Windows' 48-trigger Task Scheduler cap. Syntax claims verified: 5 fields, names, @nicknames, 0/7 Sunday, POSIX OR for both day fields, tz option.",
+      "corrected": {
+        "id": "bun-backend:cron-syntax",
+        "api": "schedule: \"*/5 9-17 * * 1-5\" // minute hour day-of-month month day-of-week",
+        "what": "5 fields: minute hour day month weekday; lists, ranges, steps, names, nicknames (@daily); 0 and 7 mean Sunday.",
+        "replaces": [
+          "node-cron expression dialect",
+          "cron-parser syntax documentation"
+        ],
+        "better": "POSIX semantics: both day fields restricted means OR; timezone via options.tz; nicknames like @daily.",
+        "worse": "No seconds or Quartz 6/7-field syntax; on Windows OS jobs, `*/7 * * * *` expands to 216 triggers (24h) and exceeds the 48 limit.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/cron#cron-expression-syntax",
+        "tags": [
+          "cron",
+          "syntax",
+          "expressions",
+          "scheduling"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/cron#cron-expression-syntax"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/cron#day-of-month-and-day-of-week-interaction"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/cron#trigger-limit"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-backend:production-defaults",
+      "verdict": "confirmed",
+      "notes": "Confirmed: release notes v1.5.0#upgrading-to-1-5 and fullstack#development-vs-production live; v1.5 defaults Bun.serve to production unless development:true/--hot/--watch, NODE_ENV=development does not enable dev, bun build production regardless NODE_ENV even --watch, --development restores dev, keep NODE_ENV=production for .env.production; runtime matrix verified. Canonical owner for the 1.5 default change (see metaIssues).",
+      "corrected": null
+    },
+    {
+      "id": "bun-backend:deploy-bundle",
+      "verdict": "fixed",
+      "notes": "Fixed worse: removed unsupported 'native addons and dynamic requires need --external flags' claim; docs caveats are the build step + Docker deploy, CLI bun build not applying bunfig plugins yet (fullstack Plugins note), and standalone binaries covered by bun-compile. Production-behavior-regardless-of-NODE_ENV and HTML AOT pre-bundling verified.",
+      "corrected": {
+        "id": "bun-backend:deploy-bundle",
+        "api": "bun build --target=bun --production --outdir=dist ./server/index.ts && NODE_ENV=production bun dist/index.js",
+        "what": "Bundle a production Bun server (`--target=bun`) and run `NODE_ENV=production bun dist/index.js`; fits Docker.",
+        "replaces": [
+          "esbuild bundle + node dist/index.js",
+          "webpack node target",
+          "tsc + node dist"
+        ],
+        "better": "Fast single-bundle startup; --target=bun keeps Bun imports; production behavior regardless of NODE_ENV; HTML imports can pre-bundle.",
+        "worse": "Needs a build step per change; CLI `bun build` doesn't apply plugins yet; standalone binaries use bun build --compile.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler/fullstack#production-build",
+        "tags": [
+          "production",
+          "deploy",
+          "docker",
+          "bundling"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/fullstack#production-build"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/fullstack#docker-deployment"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-backend:idle-cpu",
+      "verdict": "fixed",
+      "notes": "Fixed what/better/worse baseline and duration: v1.5 blog table compares Bun 1.5 vs Bun 1.4.0 (not 1.4.2), over 2 idle minutes on Linux x64 starting a minute after a load test with a health check every 10s (not over 10s); numbers Hono 25/279, Elysia 27/294, Fastify 79/374, Express 90/361, Next SSR 207/704 (-91% to -71%); 1.4.3 section reports 67-89%. Blog anchors verified live.",
+      "corrected": {
+        "id": "bun-backend:idle-cpu",
+        "api": "Bun.serve() idle CPU after traffic (no API call; runtime behavior)",
+        "what": "Idle servers use 71-91% less CPU in Bun 1.5 vs 1.4.0 (2 idle min, Linux x64); 46-71% right after a load test.",
+        "replaces": [],
+        "better": "Idle CPU (2 min): Hono 25/279 ms, Elysia 27/294, Fastify 79/374, Express 90/361, Next SSR 207/704 (1.5 vs 1.4.0); 1.4.3 cut 67-89%.",
+        "worse": "Blog benchmark (Linux x64, 10s health checks after load); your own timers, polling and open connections still burn CPU while sleeping.",
+        "since": "1.4.3",
+        "docsUrl": "https://bun.sh/blog/bun-v1.5#71-91-less-cpu-while-your-server-sleeps",
+        "tags": [
+          "performance",
+          "idle",
+          "cpu",
+          "server"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#71-91-less-cpu-while-your-server-sleeps"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.3#67-89-less-cpu-while-your-server-sleeps"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.5.0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-backend:idle-memory",
+      "verdict": "fixed",
+      "notes": "Fixed what/better/worse: v1.5 blog tags idle memory v1.4.1/v1.4.3 and its table columns are Bun 1.5 / Bun 1.4.0 / Node 26 (after 60s load + 3 min idle on Linux x64), so dropped unsupported 'trimmed further in 1.5.0' and removed unverified 'JIT freeing adds small warm-up cost'; included docs/blog numbers and vite-dev variance. Blog anchors verified live.",
+      "corrected": {
+        "id": "bun-backend:idle-memory",
+        "api": "Bun.serve() idle memory after traffic (no API call; runtime behavior)",
+        "what": "Idle memory stays low: JIT code freed when idle (1.4.1, 1.4.3); v1.5 blog compares RSS to 1.4.0 and Node 26.",
+        "replaces": [],
+        "better": "After 60s load + 3 min idle: Next SSR 111/192/170 MB (1.5/1.4.0/Node 26); Express 55/68/89; Fastify 58/70/86; Hono 35/38/85.",
+        "worse": "Blog benchmark on Linux x64; real RSS depends on heap, frameworks and caches; vite dev varied 136-193 MB on Bun 1.5.",
+        "since": "1.4.1",
+        "docsUrl": "https://bun.sh/blog/bun-v1.5#less-idle-memory",
+        "tags": [
+          "performance",
+          "idle",
+          "memory",
+          "server"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#less-idle-memory"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.1#reduced-idle-memory-usage"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-backend:watch-mode",
+      "verdict": "fixed",
+      "notes": "Fixed evidence URL: runtime/http/error-handling#error-handling anchor does not exist (only #error-callback); changed to bare page. Rest verified: watch-mode docs track imported files, restart with same args/env, restart on crash, native kqueue/inotify; --watch-kill-signal in bun --help (default SIGTERM); unimported .env/bunfig.toml/tsconfig.json not watched per hot guide/imported-files rule; --watch enables development mode unless NODE_ENV=production (error-handling mode table).",
+      "corrected": {
+        "id": "bun-backend:watch-mode",
+        "api": "bun --watch server.ts (+ --check, --no-clear-screen, --watch-kill-signal=<signal>)",
+        "what": "Hard-restart watch: restarts the process on imported-file changes or crashes, reusing args/env; OS watchers.",
+        "replaces": [
+          "nodemon",
+          "ts-node-dev"
+        ],
+        "better": "Native and fast (kqueue/inotify); works with bun run/test/build; restart signal configurable via --watch-kill-signal (default SIGTERM).",
+        "worse": "Restart loses state and connections; unimported .env/bunfig.toml/tsconfig.json aren't watched; enables dev mode unless NODE_ENV=production.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/watch-mode#watch-mode",
+        "tags": [
+          "watch",
+          "development",
+          "reload",
+          "cli"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/watch-mode#watch-mode"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/error-handling"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-backend:hot-mode",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/watch-mode#hot-mode, guides/http/hot and runtime/cron#bun-hot live (globalThis persists, node_modules excluded, re-evaluates modules, soft-reloads Bun.serve, re-registers sandboxed cron jobs, does not reload browsers; unimported .env/bunfig/tsconfig not watched).",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "Ownership overlap (1.5 production defaults): bun-backend:production-defaults is the canonical cross-cutting entry (SCHEMA #10), but the same 1.5 breaking change is restated in bun-http:development, bun-ssr:dev-mode/html-dev-vs-prod, and bun-node-compatibility 1.5 breaking: Bun.serve / bun build production default entries. Recommend keeping this entry canonical and cross-linking the others.",
+    "Raw top-level notes verification: absent APIs confirmed in bun-types 1.5.0 + runtime — maxRequestsPerConnection is not a Bun.serve option, no 'bun cluster' subcommand in bun --help (use reusePort + Bun.spawn or node:cluster), no dispose option/server.dispose() (Server is Disposable via Symbol.dispose). Pointer-only APIs (Bun.sleep, Bun.inspect, env/console config, bun build --compile) correctly omitted; related links point to bun-config/bun-run/bun-compile.",
+    "Performance note corrections (raw notes/entries): v1.5 blog idle CPU table compares Bun 1.5 vs Bun 1.4.0 (not 1.4.2), measured over 2 idle minutes on Linux x64 starting a minute after a load test with a health check every 10s; 1.4.3 section reports 67-89% less. Idle memory section is tagged v1.4.1/v1.4.3 and its table compares Bun 1.5 / Bun 1.4.0 / Node 26 after 60s load + 3 min idle; no separate 1.5.0 memory trim is stated, so raw note 'improved in 1.4.3/1.5.0' should read 1.4.1/1.4.3 and the unsupported warm-up-cost limitation was removed. Blog anchors verified live (#71-91-less-cpu-while-your-server-sleeps, #less-idle-memory, #reduced-idle-memory-usage).",
+    "cron-syntax correction: '*/7' is a minute-step pattern expanded across 24 hours (9 minute values × 24 = 216 CalendarTriggers) that exceeds Windows' 48-trigger limit; it is not 'monthly steps'. In-process/OS-level cron entries otherwise verified against docs/types (5 fields, names, @nicknames, 0/7 Sunday, POSIX OR day fields, tz; parse returns Date|null with null if none within 8 years and throws TypeError on invalid input/tz; CronJob chainable + Disposable; OS-level relative path from caller, same-title overwrite, standalone throw, remove works everywhere and resolves if absent, Windows containers unsupported, macOS logs to DARWIN_USER_TEMP_DIR in 1.5; scheduled(controller) shape from bun-types). No OS-level jobs were registered during verification.",
+    "reusePort/cluster-spawn/deploy-bundle corrections: reusePort better dropped 'fewer historical bugs' (not in docs); cluster-spawn better corrected because Bun.spawn does not inherit stdio by default (bun-types default ['ignore','pipe','inherit'], env defaults to process.env; guide passes stdin/stdout/stderr 'inherit'); deploy-bundle worse removed unsupported native-addons/--external claim and uses docs-backed caveats (build step, CLI bun build ignores plugins yet, compiled binaries in bun-compile).",
+    "Docs anchor audit: all URLs/anchors checked against live pages; the only dead anchor was runtime/http/error-handling#error-handling (only #error-callback exists) in watch-mode evidence — fixed to bare page. watch-mode's 'unimported .env/bunfig.toml/tsconfig.json aren't watched' is supported by watch-mode docs ('tracks all imported files') and the hot guide's explicit note; --watch enabling dev mode unless NODE_ENV=production matches error-handling mode table.",
+    "Bun.cron version tags: original introduction version is not tagged in the available release notes, so pre-1.5 remains the SCHEMA fallback; 1.5.0 items (file: URL #49199, macOS log location) are noted in the OS-level entry. 'bun --help' lists --watch-kill-signal with default SIGTERM matching the entry."
+  ]
+}

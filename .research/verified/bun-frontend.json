@@ -1,0 +1,301 @@
+{
+  "skill": "bun-frontend",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 34,
+    "confirmed": 31,
+    "fixed": 3,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-frontend:html-dev-server",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs page /docs/bundler/html-static live; zero-config HTML dev server with HMR matches docs; runtime serves TS/JSX/CSS/assets from HTML imports.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:html-multi-page",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #multi-page-apps-mpa live; docs: list HTML files or a glob, URLs mirror the longest common path prefix, a single HTML file is an SPA fallback.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:html-processing",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #what-gets-processed live; docs list local script/link/img/picture/video/audio/source rewritten and hashed, external URLs untouched.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:cli:--console",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #echo-console-logs-from-browser-to-terminal live; flag absent from `bun --help` (as stated) but documented and works on the dev server only.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:cli:--host",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #reach-the-dev-server-by-another-name live; flag absent from `bun --help`; docs: given host is allowed, other Host names get 403 unless in [serve.static] allowedHosts.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:html-production-build",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #build-for-production-1 live; `bun build ./index.html --minify --outdir=dist` matches docs; CLI has no plugin flag.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:standalone-html",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #everything-gets-inlined live; docs state ~33% base64 overhead and no code splitting; external URLs stay untouched.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:dev-server-error-overlay",
+      "verdict": "confirmed",
+      "notes": "Confirmed: blog anchor #redesigned-error-overlay live; blog attributes the redesigned grouped/scrollable/theme-aware overlay to v1.4.4, matching since 1.4.4.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import.meta.hot",
+      "verdict": "fixed",
+      "notes": "Fixed worse and evidence: raw claimed import.meta.hot is not in bun-types and omitted that prune() is uncalled/untyped. bun-types@1.5.0 devserver.d.ts declares ImportMeta.hot with data/accept/dispose/decline/on/off; prune() is commented out; no invalidate() or send(). Docs API table lists invalidate/send as unsupported and prune() as never called. docsUrl live and matching.",
+      "corrected": {
+        "id": "bun-frontend:import.meta.hot",
+        "api": "import.meta.hot",
+        "what": "Per-module HMR API in the dev server; guarded `import.meta.hot` code is dropped from production.",
+        "replaces": [
+          "vite import.meta.hot",
+          "webpack module.hot"
+        ],
+        "better": "HMR is on by default in the HTML/full-stack dev server with no client setup.",
+        "worse": "`invalidate()` and `send()` unimplemented; `.prune()` is never called and untyped; callbacks via alias/passing defeat DCE.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-api-reference",
+        "tags": [
+          "hmr",
+          "frontend",
+          "dev-server"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-api-reference"
+          },
+          {
+            "type": "types",
+            "note": "bun-types@1.5.0 devserver.d.ts declares ImportMeta.hot: data, accept, dispose, decline, on, off; prune() commented out; no invalidate/send"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-frontend:import.meta.hot.accept",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-meta-hot-accept live; devserver.d.ts accepts no-arg boundary, dep, deps array, assets and import-source wasm; docs warn updates without a handler trigger a full reload.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import.meta.hot.data",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-meta-hot-data live; types declare data; docs: writing to it marks the module self-accepting; inlined as {} in production.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import.meta.hot.dispose",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-meta-hot-dispose live; docs: returning a Promise delays replacement; not called on route navigation or tab close.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import.meta.hot.prune",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-meta-hot-prune live; docs mark prune() as currently never called (experimental); status experimental matches.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import.meta.hot.decline",
+      "verdict": "fixed",
+      "notes": "Fixed api and added types evidence: raw wrote decline(deps?), but docs and bun-types@1.5.0 devserver.d.ts declare decline(): void with no arguments (a no-op matching Vite). Rest confirmed: docs anchor live, status stable, worse accurate.",
+      "corrected": {
+        "id": "bun-frontend:import.meta.hot.decline",
+        "api": "import.meta.hot.decline()",
+        "what": "Mark that this module does not accept updates; currently a no-op in Bun.",
+        "replaces": [
+          "vite import.meta.hot.decline"
+        ],
+        "better": "",
+        "worse": "No-op: calling it does not force a full reload or reject updates.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-api-reference",
+        "tags": [
+          "hmr",
+          "api"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/hot-reloading#import-meta-hot-api-reference"
+          },
+          {
+            "type": "types",
+            "note": "bun-types@1.5.0 devserver.d.ts: decline(): void (no parameters)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-frontend:import.meta.hot.on-off",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-meta-hot-on-and-off live; docs list bun:beforeUpdate, afterUpdate, beforeFullReload, beforePrune, invalidate, error, ws connect/disconnect plus vite:* compatibility aliases.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:react-fast-refresh",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs page live; bun-types/docs expose --react-fast-refresh; probe: the flag requires --development (errors without it).",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import.meta.glob",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs anchor #import-meta-glob live; blog heading import-meta-glob is tagged v1.5.0; options eager/import/query/base/exhaustive, literal-only patterns and array/! excludes match docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import-suffix-raw",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-suffixes live; ?raw works in bun run and bun test; `bun build` errors on query suffixes as the docs say.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import-suffix-url",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-suffixes live; ?url returns the absolute path/URL of the asset in bun run/test; bun build does not support the suffix (errors).",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import-suffix-inline",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-suffixes live; ?inline returns CSS as text and other assets as a base64 data: URL; bun run/test only, bun build unsupported.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import-suffix-worker",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-suffixes live; ?worker / ?sharedworker / ?worker&url match docs; Bun defines no SharedWorker global; bun build errors on query suffixes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import-suffix-init",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #import-suffixes live; ?init on .wasm returns an async function resolving a WebAssembly.Instance; bun build does not support it.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:css-transpiling",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs anchor #transpiling live; @import, url(), nesting and modern syntax bundled out of the box; lowering depends on cssTarget as stated.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:css-browser-targets",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #browser-compatibility live; blog css-targets-newer-browsers tags v1.5.0 defaults Chrome 111, Edge 111, Firefox 114, Safari 16.4; --css-target and [serve.static] cssTarget exist.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:css-modules",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #css-modules live; blog v1.5 says CSS modules now export @keyframes names and no longer export names appearing only in :global rules.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:css-import-in-js",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #importing-css-in-javascript live; importing CSS from JS emits one CSS bundle per JS entry; the dev server injects it.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:css-local-asset-url",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #referencing-local-assets-in-css live; local url() assets are copied and content-hashed with rewritten URLs, @import inlined, external URLs left as-is.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:tailwind-plugin",
+      "verdict": "confirmed",
+      "notes": "Confirmed: /docs/bundler/fullstack#tailwindcss-plugin live (no separate Tailwind guide page); bun-plugin-tailwind configured in [serve.static] plugins and <link href=\"tailwindcss\"> / @import usage match docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:jsx-automatic-runtime",
+      "verdict": "confirmed",
+      "notes": "Confirmed: /docs/runtime/jsx#configuration live; automatic/classic/preserve runtimes and factory/importSource options match docs; 1.5 breaking change (bundler jsx overrides tsconfig instead of merging) matches blog.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:javascript-typescript-jsx",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #javascript-typescript-and-jsx live; docs: JS/TS/JSX/TSX load directly with ESM and CommonJS, types stripped but not checked.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:serve-static-plugins",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #plugins live; [serve.static] plugins in bunfig share the Bun.build plugin system; bun build CLI has no plugin flag.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:serve-static-env",
+      "verdict": "confirmed",
+      "notes": "Confirmed: anchor #inline-environment-variables live; env defaults to disable; prefix form, inline and disable; only literal process.env.FOO replaced; no built-in BUN_PUBLIC_* prefix in docs or runtime.",
+      "corrected": null
+    },
+    {
+      "id": "bun-frontend:import.meta.env",
+      "verdict": "fixed",
+      "notes": "Fixed what/worse and added runtime evidence: raw restated the docs claim that the dev server inlines import.meta.env.FOO. Probe on 1.5.0-canary.1: dev server rewrites import.meta.env.FOO to hmr.importMeta.env.FOO while the client importMeta has no env (so reading .FOO throws); only import.meta.env.MODE is inlined (to \"development\"); process.env.* inlines per env option; a define for import.meta.env works and wins. bun build ignores import.meta.env. docsUrl live.",
+      "corrected": {
+        "id": "bun-frontend:import.meta.env",
+        "api": "import.meta.env.FOO (dev server)",
+        "what": "Dev server inlines only `import.meta.env.MODE`; `.env.FOO` reads hit an undefined `env`; `bun build` ignores it.",
+        "replaces": [
+          "vite import.meta.env"
+        ],
+        "better": "Vite-style env access in dev; a `define` for `import.meta.env` takes priority over the env option.",
+        "worse": "In 1.5.0 dev server `import.meta.env.FOO` reads a missing `env` object and throws; only MODE is inlined; `bun build` ignores it.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler/html-static#inline-environment-variables",
+        "tags": [
+          "env",
+          "dev-server",
+          "vite"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/html-static#inline-environment-variables"
+          },
+          {
+            "type": "runtime",
+            "note": "probe 1.5.0-canary.1 dev server: import.meta.env.FOO rewritten to hmr.importMeta.env.FOO (client importMeta has no env); only import.meta.env.MODE inlined to 'development'; define for import.meta.env works and wins"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-frontend:vite-compat",
+      "verdict": "confirmed",
+      "notes": "Confirmed: https://bun.sh/docs/guides/ecosystem/vite live (page has no heading anchors); docs recommend `bunx --bun vite` to run Vite's CLI on Bun.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "notes claim 'import.meta.hot has no bun-types@1.5.0 declarations' — false: bun-types@1.5.0 devserver.d.ts declares ImportMeta.hot with data/accept/dispose/decline/on/off (prune() commented out; no invalidate/send). Drop or rewrite that sentence.",
+    "guidance item 5 ('only literal `process.env.FOO` is replaced') holds for [serve.static] env, but docs also claim the dev server inlines `import.meta.env.FOO`; on 1.5.0-canary.1 only `import.meta.env.MODE` is inlined and other `.env.FOO` reads hit a missing `env`. Point guidance at the corrected `bun-frontend:import.meta.env` entry or clarify."
+  ]
+}

@@ -1,0 +1,469 @@
+{
+  "skill": "bun-ssr",
+  "title": "Bun SSR & fullstack lifecycle: HTML imports, React SSR, dev vs production",
+  "summary": "HTML imports as Bun.serve routes, React server rendering and hydration, the fullstack development server (HMR, console, error overlay, allowedHosts) and 1.5 production defaults.",
+  "description": "Bun's fullstack HTML lifecycle: importing HTML files as Bun.serve routes, HTML bundling, React SSR with renderToReadableStream and hydrateRoot, framework-agnostic SSR patterns, development mode (HMR, browser console echo, error overlay, allowedHosts), and production behavior (AOT vs runtime bundling, 1.5 production defaults). Use when serving HTML from Bun, building a fullstack app without a framework, server-rendering React in Bun, configuring HMR or dev-server host checks, debugging the dev error overlay or 403 Host errors, or deciding between `bun build` AOT bundling and runtime bundling in production.",
+  "guidance": [
+    "Bun has no built-in SSR framework: render components yourself (e.g. `react-dom/server`'s `renderToReadableStream`) and return the stream as `text/html` from a route or fetch.",
+    "Import HTML files directly (`import page from './index.html'`) and mount them as route values; add a wildcard route returning the page for SPA fallback.",
+    "Bun 1.5 defaults `Bun.serve` to production: run `bun --hot server.ts` or set `development: true` for HMR, unminified HTML bundles, source maps and the error overlay.",
+    "Serialize hydration props into the HTML (e.g. a JSON `<script>` tag) and call `hydrateRoot` from the client entry script referenced by the imported HTML page.",
+    "Prefer ahead-of-time bundling (`bun build --target=bun --production --outdir=dist ./src/index.ts`) for deploys; runtime bundling bundles lazily on first request and caches in memory until restart.",
+    "For ngrok/LAN testing in dev set `development.allowedHosts` (or bunfig `[serve.static] allowedHosts`); non-allowed Hosts get 403 on HTML routes and HMR.",
+    "Configure HTML bundler plugins, env inlining, sourcemaps and CSS targets through bunfig `[serve.static]`; see bun-config for the settings and bun-frontend for static HTML dev serving."
+  ],
+  "related": [
+    {
+      "skill": "bun-http",
+      "kind": "requires",
+      "why": "Bun.serve routes, fetch handlers, error handler and server options that HTML imports plug into."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "bunfig [serve.static] plugins, env, sourcemap and cssTarget settings."
+    },
+    {
+      "skill": "bun-build",
+      "kind": "requires",
+      "why": "Bun.build / bun build flags used for AOT bundling of server and HTML entries."
+    },
+    {
+      "skill": "bun-frontend",
+      "kind": "see-also",
+      "why": "Client-side HTML/CSS/JS processing and `bun ./index.html` static dev server."
+    },
+    {
+      "skill": "bun-backend",
+      "kind": "see-also",
+      "why": "Production deploy routine, graceful shutdown and runtime watch/hot modes."
+    }
+  ],
+  "references": [
+    {
+      "slug": "html-imports",
+      "title": "HTML imports & HTML routes",
+      "when": "Importing an HTML file into a Bun server, mounting HTML routes, SPA fallback, and understanding what the HTML bundler processes.",
+      "entries": [
+        {
+          "id": "bun-ssr:HTMLBundle",
+          "api": "import page from \"./index.html\"; routes: { \"/\": page } // HTMLBundle",
+          "what": "Import an HTML file as a route value; Bun bundles its scripts/styles and serves the page with hashed asset URLs.",
+          "replaces": [
+            "webpack html-webpack-plugin",
+            "vite build HTML entry",
+            "manual asset manifest"
+          ],
+          "better": "No config: bundles JS/TS/JSX and CSS referenced by the page; ahead-of-time bundling of HTML imports available since v1.2.17.",
+          "worse": "Without pre-bundling, production bundles on the first request; CLI `bun build` ignores plugins, so custom transforms need Bun.build or bunfig.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/http/server#html-imports",
+          "tags": [
+            "html",
+            "imports",
+            "bundling",
+            "routes"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/http/server#html-imports"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#html-imports-as-routes"
+            },
+            {
+              "type": "runtime",
+              "note": "import page from './index.html' in Bun.serve routes: plain bun served production HTML with hashed /chunk-*.js; bun --hot served dev script"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:html-routes",
+          "api": "Bun.serve({ routes: { \"/\": page, \"/api/*\": handler, \"/*\": page } })",
+          "what": "Mount HTMLBundle values as routes next to API routes; a wildcard route returning the page gives SPA fallback.",
+          "replaces": [
+            "Express static middleware + connect-history-api-fallback",
+            "Vite preview server + API proxy"
+          ],
+          "better": "One Bun.serve process serves the HTML entry and API routes; route precedence and per-method handlers apply to HTML and API routes alike.",
+          "worse": "HTML route handling differs between dev and production modes, and errors on HTML routes show the dev overlay only in development.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#html-routes",
+          "tags": [
+            "html",
+            "routes",
+            "spa",
+            "fullstack"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#html-routes"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#single-page-apps-spa"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.serve({routes:{'/':page}}) served HTML from imported page; default false development, --hot true"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:html-processing",
+          "api": "import page from \"./index.html\" // <script src>, <link rel=\"stylesheet\">, JS/TS/JSX/CSS imports",
+          "what": "Bundles scripts/styles referenced by imported HTML (TS/JSX, CSS, assets), hashes outputs and rewrites tags.",
+          "replaces": [
+            "vite HTML entry processing",
+            "webpack HTML/CSS/asset loaders"
+          ],
+          "better": "Zero-config HTML, TS/JSX, CSS and asset processing; CSS targets, env inlining, sourcemaps tuned via bunfig `[serve.static]`.",
+          "worse": "Only standard HTML entry semantics; custom loaders need Bun.build plugins in bunfig, and CLI `bun build` ignores plugins for HTML builds.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/html-static#what-gets-processed",
+          "tags": [
+            "html",
+            "bundling",
+            "css",
+            "assets",
+            "fullstack"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#what-gets-processed"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#html-processing-example"
+            },
+            {
+              "type": "runtime",
+              "note": "HTML importing app.ts bundled to a hashed chunk in production output (160 chars, script /chunk-*.js)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "react",
+      "title": "React SSR & hydration in Bun",
+      "when": "Server-rendering React components with renderToReadableStream, hydrating them in a client entry, or building framework-agnostic SSR on Bun.",
+      "entries": [
+        {
+          "id": "bun-ssr:react-renderToReadableStream",
+          "api": "import { renderToReadableStream } from \"react-dom/server\"; const stream = await renderToReadableStream(<App />); return new Response(stream, { headers: { \"Content-Type\": \"text/html; charset=utf-8\" } })",
+          "what": "Render React to a ReadableStream and return it as an HTML Response, optionally through HTMLRewriter.",
+          "replaces": [
+            "renderToString + manual string Response",
+            "express-react-views",
+            "custom SSR framework glue"
+          ],
+          "better": "Framework-free streaming SSR: wrap the awaited stream in a Response; React 19 streams directly over Bun; verified with 19.3.1.",
+          "worse": "No router, data loading or asset conventions; if `renderToReadableStream` is missing, import `react-dom/server.browser` or upgrade React.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/ecosystem/ssr-react",
+          "tags": [
+            "react",
+            "ssr",
+            "streaming",
+            "renderToReadableStream"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/ecosystem/ssr-react"
+            },
+            {
+              "type": "runtime",
+              "note": "react@19.3.1/react-dom@19.3.1: await renderToReadableStream(<App/>) -> Response 200 body '<!DOCTYPE html><html>...<h1>Hello SSR</h1>...'"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:react-hydrateRoot",
+          "api": "import { hydrateRoot } from \"react-dom/client\"; hydrateRoot(document.getElementById(\"root\")!, <App {...props} />)",
+          "what": "Attach React to server-rendered markup from a browser entry script bundled automatically via HTML imports.",
+          "replaces": [
+            "legacy ReactDOM.hydrate",
+            "createRoot for SSR markup"
+          ],
+          "better": "Standard React 18+/19 hydration; the client entry is transpiled and bundled automatically via HTML imports, no separate client build config.",
+          "worse": "Initial props must be serialized into the page (e.g. JSON script tag); docs have no hydrateRoot section, only the SSR guide.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/guides/ecosystem/ssr-react",
+          "tags": [
+            "react",
+            "hydration",
+            "client",
+            "hydrateRoot"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "react-dom@19.3.1: hydrateRoot is a function exported from 'react-dom/client'; renderToString also available"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#react-integration"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/guides/ecosystem/ssr-react"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:ssr-fetch",
+          "api": "Bun.serve({ fetch(req) { return new Response(await render(req), { headers: { \"Content-Type\": \"text/html\" } }) } })",
+          "what": "Framework-agnostic SSR: render in fetch/routes with any renderer and return a Response; no built-in SSR API.",
+          "replaces": [
+            "custom Node SSR harness with http + template engines"
+          ],
+          "better": "Bun supplies HTTP, HTML bundling and transpilation; one server can return strings, streams or HTMLBundle pages alongside API routes.",
+          "worse": "You implement routing, data loading, asset manifests and hydration glue; auto-discovery API routes and SSR helpers are not implemented.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#current-limitations",
+          "tags": [
+            "ssr",
+            "framework-agnostic",
+            "fetch",
+            "fullstack"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#current-limitations"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.serve fetch returning new Response(stream,{headers:{'Content-Type':'text/html; charset=utf-8'}}) served 200 HTML"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "dev-prod",
+      "title": "Development vs production lifecycle",
+      "when": "Enabling dev mode, configuring HMR/console/allowedHosts, understanding 1.5 production defaults, the dev error overlay, and AOT vs runtime HTML bundling.",
+      "entries": [
+        {
+          "id": "bun-ssr:dev-mode",
+          "api": "Bun.serve({ development: true, routes }) or bun --hot server.ts / bun --watch server.ts",
+          "what": "Dev mode: HTML routes get source maps, no minify, fresh rebundles, HMR injection, optional console echo.",
+          "replaces": [
+            "vite dev server + API proxy",
+            "webpack-dev-server"
+          ],
+          "better": "One process serves APIs and hot-reloading HTML routes without proxy config; `development: true` enables it on plain `bun server.ts`.",
+          "worse": "Bun 1.5 defaults to production: dev needs `development: true` or --hot/--watch; `NODE_ENV=development` alone does not enable it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#development-mode",
+          "tags": [
+            "development",
+            "hmr",
+            "fullstack",
+            "sourcemaps"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#development-mode"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#development-mode-features"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --hot server.ts -> development true, dev client script injected (/_bun/client/index-*.js, data-bun-dev-server-script); plain bun -> development false"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:dev-options",
+          "api": "Bun.serve({ development: { hmr?: boolean; console?: boolean } })",
+          "what": "Tune dev mode: `hmr: false` disables HMR/dev server and Host check; `console: true` echoes browser logs.",
+          "replaces": [
+            "browser-sync",
+            "vite console plugins"
+          ],
+          "better": "`hmr: false` keeps source maps, unminified assets, error overlay and per-request rebundling; `console: true` echoes logs over HMR.",
+          "worse": "Only active in development mode; `console: true` needs HMR (not with `hmr: false`); `hmr: false` gets no production asset caching.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#advanced-development-configuration",
+          "tags": [
+            "development",
+            "hmr",
+            "console",
+            "options"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#advanced-development-configuration"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#echo-console-logs-from-browser-to-terminal"
+            },
+            {
+              "type": "runtime",
+              "note": "development:{hmr:false,console:true} probe: server.development true, no /_bun/client dev script, __bun dev attrs absent, Host evil.com 200 (no Host check), hashed but unminified JS/CSS with SourceMap header + .map, no immutable Cache-Control, errors still served ~50 KB dev overlay, asset chunk hash changed after editing app.ts (rebundled every request); console logs travel over the HMR WebSocket (docs)"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:html-dev-vs-prod",
+          "api": "bun server.ts (production) vs bun --hot server.ts (development) vs NODE_ENV=production bun --hot server.ts (production)",
+          "what": "HTML routes: prod bundles minified, no HMR/source maps; dev bundles fresh, unminified, mapped, hot-reloaded.",
+          "replaces": [
+            "NODE_ENV branching between dev middleware and production build output"
+          ],
+          "better": "Bun 1.5 treats plain `bun server.ts` as production automatically; `NODE_ENV=production` forces production even when `--hot` is passed.",
+          "worse": "Breaking vs 1.4: scripts relying on NODE_ENV or no flags for dev now serve production HTML; NODE_ENV=development does not turn dev mode on.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#development-vs-production",
+          "tags": [
+            "production",
+            "development",
+            "breaking",
+            "html"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#development-vs-production"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/http/error-handling"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+            },
+            {
+              "type": "runtime",
+              "note": "plain bun: prod 249-char HTML, minified hashed chunks, no SourceMap; bun --hot: 561-char HTML with /_bun client script, SourceMap header + .map; NODE_ENV=development bun -> prod; NODE_ENV=production bun --hot -> prod"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:allowedHosts",
+          "api": "development: { allowedHosts?: string[] | true } / bunfig [serve.static] allowedHosts = [\"mybox.local\", \".ngrok-free.app\"]",
+          "what": "Dev host allow-list: localhost, *.localhost, IPs, own hostname by default; other Hosts get 403 on HTML routes, /_bun/* assets, HMR WS.",
+          "replaces": [
+            "manual Host header allow-list middleware for dev servers"
+          ],
+          "better": "Built-in 1.5 DNS-rebinding protection that permits tunnels/LAN via allowedHosts; leading `.` matches subdomains; `true` disables the check.",
+          "worse": "Only applies while HMR is on; `hmr: false` disables Host checks; HMR WebSocket Origin check is separate and unaffected by allowedHosts.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#allowed-hosts",
+          "tags": [
+            "development",
+            "security",
+            "hosts",
+            "devserver"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#allowed-hosts"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/html-static#reach-the-dev-server-by-another-name"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5"
+            },
+            {
+              "type": "runtime",
+              "note": "development:{allowedHosts:['example.com']}: HTML route Host evil.com -> 403, example.com -> 200; allowedHosts:['.example.com'] allowed a.example.com/example.com/a.b.example.com, blocked evil.com; allowedHosts:true -> evil.com 200; API route /api/* with Host evil.com -> 200; fetch-only dev server ignored allowedHosts (evil.com 200); allowedHosts+hmr:false -> evil.com 200"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:aot-bundling",
+          "api": "bun build --target=bun --production --outdir=dist ./src/index.ts (with imported ./index.html)",
+          "what": "Pre-bundle server and HTML imports; output maps each HTML import to hashed assets, skipping runtime bundling.",
+          "replaces": [
+            "esbuild + manual HTML asset copy scripts",
+            "vite build + separate server build"
+          ],
+          "better": "Errors caught at deploy time, faster cold starts, fewer prod deps; since 1.2.17; Bun.build applies fullstack plugins.",
+          "worse": "Needs a build step and redeploy per change; CLI `bun build` ignores plugins (use Bun.build); sourcemaps off by default.",
+          "since": "1.2.17",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#ahead-of-time-bundling-recommended",
+          "tags": [
+            "production",
+            "bundling",
+            "aot",
+            "html"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#ahead-of-time-bundling-recommended"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#production-build"
+            }
+          ]
+        },
+        {
+          "id": "bun-ssr:runtime-bundling",
+          "api": "Bun.serve({ routes: { \"/\": page } }) without a prior bun build of the HTML entry",
+          "what": "Without AOT build, HTML imports bundle on first request, cache in RAM until restart, serve minified assets.",
+          "replaces": [
+            "on-demand compile middleware in production",
+            "webpack runtime compile"
+          ],
+          "better": "Zero build pipeline: `bun server.ts` works in production out of the box; first request warms the cache and later requests serve from memory.",
+          "worse": "First request pays bundling cost; errors surface at runtime; bundles hold RAM; changes need restart; plugins need bunfig.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/fullstack#runtime-bundling",
+          "tags": [
+            "production",
+            "bundling",
+            "runtime",
+            "html"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/bundler/fullstack#runtime-bundling"
+            },
+            {
+              "type": "runtime",
+              "note": "plain bun server.ts with imported HTML route: production bundle with hashed chunk, no SourceMap header, no dev script"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

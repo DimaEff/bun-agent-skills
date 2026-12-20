@@ -1,0 +1,875 @@
+{
+  "skill": "bun-package-manager",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 110,
+    "confirmed": 103,
+    "fixed": 7,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-package-manager:bun-install",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog+runtime sources (#basic-usage) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-ci",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#ci-cd) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--frozen-lockfile",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#param-frozen-lockfile) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--production",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#production-mode) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--omit",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#param-omit) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--offline",
+      "verdict": "fixed",
+      "notes": "Fixed `since` pre-1.5 -> 1.4.1: the v1.5 blog section 'bun pm fetch and --offline' carries the Since badge v1.4.1 (improved v1.4.4), so the version is known. Offline/prefer-offline semantics confirmed in docs and `bun install --help`.",
+      "corrected": {
+        "id": "bun-package-manager:install--offline",
+        "api": "bun install --prefer-offline / --offline",
+        "what": "`--prefer-offline` resolves from cached metadata and fetches missing data; `--offline` never hits the network.",
+        "replaces": [
+          "npm install --offline",
+          "pnpm install --offline"
+        ],
+        "better": "`--offline --frozen-lockfile` installs with no network from a complete cache warmed by install or `bun pm fetch`.",
+        "worse": "Missing cached deps fail under `--offline`; optional deps not in cache are skipped.",
+        "since": "1.4.1",
+        "docsUrl": "https://bun.sh/docs/pm/cli/install#offline-installs",
+        "tags": [
+          "offline",
+          "cache",
+          "install"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/cli/install#offline-installs"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#bun-pm-fetch-and-offline"
+          },
+          {
+            "type": "runtime",
+            "note": "bun install --help lists --offline, --prefer-offline"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-package-manager:install--dry-run",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#dry-run) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--force",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#cache) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--lockfile-only",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#param-lockfile-only) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--yarn",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#param-yarn) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--save-text-lockfile",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#lockfile) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--linker",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#installation-strategies) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--backend",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#platform-specific-backends) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--global",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#global-packages) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--filter",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#package-name-filter-pattern) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--minimum-release-age",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#minimum-release-age) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--platform-flags",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#cpu-os-and-libc-flags) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--registry",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#param-registry) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--concurrency",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#param-concurrent-scripts) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--logging",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#output-logging) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install--npm-compat-flags",
+      "verdict": "fixed",
+      "notes": "Fixed `what`/`worse`: docs say foreign npm/Yarn/pnpm flags Bun has no equivalent for are ignored (e.g. --ci, --no-color, --no-package-lock, --reporter=silent); only a flag none of those tools has is an error like a typo. bun update reinterprets some rows (--save-* no-ops, --production=true error, --no-optional only skips updating optionalDependencies).",
+      "corrected": {
+        "id": "bun-package-manager:install--npm-compat-flags",
+        "api": "bun install --save-dev / --immutable / --shamefully-hoist / --package-lock-only",
+        "what": "Maps common npm/Yarn/pnpm flags to Bun's; foreign flags with no Bun equivalent are ignored; unknown-to-all flags error like typos.",
+        "replaces": [
+          "npm CLI flags",
+          "yarn CLI flags",
+          "pnpm CLI flags"
+        ],
+        "better": "Eases migration of scripts: `--immutable`→`--frozen-lockfile`, `--save-dev`→`--dev`, `--no-audit`/`--legacy-peer-deps` are no-ops.",
+        "worse": "`bun update` reinterprets some (`--save-*` no-ops, `--production=true` errors, `--no-optional` skips only updates); unknown-to-all flags error.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/cli/install#flags-from-npm-yarn-and-pnpm",
+        "tags": [
+          "flags",
+          "compatibility",
+          "install"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/cli/install#flags-from-npm-yarn-and-pnpm"
+          },
+          {
+            "type": "runtime",
+            "note": "bun install --help confirms compatibility flags accepted"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-package-manager:bun-add",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#cli-usage) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--dev",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#dev) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--optional",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#optional) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--peer",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#peer) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--exact",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#exact) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--catalog",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#catalog) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--filter",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#filter) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--global",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#global) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--trust",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#trusted-dependencies) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--only-missing",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#param-only-missing) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--analyze",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#param-analyze) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:add--sources",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#git-dependencies) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-remove",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#basic-usage) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:remove--filter",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#filter) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-update",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#how-package-json-is-rewritten) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:update--latest",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#latest) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:update--interactive",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#interactive) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:update--recursive-filter",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#recursive-and-filter) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:update--scope-flags",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#depth-0) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-link",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#linking-a-directory-by-path) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:link--protocol",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#linking-a-directory-by-path) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-unlink",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#unlinking) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-patch",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#step-1-prepare-the-package-for-patching) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-patch--commit",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#step-3-commit-your-changes) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-dedupe",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#check-and-dry-run) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-prune",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#production) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bunx",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#usage) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bunx--bun",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#flags) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bunx--package",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#package-flag) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bunx--runtime-flags",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog+runtime sources (#flags) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun.lock",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#text-based-lockfile) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:pnpm-lockfile-migration",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#pnpm-migration) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:yarn-lockfile-migration",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog sources (#yarn-migration) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:workspaces",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#workspaces) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:self-contained-workspaces",
+      "verdict": "fixed",
+      "notes": "Replaced the wrong core claims (own lockfile, independent install, version drift). Docs: set installConfig.hoistingLimits 'workspaces' in the workspace package.json or workspaces.selfContained in the root; under the hoisted linker Bun puts every package that workspace needs into its own complete node_modules as real copies (not cache hardlinks), other workspaces still hoist, the lockfile does not record it (re-read from package.json on every install, --frozen-lockfile included) and the isolated linker already gives each package its own folder. replaces corrected from 'pnpm isolated workspace installs' to the Yarn key it mirrors; since corrected pre-1.5 -> 1.5.0 (announced under v1.5 #more-in-bun-install).",
+      "corrected": {
+        "id": "bun-package-manager:self-contained-workspaces",
+        "api": "workspaces (self-contained)",
+        "what": "Give a workspace its own full node_modules under the hoisted linker: `installConfig.hoistingLimits` \"workspaces\" or root `workspaces.selfContained`.",
+        "replaces": [
+          "Yarn installConfig.hoistingLimits `workspaces`"
+        ],
+        "better": "Electron/serverless bundlers find every dependency physically in that workspace; packages are real copies (can't affect cache); others still hoist.",
+        "worse": "Hoisted only; duplicates packages; not in bun.lock (re-read from package.json each install, --frozen-lockfile too); isolated ignores it.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/pm/workspaces#self-contained-workspaces",
+        "tags": [
+          "monorepo",
+          "workspaces"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/workspaces#self-contained-workspaces"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-install"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-package-manager:catalogs",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#how-to-use-catalogs) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:peer-dependencies",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog sources (#peer-dependencies) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:packageExtensions",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog sources (#lockfile) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:overrides",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#overrides) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:trustedDependencies",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#trusteddependencies) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:lifecycle-scripts",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#postinstall) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:ignore-scripts",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#--ignore-scripts) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-untrusted",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#untrusted) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-trust",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#trust) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-default-trusted",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#default-trusted) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:security-scanner",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#configuring-the-scanner) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:npmrc",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#which-files-are-read) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:registry-auth",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#how-credentials-are-matched) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:install-env-vars",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#configuring-with-environment-variables) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:http-retries",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog sources (#configuring-with-environment-variables) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:hoisted-linker",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog sources (#hoisted-installs) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:isolated-linker",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#what-are-isolated-installs) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:global-store",
+      "verdict": "fixed",
+      "notes": "Fixed `what`/`better`/`worse`: docs state the global virtual store is off by default and only applies to the isolated linker (hoisted does not use it); warm-cache installs are ~7x faster (6.6x vs hoisted) and node_modules shrinks from hundreds of MB to a few MB of links; patched, script-trusted, workspace/file/link, some peer-dep and backslash-path packages stay project-local; tools that don't follow symlinks may break. Added #tradeoffs docs evidence.",
+      "corrected": {
+        "id": "bun-package-manager:global-store",
+        "api": "[install] globalStore = true",
+        "what": "Isolated-linker option (`[install] globalStore = true`, off by default): link packages from a shared store in Bun's cache instead of copying.",
+        "replaces": [
+          "pnpm global store symlinking"
+        ],
+        "better": "Warm installs ~7x faster (6.6x vs hoisted); node_modules shrinks from hundreds of MB to a few MB of links shared across projects and CI.",
+        "worse": "Off by default, ignored by hoisted; patched, script-trusted, workspace/file/link and peer-typed packages stay local; symlink-unaware tools may break.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/global-store#enabling",
+        "tags": [
+          "cache",
+          "disk",
+          "node_modules"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/global-store#enabling"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/global-cache#saving-disk-space"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/global-store#tradeoffs"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-package-manager:fewer-downloads",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog sources (#fewer-downloads) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (https://bun.sh/docs/pm/cli/pm) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-pack",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#pack) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-bin",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#bin) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-ls",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#ls) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-licenses",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#licenses) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-diff",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#diff) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-whoami",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#whoami) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-hash",
+      "verdict": "fixed",
+      "notes": "Fixed `what`: docs define `bun pm hash` as the hash of the current lockfile, `bun pm hash-string` as the string used to hash the lockfile, and `bun pm hash-print` as the hash stored in the current lockfile — not a hash of arbitrary strings. Runtime commands confirmed in `bun pm --help`.",
+      "corrected": {
+        "id": "bun-package-manager:bun-pm-hash",
+        "api": "bun pm hash / hash-string / hash-print",
+        "what": "Lockfile hash helpers: `hash` hashes the current lockfile, `hash-string` the string hashed, `hash-print` the hash stored in bun.lock.",
+        "replaces": [
+          "lockfile checksum scripts"
+        ],
+        "better": "Useful for cache keys and CI invalidation without extra tooling.",
+        "worse": "Undocumented details of output format; hash algorithm is Bun-internal.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/cli/pm#hash",
+        "tags": [
+          "pm",
+          "hash",
+          "cache"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/cli/pm#hash"
+          },
+          {
+            "type": "runtime",
+            "note": "bun pm --help lists hash, hash-string, hash-print"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-package-manager:bun-pm-cache",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#cache) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-cache-pack",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog+runtime sources (#cache) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-fetch",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog+runtime sources (#fetch) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-migrate",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#migrate) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-version",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#version) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-pkg",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#pkg) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-pm-view",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#alias) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-outdated",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#version-information) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-why",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#usage) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-info",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#usage) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-audit",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#filtering-options) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-audit--json",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#json) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-audit-fix",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#bun-audit-fix) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:bun-publish",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#cli-usage) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--dry-run",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#dry-run) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--access",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#access) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--tag",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#tag) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--otp",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#otp) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--auth-type",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#auth-type) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--gzip-level",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#gzip-level) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--tolerate-republish",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#tolerate-republish) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--recursive-filter",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog+runtime sources (#recursive-and-filter) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--provenance",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+blog sources (#provenance) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish--dist-tarball",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs+runtime sources (#cli-usage) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publishConfig",
+      "verdict": "fixed",
+      "notes": "Fixed `better`: precedence CLI > publishConfig > env > .npmrc is right, but publishConfig.registry replaces the default registry only; a scoped registry (@scope:registry in .npmrc or [install.scopes]) still wins unless publishConfig sets `<scope>:registry`.",
+      "corrected": {
+        "id": "bun-package-manager:publishConfig",
+        "api": "\"publishConfig\" in package.json",
+        "what": "Per-package publish settings: registry, access, tag, provenance and related options, overridden by CLI flags.",
+        "replaces": [
+          "npm publishConfig"
+        ],
+        "better": "CLI > publishConfig > env > .npmrc; publishConfig.registry replaces only the default registry; a scoped registry wins unless publishConfig sets `<scope>:registry`.",
+        "worse": "publishConfig.provenance=true is an error; settings must stay consistent with the auth config for that registry.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/cli/publish#publishconfig-registry",
+        "tags": [
+          "publish",
+          "package.json",
+          "registry"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/cli/publish#publishconfig-registry"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/cli/publish#custom-registry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-package-manager:publish--npmrc-auth",
+      "verdict": "confirmed",
+      "notes": "Verified against live docs sources (#custom-registry) and Bun 1.5.0 --help/probes; what/replaces/better/worse/since/status accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-package-manager:publish-lifecycle-scripts",
+      "verdict": "fixed",
+      "notes": "Fixed `worse`: publish docs say a tarball path skips lifecycle scripts entirely (prepublishOnly/prepack/prepare/postpack/publish/postpublish) and scripts run only when bun publish packs the package itself; nothing gates them on trustedDependencies. Runtime probe with trustedDependencies: [] ran prepack/prepare/postpack and publish --dry-run ran prepublishOnly/prepack/prepare/postpack. Added runtime evidence.",
+      "corrected": {
+        "id": "bun-package-manager:publish-lifecycle-scripts",
+        "api": "prepublishOnly / prepack / postpack",
+        "what": "Lifecycle scripts run only when Bun packs the package itself; a tarball argument skips packing-time scripts.",
+        "replaces": [
+          "npm publish lifecycle hooks"
+        ],
+        "better": "Predictable behavior for prebuilt tarballs; package scripts are not double-run on tarball publishes.",
+        "worse": "A tarball path skips prepublishOnly/prepack/prepare/postpack/publish/postpublish entirely; `--ignore-scripts` skips them too.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/cli/publish",
+        "tags": [
+          "publish",
+          "lifecycle-scripts",
+          "tarball"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/cli/publish"
+          },
+          {
+            "type": "runtime",
+            "note": "1.5.0: bun pm pack ran prepack/prepare/postpack and bun publish --dry-run ran prepublishOnly/prepack/prepare/postpack with trustedDependencies: []"
+          }
+        ]
+      }
+    }
+  ],
+  "metaIssues": [
+    "Raw top-level `notes` item 3 is inaccurate for `--offline`: the v1.5 blog heading `bun pm fetch and --offline` carries the Since badge v1.4.1 (improved v1.4.4), so `install--offline` was corrected to since 1.4.1. `bun pm cache pack|unpack` is described in that same section without its own badge (1.4.4 is the section's 'improved' tag), so its 1.4.4 since remains an inference; update the note.",
+    "Other notes claims verified: `bun pm scan` is absent from /docs/pm/cli/pm, errors with `error: no security scanner configured` without `[install.security] scanner`, and is covered by the `security-scanner` entry; `bun pm view` runtime help says use `bun info` and /docs/pm/cli/info#alias documents the alias (status deprecated); `bunx --registry` appears in `bunx --help` but not on /docs/pm/bunx (already noted in the entry's `worse`)."
+  ]
+}

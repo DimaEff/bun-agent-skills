@@ -1,0 +1,714 @@
+{
+  "skill": "bun-redis",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 39,
+    "confirmed": 26,
+    "fixed": 13,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-redis:Bun.redis",
+      "verdict": "confirmed",
+      "notes": "Verified on Bun 1.5.0: Bun.redis instanceof Bun.RedisClient, 214 prototype props; docs #getting-started live; bun-v1.2.9 live and introduces the client; 1.5 pipelined GET 'about 20% fewer instructions' matches bun-v1.5; types declare redis/RedisClient; no Sentinel/Cluster and no MULTI helpers per docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:RedisOptions",
+      "verdict": "confirmed",
+      "notes": "All option defaults match docs and redis.d.ts (connectionTimeout 10000, idleTimeout 0, autoReconnect true, maxRetries 20, enableOfflineQueue true, enableAutoPipelining true); idleTimeout no-reconnect semantics in types JSDoc. Options already declared in bun-types 1.2.9, so pre-1.5 is safe.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:RedisClient.url",
+      "verdict": "confirmed",
+      "notes": "Docs #supported-url-formats lists the schemes; runtime rejects http:// with the documented protocol error and accepts valkey/valkeys/redis+tls/unix forms; invalid /notadb throws TypeError synchronously in 1.5; Lazy connection per docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:connect/close",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts connect(): Promise<void>, close(): void and both are functions at runtime; lazy first-command connect and explicit connect/close documented; client introduced in bun-types 1.2.9.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:onconnect/onclose",
+      "verdict": "confirmed",
+      "notes": "Both are runtime getters/properties and typed as handlers (onclose gets the error that rejects connect()/queued commands per docs and JSDoc); 1.5 blog supports the onconnect/subscribe warning and idleTimeout onclose/no-reconnect note.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:reconnection",
+      "verdict": "fixed",
+      "notes": "Changed since 1.5.0 -> pre-1.5, removed the '1.5' prefix from what, and added a types note: autoReconnect/maxRetries/enableOfflineQueue already existed in bun-types 1.2.9, and the 1.5 notes only describe improved restore/resubscribe/retry behavior (no backoff numbers are announced in 1.5 release notes).",
+      "corrected": {
+        "id": "bun-redis:reconnection",
+        "api": "autoReconnect (default true); maxRetries (default 20); enableOfflineQueue (default true)",
+        "what": "Exponential backoff reconnect (50 ms doubling to 2000 ms cap, `maxRetries` attempts); offline commands queued.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "1.5 restores the last selected database and resubscribes channels with listeners; retries when the server is silent, busy or at maxclients.",
+        "worse": "1.5: default retries make queued commands wait ~4 min — lower `maxRetries`; WRONGPASS ends retries; patterns not restored.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#reconnection-behavior",
+        "tags": [
+          "redis",
+          "reconnect",
+          "backoff",
+          "retry"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#reconnection-behavior"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#reading-binary-data-with-bun-redis",
+            "note": "1.5 reconnect improvements: restores selected db, resubscribes, retries on silent/busy/maxclients"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+            "note": "Changes in Bun.redis v1.5.0: retries keep process alive only for command, subscription or handler; ~4 minute wait warning"
+          },
+          {
+            "type": "types",
+            "note": "bun-types 1.2.9 redis.d.ts already declares autoReconnect (default true), maxRetries (default 20) and enableOfflineQueue (default true); 1.5 adds restore-db/resubscribe/retry behavior"
+          },
+          {
+            "type": "runtime",
+            "note": "Refused connection 127.0.0.1:1 with connectionTimeout 500, maxRetries 1 rejects ERR_REDIS_CONNECTION_CLOSED 'Max reconnection attempts reached after 52 ms'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:errors",
+      "verdict": "confirmed",
+      "notes": "All six codes are listed on docs #error-handling with the error.cause sentence; 1.5 blog confirms auth/timeout/TLS now have their own codes; types JSDoc documents ERR_ENCODING_INVALID_ENCODED_DATA and ERR_REDIS_SERVER_ERROR. since 1.5.0 matches the 1.5 error-code changes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:tls",
+      "verdict": "fixed",
+      "notes": "Text claims verified (types tls option, docs serverName default/URL-host semantics, 1.4.0 blog 1.3.14 hostname verification, 1.4.3 handshake verification). Corrected the evidence notes: the 1.4.0 bullet does not mention serverName (that is in docs/types), and 1.4.3 has no 'reconnect fixes' (it has handshake verification and an onclose-retry crash fix).",
+      "corrected": {
+        "id": "bun-redis:tls",
+        "api": "new RedisClient(url, { tls: true | { rejectUnauthorized, ca, cert, key, serverName, checkServerIdentity } })",
+        "what": "TLS via `tls: true`/TLSOptions or `rediss://`; `serverName` sets SNI and verified name (default URL host).",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "Native TLS with no extra packages; `ca`/`cert`/`key` file paths or values; enforces hostname verification (`ERR_TLS_CERT_ALTNAME_INVALID`).",
+        "worse": "Connecting by IP or a localhost port-forward fails hostname verification unless `serverName` or `rejectUnauthorized: false` is set.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#connection-options",
+        "tags": [
+          "redis",
+          "tls",
+          "certificate",
+          "serverName"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#connection-options"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts: RedisOptions.tls?: boolean | TLSOptions with rejectUnauthorized, ca, cert, key, serverName, checkServerIdentity"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.0",
+            "note": "1.3.14: RedisClient enforces TLS hostname verification (ERR_TLS_CERT_ALTNAME_INVALID); connect by certificate name or pass tls: { rejectUnauthorized: false }"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.3",
+            "note": "1.4.3: fetch, WebSocket, Bun.connect, Bun.RedisClient and Bun.SQL verify the server during the TLS handshake; crash fix for RedisClient retries from onclose handlers"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:checkServerIdentity",
+      "verdict": "confirmed",
+      "notes": "Type is NonNullable<import('node:tls').ConnectionOptions['checkServerIdentity']> (equivalent to (hostname, cert) => Error | undefined); all JSDoc behavior claims match; introduced in 1.5 per bun-v1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:autoPipelining",
+      "verdict": "fixed",
+      "notes": "Softened better to match the release note verbatim ('A pipelined GET runs about 20% fewer instructions' in bun-v1.5 #49499); removed the unsupported 'than 1.4' comparison. Disabled-command list, default true, and pre-1.5 since verified (docs list 15 disabling commands; entry names a subset).",
+      "corrected": {
+        "id": "bun-redis:autoPipelining",
+        "api": "new RedisClient(url, { enableAutoPipelining: true }); await Promise.all([...])",
+        "what": "Automatic pipelining (default true): commands awaited together are batched; some commands disable it.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "No manual pipeline API needed; 1.5: a pipelined `GET` runs about 20% fewer instructions.",
+        "worse": "No manual `pipeline()` method; AUTH, INFO, QUIT, MULTI, EXEC, WATCH, SCRIPT, SELECT, SUBSCRIBE, PSUBSCRIBE disable it.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#command-execution-and-pipelining",
+        "tags": [
+          "redis",
+          "pipelining",
+          "performance",
+          "promise.all"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#command-execution-and-pipelining"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#type-conversion",
+            "note": "List of commands that disable automatic pipelining"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5",
+            "note": "1.5: pipelined GET ~20% fewer instructions"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts RedisOptions.enableAutoPipelining?: boolean (default true)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:duplicate",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl and docs evidence anchor from #subscriptions (which never mentions duplicate) to #basic-usage, where the .duplicate() note lives. Signature, 1.4.0 closed-client fix, and pre-1.5 since verified.",
+      "corrected": {
+        "id": "bun-redis:duplicate",
+        "api": "const sub = await client.duplicate(): Promise<RedisClient>",
+        "what": "Create a new client with the same configuration and its own connection, typically for a pub/sub subscriber.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "Lets the subscriber enter subscribed mode while the original client keeps running normal commands.",
+        "worse": "Opens another connection; duplicating a closed client starts fresh (no close history) and reconnects.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#basic-usage",
+        "tags": [
+          "redis",
+          "duplicate",
+          "pubsub",
+          "connection"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#basic-usage",
+            "note": "Note under Pub/Sub > Basic Usage: subscribed client may call subscription methods, pubsub() and ping(); create a separate connection with .duplicate() for other commands"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.0",
+            "note": "1.4.0 fix: duplicate of a closed client"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts: duplicate(): Promise<RedisClient>"
+          },
+          {
+            "type": "runtime",
+            "note": "typeof Bun.RedisClient.prototype.duplicate === 'function'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:--redis-preconnect",
+      "verdict": "confirmed",
+      "notes": "bun --help prints '--redis-preconnect  Preconnect to $REDIS_URL at startup'; docs 'Networking & Security' section lists it (URL /docs/cli/run 308-redirects to /docs/runtime, anchor networking-security exists there - see metaIssues); 1.5 blog confirms the single quiet attempt.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:send",
+      "verdict": "confirmed",
+      "notes": "Signature matches redis.d.ts (readonly args incl. ArrayBufferView/ArrayBufferLike/Blob, ReplyOptions); JSDoc and docs confirm Blob in memory, Bun.file/S3File throw, null/undefined shifting throws in 1.5; prototype has send and lacks raw/multi/exec/watch/pipeline/quit.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:type-conversion",
+      "verdict": "confirmed",
+      "notes": "Docs #type-conversion matches every mapping claim (integers/strings/big numbers non-integer->string/null/arrays/errors/booleans/maps/sets, EXISTS and SISMEMBER special-cased, 1.5 buffer keys error ERR_ENCODING_INVALID_ENCODED_DATA with [key,value] reply); types Data<AsBuffer> confirm; RESP3 implementation documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:get",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts has get overloads (KeyLike key, ReplyOptions<true> -> Buffer|null, else string|null); runtime function; docs string operations; present in bun-types 1.2.9.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:set",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts overloads cover EX/PX/EXAT/PXAT/NX/XX/GET/KEEPTTL and KeyLike/number value; runtime function; docs and 1.5 release notes confirm null/undefined shifting-arg behavior.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:strings",
+      "verdict": "fixed",
+      "notes": "Changed since 1.2.9 -> pre-1.5 and documented the types evidence: bun-types 1.2.9 only declares 54 methods and lacks many methods listed in this entry (they first appear in sampled bun-types 1.3.5/1.4.0); release notes do not pin an exact expansion version, so the schema fallback pre-1.5 applies. All listed methods verified on Bun 1.5.0 and in bun-types 1.5.0.",
+      "corrected": {
+        "id": "bun-redis:strings",
+        "api": "mget / mset / msetnx / setex / psetex / setnx / getset / getdel / getex / append / strlen / getrange / setrange / substr / lcs",
+        "what": "Other string commands: batch get/set, TTL setters, getdel/getex, ranges, append, LCS; `substr` deprecated.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "All promise-based with typed return values; `getex` supports EX/PX/EXAT/PXAT/PERSIST; reads support `{ buffer: true }` in 1.5.",
+        "worse": "`substr` is deprecated (use `getrange`); in 1.5 null/undefined args that shift others throw; batch commands return arrays/numbers only.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#string-operations",
+        "tags": [
+          "redis",
+          "strings",
+          "mget",
+          "mset",
+          "lcs"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#string-operations"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts declares mget, mset, msetnx, setex, psetex, setnx, getset, getdel, getex, append, strlen, getrange, setrange, substr, lcs; bun-types 1.2.9 lacks mset, msetnx, setex, psetex, getrange, setrange, substr and lcs (sampled first typed 1.3.5, lcs 1.4.0)"
+          },
+          {
+            "type": "runtime",
+            "note": "All listed methods present on Bun.RedisClient.prototype"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:numeric",
+      "verdict": "fixed",
+      "notes": "Changed since 1.2.9 -> pre-1.5 and documented the types evidence: bun-types 1.2.9 only declares 54 methods and lacks many methods listed in this entry (they first appear in sampled bun-types 1.3.5/1.4.0); release notes do not pin an exact expansion version, so the schema fallback pre-1.5 applies. All listed methods verified on Bun 1.5.0 and in bun-types 1.5.0.",
+      "corrected": {
+        "id": "bun-redis:numeric",
+        "api": "incr(key) / incrby(key, n) / incrbyfloat(key, n) / decr(key) / decrby(key, n)",
+        "what": "Atomic integer and float increments and decrements; `incrbyfloat` returns the new value as a string.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "Promise-based atomic counters; `incr`/`incrby`/`decr`/`decrby` return numbers; `incrbyfloat` accepts number or string.",
+        "worse": "No bounds or expiry until Redis 8.8+/Valkey 9.2+ `increx()` (Bun 1.5); integer overflow wraps per Redis semantics.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#numeric-operations",
+        "tags": [
+          "redis",
+          "incr",
+          "counter",
+          "numeric"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#numeric-operations"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts: incr(key): Promise<number>; incrbyfloat(key, increment): Promise<string>; decr, decrby; bun-types 1.2.9 declares incr/decr but not incrby, incrbyfloat or decrby (sample first typed 1.3.5)"
+          },
+          {
+            "type": "runtime",
+            "note": "All present on Bun.RedisClient.prototype"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:increx",
+      "verdict": "confirmed",
+      "notes": "Docs and types JSDoc say Redis 8.8 or Valkey 9.2+, with BYINT/BYFLOAT/SATURATE/LBOUND/UBOUND/EX/PX/EXAT/PXAT/PERSIST/ENX (and Valkey NX/XX); runtime function; 1.5 blog announces increx().",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:binary",
+      "verdict": "confirmed",
+      "notes": "Docs #binary-data matches: {buffer:true} as last argument of send() or methods that read stored data, transaction/EXEC behavior, dump() needs no option and getBuffer() deprecated as of 1.5; blog 1.5 says 78 commands + send(); types ReplyOptions; runtime functions.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:getBuffer",
+      "verdict": "confirmed",
+      "notes": "Types mark getBuffer(key): Promise<Uint8Array<ArrayBuffer> | null> @deprecated; docs say deprecated as of Bun 1.5; bun-v1.2.13 live and adds getBuffer; first typed in sampled bun-types 1.2.13; runtime function; status deprecated correct.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:keys",
+      "verdict": "fixed",
+      "notes": "Changed since 1.2.9 -> pre-1.5 and documented the types evidence: bun-types 1.2.9 only declares 54 methods and lacks many methods listed in this entry (they first appear in sampled bun-types 1.3.5/1.4.0); release notes do not pin an exact expansion version, so the schema fallback pre-1.5 applies. All listed methods verified on Bun 1.5.0 and in bun-types 1.5.0. Also reworded worse: type is dump(key): Promise<Buffer<ArrayBuffer> | null>, so dump() returns a Buffer when the key exists (null if missing), not unconditionally a Buffer.",
+      "corrected": {
+        "id": "bun-redis:keys",
+        "api": "del / unlink / exists / expire / expireat / pexpire / pexpireat / expiretime / pexpiretime / ttl / pttl / persist / type / keys / randomkey / rename / renamenx / copy / touch / sort / dump",
+        "what": "Key lifecycle and metadata: delete, existence, TTL/expire, type, pattern listing, rename/copy, sort and dump.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "Typed returns (`exists` boolean, `type` union, `dump` Buffer); `del` accepts multiple keys; reads support `{ buffer: true }` in 1.5.",
+        "worse": "`keys()` scans the whole keyspace (prefer `scan()` in production); `dump()` returns a Buffer (null if missing) since 1.5.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis",
+        "tags": [
+          "redis",
+          "keys",
+          "expire",
+          "ttl",
+          "dump"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts declares all listed key commands, e.g. del(...keys), type(key): Promise<RedisClient.KeyType>, dump(key): Promise<Buffer<ArrayBuffer> | null>; bun-types 1.2.9 lacks unlink, expireat, pexpire, pexpireat, type, randomkey, rename, renamenx, copy, touch and sort"
+          },
+          {
+            "type": "runtime",
+            "note": "All listed methods present on Bun.RedisClient.prototype"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:scan",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts declares scan with MATCH/COUNT overloads plus generic ReplyOptions, and hscan/sscan/zscan with ReplyOptions; all present at runtime; not on docs page so base docsUrl is correct per schema; first typed by sampled 1.3.5, pre-1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:hashes",
+      "verdict": "fixed",
+      "notes": "Changed since 1.2.9 -> pre-1.5 and documented the types evidence: bun-types 1.2.9 only declares 54 methods and lacks many methods listed in this entry (they first appear in sampled bun-types 1.3.5/1.4.0); release notes do not pin an exact expansion version, so the schema fallback pre-1.5 applies. All listed methods verified on Bun 1.5.0 and in bun-types 1.5.0.",
+      "corrected": {
+        "id": "bun-redis:hashes",
+        "api": "hset / hsetnx / hget / hmget / hmset / hdel / hexists / hgetall / hkeys / hvals / hlen / hstrlen / hincrby / hincrbyfloat / hrandfield / hscan",
+        "what": "Hash commands: set fields (object or variadic), get, delete, list, count, increment, random field, scan.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "`hset` accepts an object or field/value variadic pairs; `hgetall` returns a plain object; reads support `{ buffer: true }` in 1.5.",
+        "worse": "`hmset` is deprecated (use `hset`); binary values in hashes are stored as bytes since 1.5; `hget` returns `string | null`.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#hash-operations",
+        "tags": [
+          "redis",
+          "hash",
+          "hset",
+          "hget",
+          "hgetall"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#hash-operations"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts declares all listed hash methods; hmset marked @deprecated; bun-types 1.2.9 lacks hget, hset, hdel, hexists, hstrlen, hrandfield and hscan (sampled first typed 1.3.5)"
+          },
+          {
+            "type": "runtime",
+            "note": "All listed methods present on Bun.RedisClient.prototype"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:hash-expiry",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts JSDoc marks the family Redis 7.4+ with result codes (-2 missing, 0 condition not met, 1 set/expired, 2 deleted; -1 no expiration for ttl/persist commands) and NX/XX/GT/LT conditions; all functions at runtime; no docs section so base URL; first typed by sampled 1.3.5, pre-1.5. better is a slight supra-command summary of family result codes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:lists",
+      "verdict": "fixed",
+      "notes": "Changed since 1.2.9 -> pre-1.5 and documented the types evidence: bun-types 1.2.9 only declares 54 methods and lacks many methods listed in this entry (they first appear in sampled bun-types 1.3.5/1.4.0); release notes do not pin an exact expansion version, so the schema fallback pre-1.5 applies. All listed methods verified on Bun 1.5.0 and in bun-types 1.5.0.",
+      "corrected": {
+        "id": "bun-redis:lists",
+        "api": "lpush / rpush / lpushx / rpushx / lpop / rpop / lrange / llen / lindex / lset / linsert / lrem / ltrim / lpos / lmove / rpoplpush / lmpop / blpop / brpop / blmove / blmpop / brpoplpush",
+        "what": "List commands incl. blocking pops/moves (`blpop`, `brpop`, `blmove`, `blmpop`) and multi-list `lmpop`.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "All promise-based; blocking commands accept fractional-second timeouts (0 blocks forever) and typed options push/pop tuples.",
+        "worse": "Blocking calls hold the client connection until an element arrives or timeout; option and value arguments are variadic strings/numbers.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis",
+        "tags": [
+          "redis",
+          "list",
+          "lpush",
+          "blpop",
+          "queue"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "types",
+            "note": "redis.d.ts declares all listed list commands including lmpop/blmpop and blocking variants; bun-types 1.2.9 lacks lrange, lindex, lset, linsert, lrem, ltrim, lpos, lmove, rpoplpush, lmpop, blpop, brpop, blmove, blmpop and brpoplpush (sampled first typed 1.3.5)"
+          },
+          {
+            "type": "runtime",
+            "note": "All listed methods present on Bun.RedisClient.prototype"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis",
+            "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:sets",
+      "verdict": "fixed",
+      "notes": "Changed since 1.2.9 -> pre-1.5 and documented the types evidence: bun-types 1.2.9 only declares 54 methods and lacks many methods listed in this entry (they first appear in sampled bun-types 1.3.5/1.4.0); release notes do not pin an exact expansion version, so the schema fallback pre-1.5 applies. All listed methods verified on Bun 1.5.0 and in bun-types 1.5.0.",
+      "corrected": {
+        "id": "bun-redis:sets",
+        "api": "sadd / srem / smembers / sismember / smismember / scard / sscan / smove / spop / srandmember / sdiff / sdiffstore / sinter / sintercard / sinterstore / sunion / sunionstore",
+        "what": "Set commands: add/remove, membership (`sismember`→boolean), cardinality, random/pop, diff/intersect/union, stores.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "Typed boolean membership; variadic `sadd`/`srem`; `smismember` returns a number array; `{ buffer: true }` reads in 1.5.",
+        "worse": "Store variants return only counts; `sismember` boolean conversion differs from raw Redis integer replies.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#set-operations",
+        "tags": [
+          "redis",
+          "set",
+          "sadd",
+          "sinter",
+          "sismember"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#set-operations"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts declares all listed set commands; sismember returns Promise<boolean>; bun-types 1.2.9 lacks smismember, sscan, smove, sdiff, sdiffstore, sinter, sintercard, sinterstore, sunion and sunionstore (sampled first typed 1.3.5)"
+          },
+          {
+            "type": "runtime",
+            "note": "All listed methods present on Bun.RedisClient.prototype"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:zsets",
+      "verdict": "fixed",
+      "notes": "Changed since 1.2.9 -> pre-1.5 and documented the types evidence: bun-types 1.2.9 only declares 54 methods and lacks many methods listed in this entry (they first appear in sampled bun-types 1.3.5/1.4.0); release notes do not pin an exact expansion version, so the schema fallback pre-1.5 applies. All listed methods verified on Bun 1.5.0 and in bun-types 1.5.0.",
+      "corrected": {
+        "id": "bun-redis:zsets",
+        "api": "zadd / zincrby / zrem / zcard / zcount / zlexcount / zscore / zmscore / zrank / zrevrank / zrange / zrevrange / zrangebyscore / zrangebylex / zrevrangebyscore / zrevrangebylex / zrangestore / zremrangebyrank / zremrangebyscore / zremrangebylex / zpopmin / zpopmax / bzpopmin / bzpopmax / zmpop / bzmpop / zrandmember / zdiff / zinter / zunion / zintercard / zscan",
+        "what": "Sorted sets: add/score/rank, range queries (BYSCORE/BYLEX/WITHSCORES/LIMIT), pop, blocking pop, algebra.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "`zrange(..., \"WITHSCORES\")` returns `[member, score]` tuples with numeric scores; overloads for each range variant.",
+        "worse": "Large overload surface; legacy `zrangebyscore`/`zrangebylex` forms coexist with `zrange` options; blocking pops hold the connection.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis",
+        "tags": [
+          "redis",
+          "zset",
+          "sorted-set",
+          "zadd",
+          "zrange"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "types",
+            "note": "redis.d.ts declares all listed sorted-set commands and WITHSCORES tuple overloads; bun-types 1.2.9 lacks zadd, zincrby, zrem and almost all listed zset commands (all listed methods present in sampled bun-types 1.3.5)"
+          },
+          {
+            "type": "runtime",
+            "note": "All listed methods present on Bun.RedisClient.prototype"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis",
+            "note": "Not covered on the runtime/redis page; signatures in bun-types 1.5.0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:streams",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts declares xadd/xlen/xrange/xrevrange/xread/xreadgroup/xdel/xtrim/xack/xclaim/xautoclaim/xpending/xinfo/xgroup/xsetid with ReplyOptions overloads on reads; all are functions at runtime; no docs section so base URL; first typed in sampled 1.4.0, pre-1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:geo",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts declares geoadd/geodist/geohash/geopos/geosearch/geosearchstore; all functions at runtime; no docs section so base URL; first typed in sampled 1.4.0, pre-1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:bitmaps",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts declares getbit/setbit(offset, 0|1)/bitcount/bitop (typed operation union)/bitpos/bitfield; all functions at runtime; base URL since docs do not cover them; first typed by sampled 1.3.5 (bitop/bitfield/bitpos 1.4.0), pre-1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:hll",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts declares pfadd(key, element) (single element), pfcount(...keys), pfmerge(destkey, ...sourcekeys): Promise<'OK'>; runtime functions; base URL; first typed in sampled 1.4.0, pre-1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:scripting",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts declares eval/evalsha/fcall/function with ReplyOptions overloads and variadic script(); all functions at runtime; no docs section so base URL; first typed in sampled 1.4.0, pre-1.5 (Bun 1.3 blog said Lua scripting in the works).",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:admin",
+      "verdict": "confirmed",
+      "notes": "redis.d.ts declares ping/echo/dbsize/flushdb(ASYNC|SYNC)/flushall/info/time/lastsave/client/config/command/debug/object/wait; select exists at runtime but is untyped in 1.5.0 (matches worse); all functions at runtime; base URL; first typed in sampled 1.4.0, pre-1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:publish",
+      "verdict": "confirmed",
+      "notes": "publish/spublish typed in 1.5.0 and functions at runtime; docs Pub/Sub experimental warning says added in 1.2.23; bun-v1.2.23 blog and types confirm publish/subscribe in 1.2.23. Caveat noted in metaIssues: spublish is absent from 1.2.23 types and present by sampled 1.3.5, so since 1.2.23 accurately pins publish but not spublish.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:subscribe",
+      "verdict": "fixed",
+      "notes": "Fixed worse: the docs' subscribed-client allow-list also includes psubscribe() and punsubscribe(), so 'only subscribe/unsubscribe/pubsub/ping' was incomplete. Signature, 1.2.23 blog, 1.5 resubscribe/RESP2 notes, and types verified.",
+      "corrected": {
+        "id": "bun-redis:subscribe",
+        "api": "await client.subscribe(channel | channels: string[], (message: string, channel: string) => void): Promise<number>",
+        "what": "Subscribe to a channel or array; listener gets `(message, channel)` strings; resolves with subscription count.",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "Native bindings added in 1.2.23; 1.5 resubscribes to channels that have listeners after reconnect; accepts an array of channels.",
+        "worse": "Experimental; owns connection (`duplicate()`); subscription methods, `pubsub` and `ping` only; RESP2 fails in 1.5; no Buffer listener.",
+        "since": "1.2.23",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#subscriptions",
+        "tags": [
+          "redis",
+          "pubsub",
+          "subscribe",
+          "experimental"
+        ],
+        "status": "experimental",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#subscriptions"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+            "note": "Changes in Bun.redis v1.5.0: subscribing on RESP2 fails; channels resubscribed after reconnect"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts: subscribe(channel: string, listener: StringPubSubListener): Promise<number>; subscribe(channels: string[], listener): Promise<number>"
+          },
+          {
+            "type": "runtime",
+            "note": "subscribe is a function on Bun.RedisClient.prototype"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-redis:unsubscribe",
+      "verdict": "confirmed",
+      "notes": "All four overloads (no-arg, channel, channel+listener, channels[]) already declared in bun-types 1.2.23; listener removal by referential equality in JSDoc; runtime function; docs list all forms; experimental per docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:psubscribe",
+      "verdict": "confirmed",
+      "notes": "psubscribe/punsubscribe are functions on RedisClient.prototype at runtime and named in docs (allowed methods note; patterns not restored after reconnect per docs and 1.5 release notes); absent from bun-types 1.5.0 redis.d.ts. Entry honestly omits invented arg names; since pre-1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-redis:pubsub",
+      "verdict": "fixed",
+      "notes": "Fixed api/better/worse: redis.d.ts declares `subcommand: string`, not a literal union, so 'typed subcommand names' was false; the literal names are only JSDoc. Changed since 1.2.23 -> pre-1.5 (no release note introduces pubsub(); it is absent from sampled bun-types 1.2.23-1.4.5 and first declared in 1.5.0) and corrected the types evidence note.",
+      "corrected": {
+        "id": "bun-redis:pubsub",
+        "api": "client.pubsub(subcommand: string, ...args): Promise<any>",
+        "what": "Inspect Pub/Sub state: active channels, pattern count and subscriber counts per channel (plus shard variants).",
+        "replaces": [
+          "ioredis"
+        ],
+        "better": "Allowed alongside subscription methods on a subscribed client; JSDoc lists CHANNELS, NUMPAT, NUMSUB, SHARDCHANNELS and SHARDNUMSUB.",
+        "worse": "Returns `any`; subcommand is an untyped `string` and args are variadic; experimental feature.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/redis#pub-sub",
+        "tags": [
+          "redis",
+          "pubsub",
+          "channels",
+          "introspection",
+          "experimental"
+        ],
+        "status": "experimental",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/redis#pub-sub",
+            "note": "Note: subscribed client may call subscribe/psubscribe/unsubscribe/punsubscribe, pubsub() and ping()"
+          },
+          {
+            "type": "types",
+            "note": "redis.d.ts: pubsub(subcommand: string, ...args: KeyLike[] | [...args, options: ReplyOptions]): Promise<any>; JSDoc lists CHANNELS, NUMPAT, NUMSUB, SHARDCHANNELS, SHARDNUMSUB (not declared in sampled bun-types 1.2.23-1.4.5; first in 1.5.0)"
+          },
+          {
+            "type": "runtime",
+            "note": "pubsub is a function on Bun.RedisClient.prototype"
+          }
+        ]
+      }
+    }
+  ],
+  "metaIssues": [
+    "guidance[1] references the bare anchor `limitations-and-future-plans` with no URL; link `https://bun.sh/docs/runtime/redis#limitations-and-future-plans`.",
+    "guidance[2] says `dump()` always returns a Buffer; redis.d.ts declares `dump(key): Promise<Buffer<ArrayBuffer> | null>` (null when the key is missing). Reword to 'returns raw bytes as a Buffer, or null if the key is missing'.",
+    "guidance[3] lists only subscribe/unsubscribe/pubsub/ping as allowed on a subscribed client; the docs note also allows `psubscribe()`/`punsubscribe()` (see corrected `subscribe` entry worse).",
+    "`publish` bundles `spublish` under since 1.2.23, but bun-types 1.2.23 lacks spublish (present by sampled 1.3.5); consider splitting `spublish` into its own entry with since pre-1.5 or annotating its later typing.",
+    "`--redis-preconnect` docsUrl/evidence use `https://bun.sh/docs/cli/run#networking-security`, which 308-redirects to `/docs/runtime`; the anchor exists there and the entry is valid, but canonicalize to `https://bun.sh/docs/runtime#networking-security` when convenient.",
+    "Compactness warnings (soft, non-blocking): `what` exceeds ~110 chars for Bun.redis (113), set (111), binary (115), sets (114) and unsubscribe (115). All better/worse fields are <= 140 chars.",
+    "Grouped command entries numeric/strings/keys/hashes/lists/sets/zsets were corrected from since 1.2.9 to pre-1.5: bun-types 1.2.9 declares only 54 methods and lacks many listed methods (e.g. incrby, decrby, mset, setex, unlink, lrange, zadd, hset, hget); the full listed sets first appear in the sampled bun-types 1.3.5/1.4.0 packages, and release notes do not pin an exact version."
+  ]
+}

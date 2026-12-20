@@ -1,0 +1,881 @@
+{
+  "skill": "bun-build",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 100,
+    "confirmed": 91,
+    "fixed": 9,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-build:cli:bun-build",
+      "verdict": "confirmed",
+      "notes": "Confirmed: CLI docs live; flags and defaults checked against `bun build --help` and probes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:cli:bun-build-watch",
+      "verdict": "confirmed",
+      "notes": "Confirmed: watch docs live; --no-clear-screen is documented as part of the watch entry; 1.5 production NODE_ENV default even with --watch matches blog.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:Bun.build",
+      "verdict": "confirmed",
+      "notes": "Confirmed: Bun.build API exists in bun-types@1.5.0 and matches docs (entrypoints, outdir/outfile, format, target, plugins, throw).",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:BuildOutput",
+      "verdict": "fixed",
+      "notes": "Fixed worse: raw said artifacts can be written by calling .write() yourself, but BuildArtifact has no .write() in 1.5.0. Outputs expose text(), arrayBuffer(), stream(); without outdir files stay in memory; disk writes need outdir/outfile or Bun.write(path, artifact). Docs anchor #outputs live; runtime note (Object.keys outputs/success/logs) confirmed.",
+      "corrected": {
+        "id": "bun-build:BuildOutput",
+        "api": "BuildOutput { outputs, success, logs, metafile? }",
+        "what": "Result object with BuildArtifact list, success boolean, logs and optional metafile.",
+        "replaces": [
+          "esbuild BuildResult",
+          "rollup RollupBuild"
+        ],
+        "better": "Outputs expose text(), arrayBuffer(), stream(); without outdir the files stay in memory as BuildArtifact objects.",
+        "worse": "Written to disk only when outdir/outfile is given or via Bun.write(path, artifact); artifacts have no .write() method.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler#outputs",
+        "tags": [
+          "api",
+          "outputs"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler#outputs"
+          },
+          {
+            "type": "runtime",
+            "note": "probe: Object.keys(result) === ['outputs','success','logs']"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:BuildArtifact",
+      "verdict": "fixed",
+      "notes": "Fixed api/what/better/worse and added runtime evidence: raw called it a Blob subclass with .write(). Probe: instanceof Blob is false, prototype is Object, Object.prototype.toString gives [object BuildArtifact], and there is no .write() or .bytes() (the docs example uses bytes()). It has text(), arrayBuffer(), stream(), slice(), json(); use new Response(artifact) or Bun.write(path, artifact). kinds declaration/aot-source from bun-types@1.5.0 confirmed.",
+      "corrected": {
+        "id": "bun-build:BuildArtifact",
+        "api": "Bun.build() BuildArtifact (Blob-like output object)",
+        "what": "Object for one output file with path, loader, kind, hash, size and sourcemap.",
+        "replaces": [
+          "esbuild outputFiles",
+          "rollup OutputChunk/OutputAsset"
+        ],
+        "better": "Has text(), arrayBuffer(), stream(), slice() and json(); pass it to new Response(artifact) or Bun.write(path, artifact).",
+        "worse": "Not a real Blob subclass in 1.5.0 (instanceof Blob is false); no .write() or .bytes() despite docs; kinds declaration/aot-source are 1.5.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler#outputs",
+        "tags": [
+          "api",
+          "outputs"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler#outputs"
+          },
+          {
+            "type": "types",
+            "note": "bun-types@1.5.0 BuildArtifact kind union includes chunk, asset, sourcemap, bytecode, declaration, aot-source"
+          },
+          {
+            "type": "runtime",
+            "note": "probe: instanceof Blob false; Object.prototype.toString -> [object BuildArtifact]; no .write() or .bytes() methods"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:logs-and-errors",
+      "verdict": "confirmed",
+      "notes": "Confirmed: Bun.build rejects with AggregateError by default; throw:false returns logs; ResolveMessage position shape {lineText,file,namespace,line,column,length,offset} verified in bun-types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:entrypoints",
+      "verdict": "confirmed",
+      "notes": "Confirmed: entrypoints array/string and multiple entrypoint behavior match docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:files",
+      "verdict": "confirmed",
+      "notes": "Confirmed: virtual files map works; probe: the virtual import needs an extension ('./v.ts') to resolve as the docs example shows.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:outdir",
+      "verdict": "fixed",
+      "notes": "Fixed better and evidence note: raw said the CLI defaults to dist with multiple files, but on 1.5.0 `bun build` with multiple entrypoints and no --outdir errors 'Must use --outdir when specifying more than one entry point.' A single entry without outdir prints the bundle to stdout; the 'default: dist' in help applies with --library. Bun.build without outdir returns in-memory artifacts. Docs anchor #outdir live.",
+      "corrected": {
+        "id": "bun-build:outdir",
+        "api": "outdir: string / `bun build --outdir=dist`",
+        "what": "Directory to write built files into; without it artifacts stay in memory.",
+        "replaces": [
+          "esbuild outdir",
+          "webpack output.path"
+        ],
+        "better": "Omitting outdir in Bun.build returns in-memory outputs; CLI errors with multiple entrypoints unless --outdir is passed.",
+        "worse": "Multiple entrypoints need outdir/root-aware naming to avoid path collisions.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler#outdir",
+        "tags": [
+          "option",
+          "outputs"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler#outdir"
+          },
+          {
+            "type": "runtime",
+            "note": "probe: bun build with two entrypoints and no --outdir errors 'Must use --outdir when specifying more than one entry point.'; single entry prints bundle to stdout"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:outfile",
+      "verdict": "confirmed",
+      "notes": "Confirmed: outfile option and --outfile flag match docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:allowOverwrite",
+      "verdict": "confirmed",
+      "notes": "Confirmed: allowOverwrite option matches bun-types and docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:target",
+      "verdict": "confirmed",
+      "notes": "Confirmed: target browser/bun/node and --target flags match docs; probe: unsupported target segments produce an error.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:format-esm",
+      "verdict": "confirmed",
+      "notes": "Confirmed: format 'esm' is the default and matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:format-cjs",
+      "verdict": "fixed",
+      "notes": "Fixed better: raw said cjs is the default format for target node; probes show --target=node emits ESM, while choosing format cjs switches the default target from browser to node (cjs is also the default with --bytecode; exports get annotated for Node ESM named imports). status experimental matches docs; docs anchor #format-cjs-commonjs live.",
+      "corrected": {
+        "id": "bun-build:format-cjs",
+        "api": "format: 'cjs' / `--format=cjs`",
+        "what": "Emit CommonJS output; experimental for bundling.",
+        "replaces": [
+          "esbuild format=cjs",
+          "webpack output.library.type=commonjs"
+        ],
+        "better": "Setting cjs switches the default target from browser to node; default format with --bytecode; annotates exports for Node ESM named imports.",
+        "worse": "CJS output format is experimental in Bun and cannot keep every ESM pattern.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler#format-cjs-commonjs",
+        "tags": [
+          "option",
+          "format",
+          "commonjs"
+        ],
+        "status": "experimental",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler#format-cjs-commonjs"
+          },
+          {
+            "type": "runtime",
+            "note": "probe: --target=node without format emits ESM; format cjs switches the default target to node"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:format-iife",
+      "verdict": "confirmed",
+      "notes": "Confirmed: format 'iife' matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:jsx-option",
+      "verdict": "confirmed",
+      "notes": "Confirmed: Bun.build jsx option object (runtime/factory/importSource/etc.) exists in bun-types and docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:build-mode",
+      "verdict": "confirmed",
+      "notes": "Confirmed: production defaults (NODE_ENV replaced, even with --watch) and --development override match blog/docs; probe: --development switches NODE_ENV to development.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:check",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --check / check option type-checks build inputs per docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:dts",
+      "verdict": "confirmed",
+      "notes": "Confirmed: dts writes .d.ts and .aot.ts; probe: --no-bundle and --minify-identifiers skip .aot.ts with a warning; cannot combine with compile as docs say; kinds declaration/aot-source typed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:library",
+      "verdict": "confirmed",
+      "notes": "Confirmed: `bun build --library` writes JS, .d.ts, .aot.ts and package.json exports with aot condition; bun-types@1.5.0 BuildConfig has no library property (CLI-only).",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:bytecode",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --bytecode matches docs; probe: ESM bytecode requires --compile; bun compile --no-aot --bytecode --format=esm works.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:bytecode-depth",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --bytecode-depth present in bun compile --help and docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:metafile",
+      "verdict": "confirmed",
+      "notes": "Confirmed: metafile string/object work with outdir; probe: the write path is relative to outdir (docs example with outdir dist writes dist/dist/meta.json).",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:no-bundle",
+      "verdict": "fixed",
+      "notes": "Fixed worse: raw said --dts cannot be used with --no-bundle, but probe shows --dts --no-bundle writes .d.ts and only warns that .aot.ts is skipped; only --library rejects --no-bundle. Tree shaking is disabled by default with --no-bundle. Docs/blog anchors and the bun build --help line confirmed; 1.5 keeps hashbangs, banner, sourcemaps and copies non-code entries.",
+      "corrected": {
+        "id": "bun-build:no-bundle",
+        "api": "--no-bundle",
+        "what": "Transpile each entry file only, without bundling.",
+        "replaces": [
+          "tsc --outDir",
+          "esbuild --bundle=false",
+          "babel CLI"
+        ],
+        "better": "Fast per-file transpile; 1.5 keeps hashbangs, applies --banner, writes sourcemaps and copies non-code entries to outdir.",
+        "worse": "Disables tree shaking by default; --library rejects it; --dts with it writes .d.ts but skips .aot.ts with a warning.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler#cli-usage",
+        "tags": [
+          "cli",
+          "transpile"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler#cli-usage"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+          },
+          {
+            "type": "runtime",
+            "note": "bun build --help: --no-bundle; probe: --dts --no-bundle writes .d.ts and warns .aot.ts skipped; --library --no-bundle rejected"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:tsconfig",
+      "verdict": "confirmed",
+      "notes": "Confirmed: tsconfig override option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:splitting",
+      "verdict": "confirmed",
+      "notes": "Confirmed: splitting option / --splitting matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:minChunkSize",
+      "verdict": "confirmed",
+      "notes": "Confirmed: minChunkSize option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:modulePreload",
+      "verdict": "confirmed",
+      "notes": "Confirmed: modulePreload option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:splitRequire",
+      "verdict": "confirmed",
+      "notes": "Confirmed: splitRequire option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:minify",
+      "verdict": "confirmed",
+      "notes": "Confirmed: minify boolean/object and --minify match docs and probes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:minify-restructure",
+      "verdict": "confirmed",
+      "notes": "Confirmed: minify.restructure option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:keep-names",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --keep-names is hidden from `bun build --help` but accepted by the CLI (probe) and documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:css-chunking",
+      "verdict": "confirmed",
+      "notes": "Confirmed: css-chunking option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:sourcemap",
+      "verdict": "confirmed",
+      "notes": "Confirmed: sourcemap option/CLI match docs; probe: --sourcemap=external writes .map alongside outputs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:inputSourcemaps",
+      "verdict": "confirmed",
+      "notes": "Confirmed: inputSourcemaps option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:define",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --define/define matches docs; probe: hidden from `bun build --help` but accepted; define wins over --env.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:env",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --env=inline|PREFIX_* inlines process.env references per docs; define takes priority.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:external",
+      "verdict": "confirmed",
+      "notes": "Confirmed: external option / --external matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:packages",
+      "verdict": "confirmed",
+      "notes": "Confirmed: packages option (bundle/external) matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:allow-unresolved",
+      "verdict": "confirmed",
+      "notes": "Confirmed: allowUnresolved option / --allow-unresolved matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:conditions",
+      "verdict": "confirmed",
+      "notes": "Confirmed: conditions option / --conditions matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:preserveSymlinks",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --preserve-symlinks is hidden from `bun build --help` but accepted by the CLI (probe) and documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:naming",
+      "verdict": "confirmed",
+      "notes": "Confirmed: naming option (entry/chunk/asset) matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:root",
+      "verdict": "confirmed",
+      "notes": "Confirmed: root option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:publicPath",
+      "verdict": "confirmed",
+      "notes": "Confirmed: publicPath option / --public-path matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:banner-footer",
+      "verdict": "confirmed",
+      "notes": "Confirmed: banner/footer options match docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:drop",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --drop / drop option matches docs; probe: hidden from `bun build --help` but accepted by the CLI.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:dropLabels",
+      "verdict": "confirmed",
+      "notes": "Confirmed: dropLabels option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:legal-comments",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --legal-comments is hidden from `bun build --help` but accepted by the CLI (probe) and documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:line-limit",
+      "verdict": "confirmed",
+      "notes": "Confirmed: the 1.5 line limit behavior matches docs/blog.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:abs-paths",
+      "verdict": "confirmed",
+      "notes": "Confirmed: absPaths option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:tree-shaking",
+      "verdict": "confirmed",
+      "notes": "Confirmed: tree shaking defaults match docs (on for production, off for --no-bundle).",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:ignore-dce-annotations",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --ignore-dce-annotations is hidden from help but accepted by the CLI (probe) and documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:emit-dce-annotations",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --emit-dce-annotations is hidden from help but accepted by the CLI (probe) and documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:features",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --feature/features option matches docs; probe: hidden flag accepted by the CLI.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:optimizeImports",
+      "verdict": "confirmed",
+      "notes": "Confirmed: optimizeImports option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:deprecatedNamespaceObjectSetters",
+      "verdict": "confirmed",
+      "notes": "Confirmed: deprecatedNamespaceObjectSetters option matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:react-compiler",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --react-compiler is hidden from help but accepted by the CLI (probe) and documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:loader-option",
+      "verdict": "confirmed",
+      "notes": "Confirmed: loader option / --loader mapping works; probe: --loader hidden from `bun build --help` but accepted.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:js-ts-loaders",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:json-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:jsonc-toml-yaml-loaders",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:xml-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:text-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:binary-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs and types show the binary loader's import attribute is `bytes`, not `binary`; entry matches.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:base64-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:dataurl-loader",
+      "verdict": "fixed",
+      "notes": "Fixed better/worse: raw said CSS url() always becomes a base64 data URL, but 1.5 CSS url() gets the same data: URL using percent-encoding or base64, whichever is shorter. Loader still always inlines regardless of size. Docs anchor #dataurl and blog #new-loaders live; since 1.5.0 matches.",
+      "corrected": {
+        "id": "bun-build:dataurl-loader",
+        "api": "dataurl loader (`--loader .png:dataurl`)",
+        "what": "Bundler-only loader that emits a data URL using percent-encoding or base64, whichever is shorter (1.5).",
+        "replaces": [
+          "url-loader",
+          "file-loader"
+        ],
+        "better": "In CSS, url() gets the same data: URL (percent-encoded or base64, whichever is shorter) whatever the file size.",
+        "worse": "Bundler only; always inlines as a data URL regardless of size, so large assets bloat JS/CSS output.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/bundler/loaders#dataurl",
+        "tags": [
+          "loader",
+          "dataurl",
+          "1.5"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/loaders#dataurl"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:empty-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:copy-loader",
+      "verdict": "fixed",
+      "notes": "Fixed better/worse: raw said it preserves relative paths, but probe shows the copied file gets the default hashed asset name (sub/data.json -> data-<hash>.json). Raw worse was also tightened to say the import stays an import rather than a path string. Docs anchor #copy, blog #new-loaders live; not supported in dev server/--aot; with { type: 'copy' } not accepted.",
+      "corrected": {
+        "id": "bun-build:copy-loader",
+        "api": "copy loader (`--loader .txt:copy`)",
+        "what": "Bundler-only loader that copies the file to outdir and keeps the import (1.5).",
+        "replaces": [
+          "copy-webpack-plugin",
+          "vite public dir copying"
+        ],
+        "better": "Copies the file into outdir and points the import at the copy; hashed asset name, not the source's relative path.",
+        "worse": "Not supported in dev server or --aot; the import stays as an import rather than a path string; CSS url() never inlines.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/bundler/loaders#copy",
+        "tags": [
+          "loader",
+          "copy",
+          "1.5"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/loaders#copy"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#new-loaders"
+          },
+          {
+            "type": "runtime",
+            "note": "probe: --loader .txt:copy copied sub/data.json to flat hashed data-<hash>.json; with { type: 'copy' } not accepted as attribute"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:local-css-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:global-css-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:file-loader",
+      "verdict": "fixed",
+      "notes": "Fixed worse: raw said bundler copies files without hashing unless configured, but on 1.5.0 the default asset naming is [name]-[hash].[ext] (probe: data-hvs6h2nf.bin). Runtime returns absolute path or URL; publicPath is prefixed. Docs anchor #file live.",
+      "corrected": {
+        "id": "bun-build:file-loader",
+        "api": "file loader (default for unknown types) / `with { type: 'file' }`",
+        "what": "Resolves an asset to its path/URL; bundler copies the file to outdir as-is.",
+        "replaces": [
+          "file-loader",
+          "asset/resource"
+        ],
+        "better": "Works for any unknown extension without config; bundler rewrites to relative output path; publicPath prefixes it.",
+        "worse": "In the bundler the copy is content-hashed by default (asset naming [name]-[hash].[ext]); runtime returns absolute path or URL.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler/loaders#file",
+        "tags": [
+          "loader",
+          "file",
+          "assets"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/loaders#file"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/file-types#file"
+          },
+          {
+            "type": "runtime",
+            "note": "probe: default file-loader output copied as data-<hash>.bin"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:napi-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:sqlite-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:html-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:css-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:sh-loader",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:import-attributes",
+      "verdict": "confirmed",
+      "notes": "Confirmed: with { type: ... } attributes select loaders in bun run/test/build; probe: with { type: 'empty' } and { type: 'copy' } are not accepted (use --loader mapping).",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:import-source-wasm",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:import-defer",
+      "verdict": "confirmed",
+      "notes": "Confirmed: `import defer * as ns from ...` matches docs/types; deferred until first property access.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:Bun.plugin",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime Bun.plugin API keys module/onLoad/onResolve/target verified in bun-types and docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-onStart",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-onResolve",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-onLoad",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-onEnd",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-onDispose",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-errors-warnings",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-resolve",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-import-attributes",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-namespaces",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:plugin-onBeforeParse",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:esbuild-compat",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:macro-import",
+      "verdict": "confirmed",
+      "notes": "Confirmed on Bun 1.5.0: docsUrl live at matching anchor; api, replaces, since and status match types/help/docs; better/worse claims verified by probe or docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:macro-behavior",
+      "verdict": "confirmed",
+      "notes": "Confirmed: probe: bun compile errors with TS100053 on macros while bun build --compile runs them, matching docs/blog notes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:cli:--no-macros",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --no-macros documented under macros; probe: hidden from help but accepted by the CLI.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:Bun.Transpiler",
+      "verdict": "confirmed",
+      "notes": "Confirmed: Bun.Transpiler exists in bun-types and matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:transpiler-transformSync",
+      "verdict": "fixed",
+      "notes": "Fixed better: raw typo 'seconds-loader argument' made the sentence wrong; it is an optional second loader argument that overrides the constructor loader. Signature transpiler.transformSync(code, loader?) matches docs and bun-types; worst-case blocking/macro-thread claim and docs anchors confirmed.",
+      "corrected": {
+        "id": "bun-build:transpiler-transformSync",
+        "api": "transpiler.transformSync(code: string, loader?: Loader): string",
+        "what": "Transpile code synchronously on the calling thread and return JavaScript source.",
+        "replaces": [
+          "typescript transpileModule",
+          "ts.transpileModule"
+        ],
+        "better": "Lowest overhead for single files; optional second loader argument overrides the constructor loader.",
+        "worse": "Blocks the thread; if macros run, it waits until macro thread finishes; no module resolution.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/transpiler#transformsync",
+        "tags": [
+          "api",
+          "transpiler",
+          "sync"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/transpiler#transformsync"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/transpiler#reference"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-build:transpiler-transform",
+      "verdict": "confirmed",
+      "notes": "Confirmed: transpiler.transform(code, loader?) matches docs and bun-types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:transpiler-scan",
+      "verdict": "confirmed",
+      "notes": "Confirmed: transpiler.scan / scanImports behavior matches docs/types.",
+      "corrected": null
+    },
+    {
+      "id": "bun-build:transpiler-scanImports",
+      "verdict": "confirmed",
+      "notes": "Confirmed: scanImports matches docs/types.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "guidance item 1 'CLI defaults: target browser, outdir dist with multiple entries, format esm' is wrong for outdir: `bun build` with multiple entrypoints and no --outdir errors 'Must use --outdir when specifying more than one entry point.' (a single entry prints the bundle to stdout; the --outdir default dist shown in help applies with --library). Rewrite to 'target browser (node when format=cjs), explicit --outdir/--outfile, format esm'.",
+    "notes claim '`--extension-order` was not found in the 1.5.0 help/docs checked' — wrong: it appears in `bun compile --help` (shared build flags) and is accepted by the `bun build` CLI; `--main-fields` is accepted by the CLI too, so the note 'documented only in the AOT compatibility docs' is incomplete. Update the note."
+  ]
+}

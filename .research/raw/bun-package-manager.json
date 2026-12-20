@@ -1,0 +1,3275 @@
+{
+  "skill": "bun-package-manager",
+  "title": "Bun package manager",
+  "summary": "Bun's built-in npm-compatible package manager: install/add/remove/update, text bun.lock, workspaces and catalogs, audits, publishing and bunx.",
+  "description": "Bun's npm-compatible package manager CLI: `bun install`/`add`/`remove`/`update`, `bun ci`, `bun link`, `bun patch`, `bun dedupe`, `bun prune`, `bun audit`, `bun outdated`, `bun why`, `bun info`, `bun publish`, `bun pm *` utilities and `bunx`. Covers text `bun.lock`, lockfile migration from npm/Yarn/pnpm, workspaces and `catalog:`, `trustedDependencies` and lifecycle scripts, `minimumReleaseAge`, `overrides`, peer dependencies, `.npmrc`/registry auth and linkers. Use when installing or adding packages, editing bun.lock, fixing install errors (`--frozen-lockfile`, peer dependency warnings, untrusted postinstall), migrating yarn.lock/pnpm-lock.yaml/package-lock.json, publishing to npm, auditing vulnerabilities, or running CLIs with bunx.",
+  "guidance": [
+    "Commit text `bun.lock`; in CI run `bun ci` or `bun install --frozen-lockfile` — Bun never enables frozen lockfile automatically.",
+    "Add with `bun add` (`-d` dev, `--optional`/`--peer` groups, `--exact` pin, `--filter` workspaces); remove with `bun remove`.",
+    "Dependency lifecycle scripts don't run until trusted: inspect `bun pm untrusted`, then `bun pm trust <pkg>` or `trustedDependencies`.",
+    "Bun converts package-lock.json/yarn.lock/pnpm-lock.yaml only when no bun.lock exists; preview with `bun pm migrate --dry-run` first.",
+    "Default linker is hoisted for new single packages and isolated for new workspaces; force with `bun install --linker=isolated|hoisted`.",
+    "Block brand-new releases with `bun install --minimum-release-age <seconds>` or `minimumReleaseAge` in bunfig.toml.",
+    "Use `bun update` to stay inside declared ranges, `bun update --latest` to rewrite them, `bun audit` to check vulnerabilities.",
+    "For bunfig.toml `[install]` keys, env vars, cache dir and `--config` details, see the bun-config skill."
+  ],
+  "related": [
+    {
+      "skill": "bun-config",
+      "kind": "requires",
+      "why": "bunfig.toml `[install]` keys, registries, cache dir settings and env vars."
+    },
+    {
+      "skill": "bun-run",
+      "kind": "see-also",
+      "why": "Runs package.json scripts (`bun run`) and shares the `bun x` alias space."
+    },
+    {
+      "skill": "bun-tools",
+      "kind": "see-also",
+      "why": "`bun check`, `bun lint`, `bun fmt`, `bun init`, `bun create`, `bun upgrade` live there."
+    },
+    {
+      "skill": "bun-node-compatibility",
+      "kind": "see-also",
+      "why": "Native addons, npm package compatibility and `--bun` CLI fallback."
+    }
+  ],
+  "references": [
+    {
+      "slug": "install-commands",
+      "title": "Install, add, remove, update, patch & bunx",
+      "when": "When choosing the right package manager command or flag to change dependencies, node_modules or local links.",
+      "entries": [
+        {
+          "id": "bun-package-manager:bun-install",
+          "api": "bun install",
+          "what": "Install all dependencies from package.json, resolving and writing text `bun.lock`.",
+          "replaces": [
+            "npm install",
+            "yarn install",
+            "pnpm install"
+          ],
+          "better": "Hoisted warm-cache installs up to 3.8x faster on Linux (1.4.4 claim); installs peer deps by default; retries with backoff.",
+          "worse": "Dependency lifecycle scripts wait for trust; CI does not auto-enable `--frozen-lockfile`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#basic-usage",
+          "tags": [
+            "install",
+            "cli",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#basic-usage"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#hoisted-installs-from-a-warm-cache-are-up-to-3-8x-faster-on-linux"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help on 1.5.0; alias bun i"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-ci",
+          "api": "bun ci",
+          "what": "CI install equivalent to `bun install --frozen-lockfile`; fails when package.json and bun.lock disagree.",
+          "replaces": [
+            "npm ci"
+          ],
+          "better": "Explicit CI command; installs exact locked versions and fails fast on lockfile drift.",
+          "worse": "Requires a committed, up-to-date bun.lock; Bun docs show no extra production shortcut.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#ci-cd",
+          "tags": [
+            "ci",
+            "install",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#ci-cd"
+            },
+            {
+              "type": "runtime",
+              "note": "bun ci prints install help; 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--frozen-lockfile",
+          "api": "bun install --frozen-lockfile",
+          "what": "Install exact locked versions; fail if package.json adds, removes or changes a dependency version.",
+          "replaces": [
+            "npm ci",
+            "pnpm install --frozen-lockfile",
+            "yarn install --immutable"
+          ],
+          "better": "Error names the first changed dependency; non-version edits such as moving groups are still allowed.",
+          "worse": "Never turned on automatically in CI; with no lockfile it installs from package.json without writing one.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#param-frozen-lockfile",
+          "tags": [
+            "lockfile",
+            "ci",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#param-frozen-lockfile"
+            },
+            {
+              "type": "runtime",
+              "note": "flag listed in bun install --help; aliases --immutable, pnpm --frozen-lockfile"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--production",
+          "api": "bun install --production",
+          "what": "Install only dependencies and optionalDependencies; implies `--frozen-lockfile`.",
+          "replaces": [
+            "npm install --omit=dev",
+            "npm ci --omit=dev"
+          ],
+          "better": "Implies frozen lockfile and skips devDependencies for the root and all workspaces.",
+          "worse": "Leaves already-installed devDependencies in node_modules; run `bun prune --production` to remove them.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#production-mode",
+          "tags": [
+            "install",
+            "production"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#production-mode"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: -p, --production"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--omit",
+          "api": "bun install --omit dev|optional|peer",
+          "what": "Omit dependency groups from install: `dev`, `optional` or `peer`; repeatable.",
+          "replaces": [
+            "npm install --omit",
+            "pnpm install --prod"
+          ],
+          "better": "`--omit dev` acts like production minus the implied frozen lockfile; accepts npm/Yarn spellings.",
+          "worse": "Skipped packages may be missing from the cache for later `--offline` installs; `--offline` skips uncached optional deps.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#param-omit",
+          "tags": [
+            "install",
+            "omit"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#param-omit"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --omit dev|optional|peer"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--offline",
+          "api": "bun install --prefer-offline / --offline",
+          "what": "`--prefer-offline` resolves from cached metadata and fetches missing data; `--offline` never hits the network.",
+          "replaces": [
+            "npm install --offline",
+            "pnpm install --offline"
+          ],
+          "better": "`--offline --frozen-lockfile` installs with no network from a complete cache warmed by install or `bun pm fetch`.",
+          "worse": "Missing cached deps fail under `--offline`; optional deps not in cache are skipped.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#offline-installs",
+          "tags": [
+            "offline",
+            "cache",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#offline-installs"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-pm-fetch-and-offline"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help lists --offline, --prefer-offline"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--dry-run",
+          "api": "bun install --dry-run",
+          "what": "Resolve and list every package that would be installed without installing or modifying files.",
+          "replaces": [
+            "npm install --dry-run"
+          ],
+          "better": "Skips writing package.json, lockfile and project lifecycle scripts; pairs with `--frozen-lockfile` to validate locks.",
+          "worse": "Does not write yarn.lock — run `bun install --yarn` without `--dry-run` for that.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#dry-run",
+          "tags": [
+            "install",
+            "dry-run"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#dry-run"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --dry-run"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--force",
+          "api": "bun install --force",
+          "what": "Refetch manifest metadata for every range/tag and reinstall instead of trusting the 5-minute manifest cache.",
+          "replaces": [
+            "npm install --prefer-online"
+          ],
+          "better": "Respects fresh publish metadata immediately; exact lockfile/locked versions still don't trigger refetch by themselves.",
+          "worse": "More network requests; does not widen ranges to upgrade dependencies (use `bun update`).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#cache",
+          "tags": [
+            "install",
+            "cache",
+            "force"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#cache"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: -f, --force; --no-cache ignores manifest cache"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--lockfile-only",
+          "api": "bun install --lockfile-only",
+          "what": "Generate or update `bun.lock` without installing packages into node_modules.",
+          "replaces": [
+            "npm install --package-lock-only",
+            "pnpm install --lockfile-only"
+          ],
+          "better": "Also the documented way to migrate binary `bun.lockb` to text `bun.lock` (with --save-text-lockfile --frozen-lockfile).",
+          "worse": "Still resolves from the registry; does not refresh node_modules.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#param-lockfile-only",
+          "tags": [
+            "lockfile",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#param-lockfile-only"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --lockfile-only"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--yarn",
+          "api": "bun install --yarn",
+          "what": "Write a Yarn v1 `yarn.lock` alongside `bun.lock` for Yarn v1 tooling.",
+          "replaces": [
+            "yarn install (lockfile generation)"
+          ],
+          "better": "Lets Yarn v1-based tooling keep reading a lockfile while Bun handles resolution.",
+          "worse": "Yarn v1 format only; `--dry-run` prints but does not write yarn.lock.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#param-yarn",
+          "tags": [
+            "lockfile",
+            "yarn",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#param-yarn"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: -y, --yarn; BUN_CONFIG_YARN_LOCKFILE"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--save-text-lockfile",
+          "api": "bun install --save-text-lockfile",
+          "what": "Write the text JSONC `bun.lock` format instead of the legacy binary `bun.lockb`.",
+          "replaces": [],
+          "better": "Text lockfile is diffable and git-friendly; migrate with `--save-text-lockfile --frozen-lockfile --lockfile-only`, then delete bun.lockb.",
+          "worse": "Default since Bun 1.2 — flag only needed for legacy configs and migration commands.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#lockfile",
+          "tags": [
+            "lockfile",
+            "migration"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#lockfile"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help lists --save-text-lockfile"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--linker",
+          "api": "bun install --linker hoisted|isolated",
+          "what": "Choose the node_modules layout: flat hoisted or pnpm-style isolated with a `.bun` virtual store.",
+          "replaces": [
+            "pnpm --shamefully-hoist",
+            "pnpm --node-linker=hoisted",
+            "npm --install-strategy=linked"
+          ],
+          "better": "`isolated` is default for new workspaces/monorepos, `hoisted` for single projects; warm-cache hoisted links on up to 8 threads.",
+          "worse": "Switching on an existing project rewrites node_modules; strict isolated resolution can surface undeclared (phantom) deps.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#installation-strategies",
+          "tags": [
+            "install",
+            "linker",
+            "node_modules"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#installation-strategies"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/isolated-installs#default-behavior"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --linker isolated|hoisted"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--backend",
+          "api": "bun install --backend clonefile|hardlink|symlink|copyfile",
+          "what": "Pick how cache files are placed in node_modules: clonefile (macOS), hardlink, symlink or copyfile.",
+          "replaces": [
+            "package-import-method in pnpm"
+          ],
+          "better": "hardlink is default on Linux/Windows and fastest; clonefile is default and fastest on macOS.",
+          "worse": "`symlink` links every file and needs `--preserve-symlinks` in Node/Bun; `copyfile` is slowest.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#platform-specific-backends",
+          "tags": [
+            "install",
+            "backend",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#platform-specific-backends"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --backend 'Hardlink' (default), clonefile, symlink, copyfile"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--global",
+          "api": "bun install --global",
+          "what": "Install packages into the global install directory (with `bun add -g`) and expose their bins globally.",
+          "replaces": [
+            "npm install -g",
+            "pnpm add -g"
+          ],
+          "better": "Keeps its own package.json; global dirs (`globalDir`, `globalBinDir`) configurable in global bunfig.toml.",
+          "worse": "Cannot combine with `--filter`; project-level bunfig `[install]` global dir settings are ignored.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#global-packages",
+          "tags": [
+            "global",
+            "install",
+            "bin"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#global-packages"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: -g, --global"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--filter",
+          "api": "bun install --filter <pattern>",
+          "what": "Restrict install/add/remove/outdated to matching workspace packages by name, path, dir or dependency relation.",
+          "replaces": [
+            "pnpm install --filter",
+            "yarn workspaces focus"
+          ],
+          "better": "Supports globs, `!` negation, path and directory filters; repeatable across workspace commands.",
+          "worse": "`*` excludes the root package unless named; a pattern matching nothing fails and writes nothing.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/filter#package-name-filter-pattern",
+          "tags": [
+            "monorepo",
+            "workspaces",
+            "filter"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/filter#package-name-filter-pattern"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: -F, --filter"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--minimum-release-age",
+          "api": "bun install --minimum-release-age <seconds>",
+          "what": "Skip package versions published more recently than the given age when resolving dependencies.",
+          "replaces": [
+            "pnpm minimumReleaseAge",
+            "npm (no built-in equivalent)"
+          ],
+          "better": "Covers direct and transitive deps; accepts units like `90m`/`3d`; `--minimum-release-age-excludes` exempts names or exact versions.",
+          "worse": "Can delay urgent security fixes; exact-version requests and exempted packages skip the check.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#minimum-release-age",
+          "tags": [
+            "security",
+            "supply-chain",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#minimum-release-age"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help lists --minimum-release-age and --minimum-release-age-excludes"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--platform-flags",
+          "api": "bun install --cpu <cpu> --os <os> --libc <libc>",
+          "what": "Select optional platform-specific dependencies for other CPUs/OSes/libcs; repeatable, `*`, `!name` excludes.",
+          "replaces": [
+            "npm_config_arch/os overrides",
+            "yarn supportedArchitectures"
+          ],
+          "better": "Controls glibc vs musl builds (`--libc='*'` installs both); Bun only installs matching libc builds by default since 1.4.x.",
+          "worse": "Wrong targets can install binaries that fail at runtime; invalid values error.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#cpu-os-and-libc-flags",
+          "tags": [
+            "install",
+            "platform",
+            "cross-platform"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#cpu-os-and-libc-flags"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --cpu, --os, --libc"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--registry",
+          "api": "bun install --registry <url>",
+          "what": "Override the npm registry for this command; CA flags configure TLS trust.",
+          "replaces": [
+            "npm install --registry",
+            "npm config set registry"
+          ],
+          "better": "Per-scope registries and auth also come from `.npmrc` and bunfig `[install.scopes]`; CA flags shared across package commands.",
+          "worse": "CLI flag applies to all unscoped requests; `ca: []` trusts no certificates.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#param-registry",
+          "tags": [
+            "registry",
+            "tls",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#param-registry"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --registry, --ca, --cafile, --use-*-ca"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--concurrency",
+          "api": "bun install --concurrent-scripts <n> --network-concurrency <n>",
+          "what": "Cap parallel lifecycle scripts (default 2x CPU cores) and concurrent network requests (default 64).",
+          "replaces": [
+            "pnpm child-concurrency",
+            "npm maxsockets"
+          ],
+          "better": "Scripts run in parallel by default, speeding postinstall-heavy installs.",
+          "worse": "Low values slow large installs; high script concurrency can exhaust memory on small CI runners.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#param-concurrent-scripts",
+          "tags": [
+            "install",
+            "concurrency",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#param-concurrent-scripts"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --concurrent-scripts 'default 2x CPU cores'; --network-concurrency 'default 64'"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--logging",
+          "api": "bun install --silent --quiet --verbose --no-progress --no-summary",
+          "what": "Control output: silent/quiet, verbose (loaded .env list, peer warnings), hide progress bar or summary.",
+          "replaces": [
+            "npm --loglevel"
+          ],
+          "better": "Flags shared across install/add/remove/update/outdated/publish; `--verbose` surfaces out-of-range peer dependency warnings.",
+          "worse": "Log filtering only; `--no-summary` hides the installed-package count.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#output-logging",
+          "tags": [
+            "logging",
+            "install",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#output-logging"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help lists all five flags"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install--npm-compat-flags",
+          "api": "bun install --save-dev / --immutable / --shamefully-hoist / --package-lock-only",
+          "what": "Accepts common npm/Yarn/pnpm flag spellings and maps them to Bun flags; unknown foreign flags error.",
+          "replaces": [
+            "npm CLI flags",
+            "yarn CLI flags",
+            "pnpm CLI flags"
+          ],
+          "better": "Eases migration of scripts: `--immutable`→`--frozen-lockfile`, `--save-dev`→`--dev`, `--no-audit`/`--legacy-peer-deps` are no-ops.",
+          "worse": "Since 1.4.x unknown flags are errors; `bun update` reinterprets some `--save-*` flags.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#flags-from-npm-yarn-and-pnpm",
+          "tags": [
+            "flags",
+            "compatibility",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#flags-from-npm-yarn-and-pnpm"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help confirms compatibility flags accepted"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-add",
+          "api": "bun add <pkg>[@version]",
+          "what": "Add packages to dependencies, resolving ranges/dist-tags and updating package.json and bun.lock.",
+          "replaces": [
+            "npm install <pkg>",
+            "yarn add",
+            "pnpm add"
+          ],
+          "better": "Moves existing entries between dependency groups; supports `--catalog`, `--filter` and npm/Yarn flag spellings.",
+          "worse": "Dependency lifecycle scripts run only with `--trust` or an existing trustedDependencies entry.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#cli-usage",
+          "tags": [
+            "add",
+            "cli",
+            "dependencies"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help on 1.5.0; alias bun a"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--dev",
+          "api": "bun add --dev <pkg>",
+          "what": "Add to devDependencies; moves an existing dependency entry out of dependencies.",
+          "replaces": [
+            "npm install --save-dev",
+            "yarn add --dev",
+            "pnpm add -D"
+          ],
+          "better": "Accepts aliases `-d`, `-D`, `--development`, `--save-dev`; relocates existing entries instead of duplicating.",
+          "worse": "Does not move an existing peerDependencies entry; `--peer` keeps an existing devDependencies entry.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#dev",
+          "tags": [
+            "add",
+            "devdependencies"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#dev"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: -d, --dev"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--optional",
+          "api": "bun add --optional <pkg>",
+          "what": "Add to optionalDependencies, moving an existing entry there.",
+          "replaces": [
+            "npm install --save-optional"
+          ],
+          "better": "Also accepts `--save-optional`; moves existing entries between dependency groups.",
+          "worse": "Same optionalDependencies semantics as npm; skipped when installing with `--omit optional`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#optional",
+          "tags": [
+            "add",
+            "optionaldependencies"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#optional"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: --optional"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--peer",
+          "api": "bun add --peer <pkg>",
+          "what": "Add to peerDependencies; Bun installs peer dependencies by default too.",
+          "replaces": [
+            "npm install --save-peer"
+          ],
+          "better": "Peers resolve automatically without needing an npm-style devDependencies entry.",
+          "worse": "An out-of-range peer resolution only warns with `--verbose`, rather than failing.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#peer",
+          "tags": [
+            "add",
+            "peerdependencies"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#peer"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: --peer"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--exact",
+          "api": "bun add --exact <pkg>",
+          "what": "Save the exact resolved version instead of a `^` range.",
+          "replaces": [
+            "npm install --save-exact",
+            "yarn add --exact"
+          ],
+          "better": "Alias `-E`; also accepts `--save-exact`; `bun update --exact` keeps exact pins.",
+          "worse": "Pins a single version, so later upgrades need `bun update <pkg>` explicitly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#exact",
+          "tags": [
+            "add",
+            "versioning"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#exact"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: -E, --exact"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--catalog",
+          "api": "bun add --catalog[=<name>] <pkg>",
+          "what": "Write the resolved version to the root workspace catalog and depend on it as `catalog:`.",
+          "replaces": [
+            "pnpm add --save-catalog"
+          ],
+          "better": "Reuses an existing catalog entry (`catalog:`); explicit version replaces the shared entry; `--catalog=testing` selects a catalog.",
+          "worse": "Name needs `=`, rejects relative paths and workspace packages; replacing an entry changes every package referencing it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#catalog",
+          "tags": [
+            "catalog",
+            "monorepo",
+            "add"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#catalog"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: --catalog=<val>"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--filter",
+          "api": "bun add <pkg> --filter <pattern>",
+          "what": "Add the package to every matching workspace package.json instead of the current package.",
+          "replaces": [
+            "pnpm add --filter"
+          ],
+          "better": "Repeatable patterns with `!` negation; updates the whole-repo lockfile but links only selected workspaces; local paths stay relative.",
+          "worse": "Cannot combine with `--global`; an unmatched pattern fails and writes nothing.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#filter",
+          "tags": [
+            "add",
+            "workspaces",
+            "filter"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#filter"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: -F, --filter; example bun add zod --filter api"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--global",
+          "api": "bun add --global <pkg>",
+          "what": "Install CLI packages globally without touching the current project's package.json.",
+          "replaces": [
+            "npm install -g",
+            "pnpm add -g"
+          ],
+          "better": "Also accepts absolute local paths (`bun add -g .`); keeps its own manifest in `~/.bun/install/global` by default.",
+          "worse": "Cannot combine with `--filter`; global directory settings come only from global bunfig.toml, not project config.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#global",
+          "tags": [
+            "global",
+            "add",
+            "bin"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#global"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: -g, --global"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--trust",
+          "api": "bun add --trust <pkg>",
+          "what": "Add the package to `trustedDependencies` in package.json and install it so its lifecycle scripts run.",
+          "replaces": [
+            "pnpm approve-builds"
+          ],
+          "better": "Explicit allowlist per package name; alternative to editing trustedDependencies or running `bun pm trust`.",
+          "worse": "Grants arbitrary install-script execution; aliased packages are trusted by their real name.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#trusted-dependencies",
+          "tags": [
+            "add",
+            "security",
+            "lifecycle-scripts"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#trusted-dependencies"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: --trust"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--only-missing",
+          "api": "bun add --only-missing",
+          "what": "Only add dependencies to package.json if they are not already present.",
+          "replaces": [],
+          "better": "Idempotent add used by `bun create` scaffolding when generating a project's package.json.",
+          "worse": "Skips existing entries entirely; does not update versions of already-declared packages.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#param-only-missing",
+          "tags": [
+            "add",
+            "flag"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#param-only-missing"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install/add --help: --only-missing"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--analyze",
+          "api": "bun add --analyze <file>",
+          "what": "Recursively analyze files passed as arguments with Bun's bundler and install all dependencies they import.",
+          "replaces": [
+            "depcheck + manual install"
+          ],
+          "better": "Finds runtime imports without a package.json entry and installs them in one step; alias `-a`.",
+          "worse": "Uses static bundler analysis, so computed or dynamic imports can be missed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#param-analyze",
+          "tags": [
+            "add",
+            "analysis",
+            "bundler"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#param-analyze"
+            },
+            {
+              "type": "runtime",
+              "note": "bun add --help: -a, --analyze"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:add--sources",
+          "api": "bun add github:user/repo | <tarball-url> | ./local/path",
+          "what": "Add non-registry dependencies: GitHub/git URLs, tarball URLs, or local folders and .tgz files.",
+          "replaces": [
+            "npm install git+https://...",
+            "yarn add ./local/path"
+          ],
+          "better": "Writes clean specs (`github:`, URL, relative path); local paths resolve from package.json; uses git 2.24+ with SSH/HTTPS.",
+          "worse": "Tarball URL credentials are sent only to the named URL; prepare scripts run only if the dep is trusted.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/add#git-dependencies",
+          "tags": [
+            "add",
+            "git",
+            "tarball",
+            "local"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#git-dependencies"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#tarball-dependencies"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#local-paths"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-remove",
+          "api": "bun remove <pkg>",
+          "what": "Remove a package from every dependency group in package.json, update bun.lock and clean node_modules.",
+          "replaces": [
+            "npm uninstall",
+            "yarn remove",
+            "pnpm remove"
+          ],
+          "better": "Aliases `bun rm`, `bun r`, `bun uninstall`; handles all dependency groups automatically.",
+          "worse": "Removed packages stay in node_modules while another installed package still depends on them.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/remove#basic-usage",
+          "tags": [
+            "remove",
+            "cli",
+            "dependencies"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/remove#basic-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun remove --help lists aliases rm, r; 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:remove--filter",
+          "api": "bun remove <pkg> --filter <pattern>",
+          "what": "Remove the package from matching workspace(s); `--filter '*'` removes it from every workspace.",
+          "replaces": [
+            "pnpm remove --filter"
+          ],
+          "better": "Uses the same glob/negation filter syntax as `bun add --filter`.",
+          "worse": "Workspaces that don't list the package are left untouched.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/remove#filter",
+          "tags": [
+            "remove",
+            "workspaces",
+            "filter"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/remove#filter"
+            },
+            {
+              "type": "runtime",
+              "note": "bun remove --help: -F, --filter"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-update",
+          "api": "bun update [pattern...]",
+          "what": "Update direct and transitive deps to the newest versions their declared ranges allow.",
+          "replaces": [
+            "npm update",
+            "yarn upgrade",
+            "pnpm update"
+          ],
+          "better": "Accepts glob patterns and `!` exclusion; `bun update <name>` updates transitive deps everywhere in bun.lock; reports `(vX available)` hints.",
+          "worse": "Never widens ranges (use `--latest`); overrides always win; doesn't read the manifest cache for named packages.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/update#how-package-json-is-rewritten",
+          "tags": [
+            "update",
+            "cli",
+            "dependencies"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/update#how-package-json-is-rewritten"
+            },
+            {
+              "type": "runtime",
+              "note": "bun update --help on 1.5.0; alias bun up"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:update--latest",
+          "api": "bun update --latest",
+          "what": "Update direct dependencies to latest ignoring declared ranges, rewriting package.json in the same style.",
+          "replaces": [
+            "npm-check-updates -u + npm install",
+            "yarn upgrade --latest"
+          ],
+          "better": "Rewrites ranges preserving operator style; transitive deps still respect ranges; never downgrades ahead-of-latest prereleases.",
+          "worse": "Can cross breaking major versions; overrides still win, so overridden packages stay put.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/update#latest",
+          "tags": [
+            "update",
+            "latest",
+            "upgrade"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/update#latest"
+            },
+            {
+              "type": "runtime",
+              "note": "bun update --help: -L, --latest"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:update--interactive",
+          "api": "bun update --interactive",
+          "what": "Open a terminal UI to pick which dependency updates to apply, including a `latest` toggle per package.",
+          "replaces": [
+            "npm-check-updates -i",
+            "pnpm update --interactive"
+          ],
+          "better": "Keyboard select individual, all, none or inverted packages; combines with `--recursive`, `--filter`, `--dev`, `--prod`, `--no-optional`.",
+          "worse": "Requires an interactive terminal; alias `-i` is not scriptable.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/update#interactive",
+          "tags": [
+            "update",
+            "interactive",
+            "tui"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/update#interactive"
+            },
+            {
+              "type": "runtime",
+              "note": "bun update --help: -i, --interactive"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:update--recursive-filter",
+          "api": "bun update --recursive --filter <pattern>",
+          "what": "Update package.json files of every workspace (`--recursive`) or only matching workspaces (`--filter`).",
+          "replaces": [
+            "pnpm update -r --filter",
+            "yarn workspaces foreach upgrade"
+          ],
+          "better": "Without flags only the current workspace's package.json is rewritten; combine with `--latest`, `--dry-run`, `--interactive`.",
+          "worse": "From the repo root a plain `bun update` still updates transitive deps of every workspace in bun.lock.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/update#recursive-and-filter",
+          "tags": [
+            "update",
+            "workspaces",
+            "monorepo"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/update#recursive-and-filter"
+            },
+            {
+              "type": "runtime",
+              "note": "bun update --help: -r, --recursive; -F, --filter"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:update--scope-flags",
+          "api": "bun update --dev --prod --no-optional --depth 0 --global",
+          "what": "Limit updates by dependency group, to direct entries (`--depth 0`), or to global packages (`--global`).",
+          "replaces": [
+            "npm update --depth",
+            "pnpm update --prod"
+          ],
+          "better": "Group flags only select what to update — install still includes everything; `--depth 0` updates only package.json entries.",
+          "worse": "Only `--depth 0` is accepted; `--global` shells out to `bun add -g` for each package.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/update#depth-0",
+          "tags": [
+            "update",
+            "flags",
+            "global"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/update#dev-prod-no-optional"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/update#depth-0"
+            },
+            {
+              "type": "runtime",
+              "note": "bun update --help: --dev, --prod, --no-optional, --depth 'Only 0 is accepted', --global"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-link",
+          "api": "bun link [<pkg>]",
+          "what": "Register the current package as linkable, or symlink one into the current project's node_modules.",
+          "replaces": [
+            "npm link",
+            "yarn link",
+            "pnpm link"
+          ],
+          "better": "`--save` writes `\"pkg\": \"link:pkg\"` to package.json; registration is global; links are refreshed on install.",
+          "worse": "Only the linked package is symlinked — its own dependencies are not installed; `--no-save` is the default.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/link#linking-a-directory-by-path",
+          "tags": [
+            "link",
+            "local",
+            "development"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/link#linking-a-directory-by-path"
+            },
+            {
+              "type": "runtime",
+              "note": "bun link --help on 1.5.0; usage bun link [flags] [<packages>]"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:link--protocol",
+          "api": "\"pkg\": \"link:./dir\"",
+          "what": "Declare a local directory dependency directly in `link:` form without registering it first.",
+          "replaces": [
+            "file: (for live-edited local packages)",
+            "yarn link"
+          ],
+          "better": "Single symlink with live changes; no prior `bun link` registration; path is relative to the declaring package.json.",
+          "worse": "Only in root, workspace packages, `file:` dirs or overrides, not published packages; directory must exist but needs no package.json.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/link#linking-a-directory-by-path",
+          "tags": [
+            "link",
+            "local",
+            "protocol"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/link#linking-a-directory-by-path"
+            },
+            {
+              "type": "runtime",
+              "note": "bun link --help documents link: paths relative to declaring package.json"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-unlink",
+          "api": "bun unlink",
+          "what": "Unregister the current directory as a linkable package.",
+          "replaces": [
+            "npm unlink",
+            "yarn unlink"
+          ],
+          "better": "Simple deregistration; `--global` has no effect because registrations are always global.",
+          "worse": "Does not remove `link:` entries from projects that already depend on it.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/link#unlinking",
+          "tags": [
+            "link",
+            "unlink",
+            "local"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/link#unlinking"
+            },
+            {
+              "type": "runtime",
+              "note": "bun unlink --help prints usage"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-patch",
+          "api": "bun patch <pkg>[@version]",
+          "what": "Prepare an unlinked clone of an installed package in node_modules for local edits before committing a patch.",
+          "replaces": [
+            "patch-package",
+            "pnpm patch"
+          ],
+          "better": "Preserves global cache integrity; accepts package name, name@version or node_modules path.",
+          "worse": "Edits are lost until `bun patch --commit <dir>`; a missing patch file later makes install fail.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/patch#step-1-prepare-the-package-for-patching",
+          "tags": [
+            "patch",
+            "node_modules",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/patch#step-1-prepare-the-package-for-patching"
+            },
+            {
+              "type": "runtime",
+              "note": "bun patch --help on 1.5.0; usage bun patch [flags or options] <package>@<version>"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-patch--commit",
+          "api": "bun patch --commit <dir> [--patches-dir <dir>]",
+          "what": "Turn edits in a node_modules package into a committed `.patch` file and update `patchedDependencies`/lockfile.",
+          "replaces": [
+            "patch-package postinstall",
+            "pnpm patch-commit"
+          ],
+          "better": "pnpm-compatible alias `bun patch-commit`; patches apply on every install; `--patches-dir` changes `patches/`; root-package only.",
+          "worse": "Content-mapped hunks must apply or install fails; removing a patch means restoring files and committing again.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/patch#step-3-commit-your-changes",
+          "tags": [
+            "patch",
+            "commit",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/patch#step-3-commit-your-changes"
+            },
+            {
+              "type": "runtime",
+              "note": "bun patch --help: --commit, --patches-dir; bun patch-commit --help exists"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-dedupe",
+          "api": "bun dedupe",
+          "what": "Collapse duplicate `bun.lock` versions onto the fewest already-locked versions (prefer newer), then install.",
+          "replaces": [
+            "npm dedupe",
+            "pnpm dedupe"
+          ],
+          "better": "Never edits package.json, fetches new versions or leaves ranges; `--check` exits 1 if duplicates remain; `--dry-run` previews.",
+          "worse": "May pick an older locked direct dep; needs bun.lock to match package.json; isolated linker counts different peers as distinct.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/dedupe#check-and-dry-run",
+          "tags": [
+            "dedupe",
+            "lockfile",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/dedupe#check-and-dry-run"
+            },
+            {
+              "type": "runtime",
+              "note": "bun dedupe --help on 1.5.0: --check, --dry-run, --lockfile-only"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-prune",
+          "api": "bun prune",
+          "what": "Delete packages in node_modules that bun.lock would not install (including stale isolated `.bun` entries).",
+          "replaces": [
+            "npm prune",
+            "pnpm prune"
+          ],
+          "better": "Never uses network, runs scripts or edits lockfiles; `--production`/`--omit` remove dev-only packages; `--check`/`--dry-run` preview.",
+          "worse": "Requires lockfile to match package.json; matches by name so a wrong-version copy is left for install; `--global` is not supported.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/prune#production",
+          "tags": [
+            "prune",
+            "node_modules",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/prune#production"
+            },
+            {
+              "type": "runtime",
+              "note": "bun prune --help on 1.5.0: --production, --check, --dry-run, -F, --filter, --os/--cpu/--libc"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bunx",
+          "api": "bunx <pkg>[@version] [args...]",
+          "what": "Run an npm package's executable, auto-installing it into the global shared cache if it isn't in node_modules.",
+          "replaces": [
+            "npx",
+            "yarn dlx",
+            "pnpm dlx"
+          ],
+          "better": "Local binaries first, then auto-install; Bun claims ~100x faster than npx for locally installed packages; alias `bun x`.",
+          "worse": "`pkg@version` bypasses a local install; version checks happen once a day (every run for `@latest`).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/bunx#usage",
+          "tags": [
+            "bunx",
+            "cli",
+            "npx"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/bunx#usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bunx --help and bun x --help on 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bunx--bun",
+          "api": "bunx --bun <pkg>",
+          "what": "Run the package executable with Bun's runtime instead of the system Node.js.",
+          "replaces": [
+            "npx (under Node.js)"
+          ],
+          "better": "Runs CLIs written for Node using Bun; must come before the executable name.",
+          "worse": "Package scripts relying on Node-specific internals may break; not the default for `#!/usr/bin/env node` shebangs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/bunx#flags",
+          "tags": [
+            "bunx",
+            "runtime",
+            "flag"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/bunx#flags"
+            },
+            {
+              "type": "runtime",
+              "note": "bunx --help: --bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bunx--package",
+          "api": "bunx -p <pkg> <bin>",
+          "what": "Run a specific binary from a package whose name differs from the executable name.",
+          "replaces": [
+            "npx -p <pkg> <bin>"
+          ],
+          "better": "Alias `--package`; e.g. `bunx -p @angular/cli ng new my-app`.",
+          "worse": "Extra flag vs the common `bunx <pkg>` form; `--package` accepts a single package spec.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/bunx#package-flag",
+          "tags": [
+            "bunx",
+            "package",
+            "bin"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/bunx#package-flag"
+            },
+            {
+              "type": "runtime",
+              "note": "bunx --help: -p, --package <package>"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bunx--runtime-flags",
+          "api": "bunx --no-install --cwd --env-file --minimum-release-age --trust --registry",
+          "what": "bunx controls: skip auto-install, cwd/env file, minimum release age, script trust, registry.",
+          "replaces": [
+            "npx --no-install",
+            "npx --cache"
+          ],
+          "better": "`--no-install` errors instead of fetching; `--trust` runs scripts of the package and its dependencies; CA flags accepted.",
+          "worse": "`--trust` trusts all transitive dependency scripts, a broad grant; `--registry` is in runtime help but not on the bunx docs page.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/bunx#flags",
+          "tags": [
+            "bunx",
+            "flags",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/bunx#flags"
+            },
+            {
+              "type": "runtime",
+              "note": "bunx --help on 1.5.0 lists --no-install, --cwd, --env-file, --minimum-release-age, --trust, --registry"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-install"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "resolution-and-security",
+      "title": "Lockfile, workspaces, peer resolution, trust & supply chain",
+      "when": "When editing bun.lock, migrating yarn/pnpm/npm lockfiles, configuring workspaces/catalogs/overrides, or fixing peer, script-trust, registry or cache issues.",
+      "entries": [
+        {
+          "id": "bun-package-manager:bun.lock",
+          "api": "bun.lock",
+          "what": "Text JSONC lockfile written by every install; replaces binary bun.lockb since Bun 1.2.",
+          "replaces": [
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "bun.lockb"
+          ],
+          "better": "Human-readable and diff-friendly text JSONC; commit it to git; `--frozen-lockfile`/`bun ci` reproduce exact versions.",
+          "worse": "Bun-specific; convert old binary `bun.lockb` with `bun install --save-text-lockfile --frozen-lockfile --lockfile-only`, then delete.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/lockfile#text-based-lockfile",
+          "tags": [
+            "lockfile",
+            "git"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/lockfile#text-based-lockfile"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#lockfile"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:pnpm-lockfile-migration",
+          "api": "bun install (with pnpm-lock.yaml)",
+          "what": "Auto-converts pnpm-lock.yaml (v7-9, incl. pnpm 11 multi-document) to bun.lock when no bun.lock exists.",
+          "replaces": [
+            "pnpm install + manual lockfile rewrite"
+          ],
+          "better": "Preserves locked versions, peer ranges, catalogs, aliases, patches; moves pnpm overrides/packageExtensions to root package.json.",
+          "worse": "No opt-out when bun.lock is absent; `bun ci`/`--dry-run` migrate in memory only; skips `runtime:` deps with a warning.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#pnpm-migration",
+          "tags": [
+            "migration",
+            "pnpm",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#pnpm-migration"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:yarn-lockfile-migration",
+          "api": "bun install (with yarn.lock)",
+          "what": "Converts Yarn v1 and Yarn Berry `yarn.lock` files to bun.lock when no bun.lock exists.",
+          "replaces": [
+            "yarn install + manual lockfile rewrite",
+            "yarn.lock import tools"
+          ],
+          "better": "Berry support (1.4.4) keeps pinned versions, workspaces, aliases, resolutions, patches and catalogs; v1 handles older lockfiles too.",
+          "worse": "Berry falls back to resolving from package.json when anything can't be preserved; nodeLinker/supportedArchitectures not migrated.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#yarn-migration",
+          "tags": [
+            "migration",
+            "yarn",
+            "berry",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#yarn-migration"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#yarn-berry-lockfile-migration"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:workspaces",
+          "api": "\"workspaces\": [\"packages/*\"]",
+          "what": "Monorepo workspaces as globs in root package.json; one shared bun.lock and hoisted or isolated node_modules.",
+          "replaces": [
+            "npm workspaces",
+            "yarn workspaces",
+            "pnpm-workspace.yaml"
+          ],
+          "better": "Negated glob patterns supported; workspace packages are linked and resolved locally; `--filter` targets subsets of commands.",
+          "worse": "Workspace matching is glob-based only; each workspace still needs its own package.json for catalog/peer resolution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#workspaces",
+          "tags": [
+            "monorepo",
+            "workspaces",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#workspaces"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/filter#package-name-filter-pattern"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:self-contained-workspaces",
+          "api": "workspaces (self-contained)",
+          "what": "Workspaces can keep their own lockfile and node_modules instead of sharing the root's.",
+          "replaces": [
+            "pnpm isolated workspace installs"
+          ],
+          "better": "Lets a workspace install independently while the root monorepo still resolves normally.",
+          "worse": "Duplicates resolution state; package versions can drift between workspace and root.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/workspaces#self-contained-workspaces",
+          "tags": [
+            "monorepo",
+            "workspaces"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/workspaces#self-contained-workspaces"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#more-in-bun-install"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:catalogs",
+          "api": "\"catalog:\" / \"catalog:<name>\"",
+          "what": "Share versions across workspaces via root package.json `catalog`/`catalogs`; depend on them with `catalog:`.",
+          "replaces": [
+            "pnpm catalogs",
+            "pnpm-workspace.yaml catalog"
+          ],
+          "better": "One place to bump a version for every workspace; `bun add --catalog` adds entries; lockfile records resolved catalog versions.",
+          "worse": "Replacing a catalog entry changes every referencing package; catalog entries must exist before workspace install.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/catalogs#how-to-use-catalogs",
+          "tags": [
+            "monorepo",
+            "catalogs",
+            "versioning"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/catalogs#how-to-use-catalogs"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/add#catalog"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:peer-dependencies",
+          "api": "peerDependencies (automatic resolution)",
+          "what": "Installs peers automatically and resolves a satisfying version when no project dependency provides one.",
+          "replaces": [
+            "npm install --legacy-peer-deps",
+            "pnpm peer resolution"
+          ],
+          "better": "Since 1.4.4 resolves like pnpm: ancestor version even if out of range, else one satisfying all peer dependents, no duplicates.",
+          "worse": "Out-of-range peers only warn with `--verbose`; hoisted linker loads the nearest single copy, isolated applies strict rules everywhere.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#peer-dependencies",
+          "tags": [
+            "peerdependencies",
+            "resolution",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#peer-dependencies"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#peer-dependencies-resolve-more-like-pnpm"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:packageExtensions",
+          "api": "\"packageExtensions\" in package.json",
+          "what": "Add missing deps or peerDependencies to third-party packages by name or name@range, without patching.",
+          "replaces": [
+            "pnpm packageExtensions",
+            "yarn packageExtensions",
+            "patch-package workarounds"
+          ],
+          "better": "pnpm/Yarn-compatible shape; written into bun.lock so `--frozen-lockfile` reproduces them; fixes undeclared imports under isolated installs.",
+          "worse": "The package wins — can't change a declared dep (use overrides); registry packages only; file:/link:/workspace:/catalog: keys ignored.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/pm/package-extensions#lockfile",
+          "tags": [
+            "peerdependencies",
+            "monorepo",
+            "resolution"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/package-extensions#lockfile"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#packageextensions"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:overrides",
+          "api": "\"overrides\" / \"resolutions\" in package.json",
+          "what": "Force versions of direct or transitive dependencies with npm-style `overrides` or Yarn-style `resolutions`.",
+          "replaces": [
+            "npm overrides",
+            "yarn resolutions",
+            "pnpm overrides"
+          ],
+          "better": "Supports nested and version-scoped overrides; overrides win even over `bun update --latest`.",
+          "worse": "Can fight peer ranges; overridden packages stay at the forced version instead of upgrading.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/overrides#overrides",
+          "tags": [
+            "overrides",
+            "resolution",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/overrides#overrides"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/overrides#resolutions"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:trustedDependencies",
+          "api": "\"trustedDependencies\": [\"pkg\"]",
+          "what": "Package.json allowlist of dependencies whose install lifecycle scripts (postinstall, etc.) Bun may run.",
+          "replaces": [
+            "npm (runs all scripts unconditionally)",
+            "pnpm onlyBuiltDependencies"
+          ],
+          "better": "Blocks dependency install scripts by default; `[]` disables the default trusted list; aliased packages are trusted by real name.",
+          "worse": "Packages not listed silently skip scripts; non-registry sources must also be declared to be trusted.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/lifecycle#trusteddependencies",
+          "tags": [
+            "security",
+            "lifecycle-scripts",
+            "package.json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/lifecycle#trusteddependencies"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/lifecycle#behavior-of-the-trusteddependencies-field"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:lifecycle-scripts",
+          "api": "package.json lifecycle scripts",
+          "what": "Runs the project's own `{pre|post}install`/`{pre|post}prepare`; dependency scripts run only when trusted.",
+          "replaces": [
+            "npm lifecycle scripts",
+            "yarn scripts"
+          ],
+          "better": "Project scripts execute during install; dependency scripts are gated behind trustedDependencies or `--trust`.",
+          "worse": "Default blocking means packages needing postinstall (native builds) must be trusted explicitly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/lifecycle#postinstall",
+          "tags": [
+            "lifecycle-scripts",
+            "install",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/lifecycle#postinstall"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#lifecycle-scripts"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:ignore-scripts",
+          "api": "bun install --ignore-scripts",
+          "what": "Skip all lifecycle scripts, including the project's own package.json scripts and trusted dependencies.",
+          "replaces": [
+            "npm install --ignore-scripts",
+            "pnpm install --ignore-scripts"
+          ],
+          "better": "Stronger than trust controls: disables even project-level install scripts for this run.",
+          "worse": "Packages relying on postinstall builds remain unusable until installed without the flag.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/lifecycle#--ignore-scripts",
+          "tags": [
+            "security",
+            "lifecycle-scripts",
+            "install"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/lifecycle#--ignore-scripts"
+            },
+            {
+              "type": "runtime",
+              "note": "bun install --help: --ignore-scripts"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-untrusted",
+          "api": "bun pm untrusted",
+          "what": "List installed dependencies that have lifecycle scripts Bun has not been allowed to run.",
+          "replaces": [
+            "pnpm ignored-builds"
+          ],
+          "better": "Shows package, version and the script (e.g. `[postinstall]: node scripts/postinstall.js`); flags non-npm deps that can't be trusted by name.",
+          "worse": "Read-only report; you still must trust packages or add them to trustedDependencies.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#untrusted",
+          "tags": [
+            "security",
+            "lifecycle-scripts",
+            "pm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#untrusted"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm untrusted listed in bun pm --help; 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-trust",
+          "api": "bun pm trust <names...>",
+          "what": "Run lifecycle scripts for named untrusted dependencies and add them to `trustedDependencies`.",
+          "replaces": [
+            "pnpm approve-builds",
+            "npm rebuild"
+          ],
+          "better": "`--all` trusts every untrusted dependency; `--dry-run` previews; non-registry sources also need declaring in package.json.",
+          "worse": "Runs install scripts immediately with full privileges; cannot trust arbitrary registry-less sources by name alone.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#trust",
+          "tags": [
+            "security",
+            "lifecycle-scripts",
+            "pm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#trust"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm trust --all --dry-run listed in bun pm --help"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-default-trusted",
+          "api": "bun pm default-trusted",
+          "what": "Print built-in packages trusted to run lifecycle scripts without being listed in trustedDependencies.",
+          "replaces": [
+            "pnpm onlyBuiltDependencies default list"
+          ],
+          "better": "Makes the implicit default allowlist auditable; `\"trustedDependencies\": []` disables it.",
+          "worse": "Print-only; you cannot edit the default list, only override per project.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#default-trusted",
+          "tags": [
+            "security",
+            "lifecycle-scripts",
+            "pm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#default-trusted"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm default-trusted listed in bun pm --help"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:security-scanner",
+          "api": "[install.security] scanner = \"pkg\" + bun pm scan",
+          "what": "Plug-in scanner runs during install: fatal advisories stop installs, warn prompts interactively.",
+          "replaces": [
+            "socket.dev npm wrapper",
+            "separate pre-install audit hooks"
+          ],
+          "better": "Scans during resolution; `Bun.Security.Scanner` returns `Bun.Security.Advisory[]` for `{ name, version, requestedRange, tarball }`.",
+          "worse": "Requires `[install.security] scanner` in bunfig.toml; without one `bun pm scan` errors; workspace packages are excluded.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/security-scanner-api#configuring-the-scanner",
+          "tags": [
+            "security",
+            "scanner",
+            "bunfig"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/security-scanner-api#configuring-the-scanner"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm scan on 1.5.0 errors with `error: no security scanner configured` when [install.security] is absent"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:npmrc",
+          "api": ".npmrc",
+          "what": "Reads user/project `.npmrc` for registry, scoped registries, auth tokens, cache, CA and install options.",
+          "replaces": [
+            "npm config files"
+          ],
+          "better": "Reads user + project `.npmrc`; `${VAR}` expansion; `NPM_CONFIG_USERCONFIG`; precedence: npmrc < bunfig < env < CLI flags.",
+          "worse": "Only a documented subset of npm options applies; Bun recommends migrating to bunfig.toml for more options.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/npmrc#which-files-are-read",
+          "tags": [
+            "npmrc",
+            "registry",
+            "auth",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/npmrc#which-files-are-read"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/npmrc#supported-options"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:registry-auth",
+          "api": "//registry/:_authToken, [install.scopes]",
+          "what": "Registry credentials from `.npmrc` auth tokens, `BUN_CONFIG_TOKEN`, or bunfig `[install.scopes]`.",
+          "replaces": [
+            "npm login tokens",
+            "yarn npmRegistryServer auth"
+          ],
+          "better": "Credentials in `.npmrc` apply wherever the registry URL is set; `--registry` flag and scoped registry configs supported.",
+          "worse": "Credentials are matched by registry origin; tarball URL credentials and scope credentials take careful precedence.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/npmrc#how-credentials-are-matched",
+          "tags": [
+            "registry",
+            "auth",
+            "tokens",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/npmrc#how-credentials-are-matched"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#custom-registry"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:install-env-vars",
+          "api": "BUN_CONFIG_REGISTRY, BUN_CONFIG_TOKEN, BUN_CONFIG_SKIP_SAVE_LOCKFILE, BUN_CONFIG_SKIP_LOAD_LOCKFILE, BUN_CONFIG_SKIP_INSTALL_PACKAGES",
+          "what": "Env vars that override registry, token and lockfile/install skip behavior for package manager commands.",
+          "replaces": [
+            "NPM_CONFIG_REGISTRY",
+            "npm_config_* env vars"
+          ],
+          "better": "Useful in CI to swap registries or skip installs without editing config; also reads NPM_CONFIG_* equivalents.",
+          "worse": "Env values override bunfig.toml and are overridden only by CLI flags; misspellings fail silently as normal env vars.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#configuring-with-environment-variables",
+          "tags": [
+            "env",
+            "registry",
+            "ci",
+            "lockfile"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#configuring-with-environment-variables"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/npmrc#supported-options"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:http-retries",
+          "api": "BUN_CONFIG_HTTP_RETRY_COUNT / BUN_CONFIG_HTTP_RETRY_BACKOFF",
+          "what": "Automatic retries with exponential backoff for failed registry requests; retries 429s and honors Retry-After.",
+          "replaces": [
+            "npm retry config",
+            "manual retry loops in CI"
+          ],
+          "better": "Default 5 retries, waits 50/100/200/400/800ms (1.4.4); honors Retry-After up to 60s; tunable via env vars.",
+          "worse": "`bun publish` never retries uploads; `bun info`, `bun pm whoami`, `bun pm diff`, `bun audit` and auto-install don't retry timeouts/501.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#configuring-with-environment-variables",
+          "tags": [
+            "network",
+            "retry",
+            "registry"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#configuring-with-environment-variables"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#retries-with-exponential-backoff"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:hoisted-linker",
+          "api": "bun install --linker=hoisted",
+          "what": "Flat node_modules layout (default for new single-package projects and pre-1.3.2 projects).",
+          "replaces": [
+            "npm node_modules layout",
+            "pnpm --shamefully-hoist"
+          ],
+          "better": "Warm-cache hoisted installs link packages on up to 8 threads (1.4.4): 1,000-package project 221ms → 58.4ms.",
+          "worse": "Phantom dependencies can be imported without being declared; peer copies resolve to nearest version.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/install#hoisted-installs",
+          "tags": [
+            "linker",
+            "node_modules",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#hoisted-installs"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#hoisted-installs-from-a-warm-cache-are-up-to-3-8x-faster-on-linux"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:isolated-linker",
+          "api": "bun install --linker=isolated",
+          "what": "pnpm-style isolated node_modules with a `.bun` virtual store; default for new workspaces/monorepos.",
+          "replaces": [
+            "pnpm node_modules layout",
+            "npm --install-strategy=linked"
+          ],
+          "better": "Packages only see declared dependencies, catching missing declarations; strict peer dependency handling everywhere.",
+          "worse": "Some packages relying on hoisting break; same version with different peers counts as non-duplicate; switching rewrites node_modules.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/isolated-installs#what-are-isolated-installs",
+          "tags": [
+            "linker",
+            "node_modules",
+            "monorepo"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/isolated-installs#what-are-isolated-installs"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#isolated-installs"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:global-store",
+          "api": "[install] globalStore = true",
+          "what": "Store package files once in the global cache and symlink them into node_modules (mostly symlinks).",
+          "replaces": [
+            "pnpm global store symlinking"
+          ],
+          "better": "Shares disk usage across projects; concurrency and peer dependency handling documented.",
+          "worse": "node_modules becomes mostly symlinks; some tools dislike symlinked packages; peer deps stay project-local.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/global-store#enabling",
+          "tags": [
+            "cache",
+            "disk",
+            "node_modules"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/global-store#enabling"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/global-cache#saving-disk-space"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:fewer-downloads",
+          "api": "bun install (only needed platform tarballs)",
+          "what": "Bun avoids downloading unused packages and only fetches needed glibc/musl builds (1.4.3/1.4.4).",
+          "replaces": [
+            "npm install (downloads all optional platform packages)"
+          ],
+          "better": "Blog example: npm@10.9.2 downloads 1 tarball vs 196 for the same install; `--libc` selects glibc or musl explicitly.",
+          "worse": "Newly resolved packages install only the current libc build unless `--libc musl` or `--libc '*'` is passed.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/blog/bun-v1.5#fewer-downloads",
+          "tags": [
+            "performance",
+            "downloads",
+            "platform"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#fewer-downloads"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/install#cpu-os-and-libc-flags"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pm-utilities-and-queries",
+      "title": "bun pm utilities, queries & audit",
+      "when": "When inspecting installed packages, packing, diffing package versions, managing the cache, migrating lockfiles, querying the registry, or auditing vulnerabilities.",
+      "entries": [
+        {
+          "id": "bun-package-manager:bun-pm",
+          "api": "bun pm <subcommand>",
+          "what": "Namespace of pm utilities: pack, bin, ls, diff, licenses, hash, cache, fetch, migrate, trust, version, pkg.",
+          "replaces": [
+            "npm pack/pack/bin/ls",
+            "yarn cache",
+            "pnpm store",
+            "npm version",
+            "npm pkg"
+          ],
+          "better": "One built-in subcommand tree replacing many npm/yarn/pnpm utility commands.",
+          "worse": "Subcommands have no per-subcommand `--help` page — `bun pm <sub> --help` prints the overview only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm",
+          "tags": [
+            "pm",
+            "cli",
+            "utilities"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help on 1.5.0 lists all subcommands"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-pack",
+          "api": "bun pm pack",
+          "what": "Create an npm-compatible `.tgz` tarball of the current package.",
+          "replaces": [
+            "npm pack",
+            "yarn pack",
+            "pnpm pack"
+          ],
+          "better": "Uses npm pack rules; `--destination <dir>`, `--filename <file>`, `--ignore-scripts`, `--gzip-level 0-9` (default 9), `--quiet`, `--dry-run`.",
+          "worse": "`--destination` and `--filename` cannot be combined; output shasum changes in 1.5 due to compressed format changes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#pack",
+          "tags": [
+            "pm",
+            "pack",
+            "publish"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#pack"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help pack options: --dry-run, --destination, --filename, --ignore-scripts, --gzip-level, --quiet"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-bin",
+          "api": "bun pm bin",
+          "what": "Print the node_modules/.bin directory path; with `-g` print the global bin directory.",
+          "replaces": [
+            "npm bin",
+            "yarn bin"
+          ],
+          "better": "Simple path output for scripts; `-g` returns `$HOME/.bun/bin` by default.",
+          "worse": "Path printer only — prints nothing useful if no node_modules exists.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#bin",
+          "tags": [
+            "pm",
+            "bin",
+            "paths"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#bin"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help lists bin with -g"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-ls",
+          "api": "bun pm ls [names...]",
+          "what": "List installed packages (direct dependencies by default); `--all` includes transitive ones.",
+          "replaces": [
+            "npm ls",
+            "yarn list",
+            "pnpm list"
+          ],
+          "better": "Alias `bun list`; `--trusted`, `--production`/`--omit`, `--depth=0`, `-g`; package names print every installed version.",
+          "worse": "Only `--depth 0` is accepted; named package filter exits 1 when nothing matches.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#ls",
+          "tags": [
+            "pm",
+            "ls",
+            "dependencies"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#ls"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help ls: names..., --all, --trusted, --prod, -g"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-licenses",
+          "api": "bun pm licenses [ls]",
+          "what": "List installed packages grouped by their license, read from node_modules package.json files.",
+          "replaces": [
+            "license-checker",
+            "npm-license-crawler"
+          ],
+          "better": "`--json` keyed by license; `--long` adds author/description/homepage; `--prod`/`--dev`/`--omit`/`--filter`; missing license shows Unknown.",
+          "worse": "Requires bun.lock and node_modules; `--prod`/`--dev` are mutually exclusive in spirit and only classify declared groups.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#licenses",
+          "tags": [
+            "pm",
+            "licenses",
+            "compliance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#licenses"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help licenses: --json, --prod, --dev, --long, --filter"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-diff",
+          "api": "bun pm diff [a] [b]",
+          "what": "Compare package versions: lockfile vs latest, two versions, ranges, local folder/tarball, or published vs cwd.",
+          "replaces": [
+            "npm-diff",
+            "package-diff tools",
+            "npm view + manual tarball compare"
+          ],
+          "better": "Semantic JS/TS/JSON/CSS diff; summarizes scripts, deps, entry points, eval, env, network APIs, executables; `--stat`, `-U`, `--json`.",
+          "worse": "Summary omitted when no files changed unless `--json`; labels fewer changes as formatting/whitespace only in 1.5.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#diff",
+          "tags": [
+            "pm",
+            "diff",
+            "security",
+            "review"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#diff"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help diff: --stat/--name-only, -U n default 3, --json"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-whoami",
+          "api": "bun pm whoami",
+          "what": "Print the npm username for the configured registry credentials.",
+          "replaces": [
+            "npm whoami"
+          ],
+          "better": "Same purpose as npm whoami using Bun's registry auth config.",
+          "worse": "Requires logged-in credentials; does not retry timeouts (per retry docs).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#whoami",
+          "tags": [
+            "pm",
+            "auth",
+            "publish"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#whoami"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help lists whoami"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-hash",
+          "api": "bun pm hash / hash-string / hash-print",
+          "what": "Hash helpers for package manager state: print a hash of dependencies or a hash of arbitrary strings.",
+          "replaces": [
+            "lockfile checksum scripts"
+          ],
+          "better": "Useful for cache keys and CI invalidation without extra tooling.",
+          "worse": "Undocumented details of output format; hash algorithm is Bun-internal.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#hash",
+          "tags": [
+            "pm",
+            "hash",
+            "cache"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#hash"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help lists hash, hash-string, hash-print"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-cache",
+          "api": "bun pm cache",
+          "what": "Print the global cache directory; `cache rm` deletes all cached packages, `cache prune` removes old ones.",
+          "replaces": [
+            "npm cache clean",
+            "yarn cache clean",
+            "pnpm store prune"
+          ],
+          "better": "`cache rm --dry-run` previews; refuses project/home/Bun install dirs; `cache prune --max-age <days>` (default 30) trims old packages.",
+          "worse": "`cache rm` also deletes `<cache>/links/`; projects using globalStore must reinstall; metadata is binary `.npm` files.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#cache",
+          "tags": [
+            "cache",
+            "pm",
+            "cleanup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#cache"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help cache: rm --dry-run; prune --max-age default 30 --dry-run"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-cache-pack",
+          "api": "bun pm cache pack <file> / cache unpack <file>",
+          "what": "Pack every cached package of bun.lock into one file and unpack it into another machine's cache for CI.",
+          "replaces": [
+            "cache tarball upload/download scripts in CI"
+          ],
+          "better": "Shares exact cached packages between runners; unpack adds only missing entries, never changes existing; `--dry-run` checks the whole pack.",
+          "worse": "Pack warns about omitted packages; unpack rejects a damaged pack as a whole; includes only packages present locally.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#cache",
+          "tags": [
+            "cache",
+            "ci",
+            "offline",
+            "pm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#cache"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-pm-fetch-and-offline"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help cache: pack <file>, unpack <file>"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-fetch",
+          "api": "bun pm fetch",
+          "what": "Download every dependency tarball into the global cache without installing or creating node_modules.",
+          "replaces": [
+            "npm cache add",
+            "pnpm fetch"
+          ],
+          "better": "For Docker/offline; needs only root package.json+bun.lock; `--os`, `--cpu`, `-g`, `--dry-run`; with lockfile fetches only missing tarballs.",
+          "worse": "No scripts or lockfile/package.json edits; scanner does not run; uncached optional platform packages are omitted with a warning.",
+          "since": "1.4.1",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#fetch",
+          "tags": [
+            "cache",
+            "offline",
+            "docker",
+            "pm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#fetch"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-pm-fetch-and-offline"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help lists fetch"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-migrate",
+          "api": "bun pm migrate",
+          "what": "Convert package-lock.json, yarn.lock or pnpm-lock.yaml into bun.lock without installing packages.",
+          "replaces": [
+            "manual lockfile conversion",
+            "rm package-lock.json && bun install"
+          ],
+          "better": "`--dry-run` previews without writing; Yarn Berry migration fails with a reason when pinned versions can't all be preserved.",
+          "worse": "Only when no bun.lock exists; some source settings (Yarn nodeLinker/supportedArchitectures) and pnpm `runtime:` deps aren't migrated.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#migrate",
+          "tags": [
+            "migration",
+            "lockfile",
+            "pm"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#migrate"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help lists migrate"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-version",
+          "api": "bun pm version [increment]",
+          "what": "Bump package.json version and by default create a git commit and tag.",
+          "replaces": [
+            "npm version",
+            "yarn version"
+          ],
+          "better": "patch/minor/major/pre* increments, `from-git`, explicit versions, `--no-git-tag-version`, `--allow-same-version`, `--preid`, `--dry-run`.",
+          "worse": "Commits and tags by default even in worktrees/submodules; increment behavior must match npm's version rules.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#version",
+          "tags": [
+            "pm",
+            "version",
+            "git"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#version"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help version: [increment] incl. patch/minor/major/from-git"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-pkg",
+          "api": "bun pm pkg <get|set|delete|fix> [path] [value]",
+          "what": "Read or edit package.json fields with dot/bracket paths, append array items, or auto-fix common mistakes.",
+          "replaces": [
+            "npm pkg get/set/delete",
+            "json -i -f package.json scripts"
+          ],
+          "better": "Dot/bracket paths (`scripts.build`, `contributors[0]`); `--json` values; `keywords[]=cli` appends; `--dry-run`; `fix` repairs package.json.",
+          "worse": "`--json` rejects invalid JSON; no multi-file edit mode.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/pm#pkg",
+          "tags": [
+            "pm",
+            "package.json",
+            "scripts"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/pm#pkg"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help pkg: get/set/delete/fix"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-pm-view",
+          "api": "bun pm view",
+          "what": "Deprecated alias kept for compatibility; the runtime help says to use `bun info` instead.",
+          "replaces": [
+            "npm view"
+          ],
+          "better": "Still present in 1.5.0 so old scripts do not break.",
+          "worse": "Deprecated in favor of `bun info`; not documented as its own section on the bun pm page.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/info#alias",
+          "tags": [
+            "pm",
+            "deprecated",
+            "registry"
+          ],
+          "status": "deprecated",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/info#alias"
+            },
+            {
+              "type": "runtime",
+              "note": "bun pm --help shows view: use `bun info` instead"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-outdated",
+          "api": "bun outdated [filter...]",
+          "what": "Report dependency versions: Current, Update (newest in range) and Latest (newest overall) across the project.",
+          "replaces": [
+            "npm outdated",
+            "yarn outdated",
+            "pnpm outdated"
+          ],
+          "better": "Glob and `!` filters; `-r` adds workspace column and catalog labels; `-F` filters workspaces; `-p`/`--omit`/`-g` scope; `-f` asks latest.",
+          "worse": "`--dry-run` has no effect since it is read-only; doesn't update package.json by itself.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/outdated#version-information",
+          "tags": [
+            "outdated",
+            "dependencies",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/outdated#version-information"
+            },
+            {
+              "type": "runtime",
+              "note": "bun outdated --help on 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-why",
+          "api": "bun why <package>",
+          "what": "Explain why a package is installed by showing the dependency chains that require it.",
+          "replaces": [
+            "npm why",
+            "yarn why",
+            "pnpm why"
+          ],
+          "better": "Accepts aliases, globs, versions/ranges (`react@^18`), `--depth <n>`, `--top`; marks dev/peer/optional, `*deduped` and `*circular` edges.",
+          "worse": "Prints the full dependency tree by default — use `--depth` or `--top` for large graphs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/why#usage",
+          "tags": [
+            "why",
+            "dependencies",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/why#usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun why --help: usage, --top, --depth"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-info",
+          "api": "bun info <package>[@version] [property...]",
+          "what": "Show npm registry metadata for a package, a specific version, or a property path.",
+          "replaces": [
+            "npm view",
+            "npm info"
+          ],
+          "better": "npm-view property paths (`version license`, `maintainers.name`), `--json`; works without package.json; ranges/dist-tags select versions.",
+          "worse": "Nonexistent dist-tag errors; when every requested property is missing it fails; doesn't retry timeouts.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/info#usage",
+          "tags": [
+            "info",
+            "registry",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/info#usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun info --help on 1.5.0: --json, property paths"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-audit",
+          "api": "bun audit",
+          "what": "Check `bun.lock` dependencies for known vulnerabilities via npm's advisory endpoint (or a scoped registry).",
+          "replaces": [
+            "npm audit",
+            "pnpm audit",
+            "yarn audit"
+          ],
+          "better": "Reads bun.lock, no node_modules needed; read-only; `--audit-level`, `-p`, `--omit`, `--ignore <GHSA>`, `--json` raw output.",
+          "worse": "Sends package data to the registry; JSON is unfiltered (filters only affect exit code); registry errors or non-JSON exit 1.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/audit#filtering-options",
+          "tags": [
+            "audit",
+            "security",
+            "vulnerabilities"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/audit#filtering-options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun audit --help on 1.5.0: --audit-level, --omit, --ignore, --json, --dry-run, -L"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-audit--json",
+          "api": "bun audit --json",
+          "what": "Emit the registry's raw advisory JSON for machine processing.",
+          "replaces": [
+            "npm audit --json",
+            "npm audit --json | jq"
+          ],
+          "better": "Filter flags (`--audit-level`, `--omit`) do not alter the JSON — only exit code, so parsers see everything.",
+          "worse": "Output shape follows the npm advisory endpoint, not a Bun-specific schema.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/audit#json",
+          "tags": [
+            "audit",
+            "json",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/audit#json"
+            },
+            {
+              "type": "runtime",
+              "note": "bun audit --help example: bun audit --json"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:bun-audit-fix",
+          "api": "bun audit fix",
+          "what": "Upgrade vulnerable packages to the lowest safe version satisfying every dependent's range, then re-audit.",
+          "replaces": [
+            "npm audit fix"
+          ],
+          "better": "Only changes bun.lock/node_modules (exact pins, catalogs, overrides treated as `^version`); supports `--dry-run` and `--latest`.",
+          "worse": "Can downgrade within the installed major (minor below 1.0.0); `--prod`, `--frozen-lockfile`, `--no-save` error; re-audits after installing.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/audit#bun-audit-fix",
+          "tags": [
+            "audit",
+            "fix",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/audit#bun-audit-fix"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/audit#bun-audit-fix-latest"
+            },
+            {
+              "type": "runtime",
+              "note": "bun audit --help examples: bun audit fix, bun audit fix --dry-run, bun audit fix --latest"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "publish",
+      "title": "Publishing packages",
+      "when": "When publishing to npm, configuring access/tags/OTP/auth, or publishing monorepo workspaces recursively.",
+      "entries": [
+        {
+          "id": "bun-package-manager:bun-publish",
+          "api": "bun publish [flags] [dist]",
+          "what": "Pack the current package and publish it to the npm registry (or the registry in publishConfig).",
+          "replaces": [
+            "npm publish",
+            "yarn npm publish",
+            "pnpm publish"
+          ],
+          "better": "Reads bunfig and .npmrc; strips `catalog:`/`workspace:` specs; supports OTP, access, tags, tarball arg and recursive workspace publish.",
+          "worse": "Refuses to publish a prerelease without `--tag` (1.4.x change); `--provenance` used to be ignored and is now an error.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#cli-usage",
+          "tags": [
+            "publish",
+            "registry",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help on 1.5.0; usage bun publish [flags] [dist]"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--dry-run",
+          "api": "bun publish --dry-run",
+          "what": "Show what `bun publish` would upload without publishing to the registry.",
+          "replaces": [
+            "npm publish --dry-run"
+          ],
+          "better": "Validates packaging, registry and auth requirements before any upload happens.",
+          "worse": "Still requires a valid package; no upload means registry-side validations only run on the real publish.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#dry-run",
+          "tags": [
+            "publish",
+            "dry-run"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#dry-run"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help: --dry-run"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--access",
+          "api": "bun publish --access public|restricted",
+          "what": "Set npm package access for scoped packages; unscoped packages are always public.",
+          "replaces": [
+            "npm publish --access"
+          ],
+          "better": "Can also be set via publishConfig.access; `--access restricted` on an unscoped package is an error.",
+          "worse": "Only meaningful for scoped packages; unscoped always publish public.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#access",
+          "tags": [
+            "publish",
+            "access",
+            "scoped"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#access"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help: --access=<val>"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--tag",
+          "api": "bun publish --tag <dist-tag>",
+          "what": "Publish under a dist-tag (default `latest`); required for prerelease versions.",
+          "replaces": [
+            "npm publish --tag"
+          ],
+          "better": "First version also gets `latest`; publishConfig.tag supported; tags cannot be version ranges.",
+          "worse": "Since 1.4.x prereleases with no `--tag` fail instead of defaulting to latest.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#tag",
+          "tags": [
+            "publish",
+            "dist-tag",
+            "prerelease"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#tag"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help: --tag=<val> 'Default is \"latest\"'"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--otp",
+          "api": "bun publish --otp <code>",
+          "what": "Provide a one-time password for registries requiring 2FA, skipping the interactive prompt.",
+          "replaces": [
+            "npm publish --otp"
+          ],
+          "better": "Non-interactive CI-friendly way to supply the OTP code.",
+          "worse": "A single short-lived code; requires re-running publish with a fresh code after expiry.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#otp",
+          "tags": [
+            "publish",
+            "2fa",
+            "otp"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#otp"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help: --otp=<val>"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--auth-type",
+          "api": "bun publish --auth-type web|legacy",
+          "what": "Choose npm registry authentication mode: `web` (default) or `legacy`.",
+          "replaces": [
+            "npm publish --auth-type"
+          ],
+          "better": "Matches npm's two auth flows; `web` is the default just like npm.",
+          "worse": "Wrong type against a registry that expects the other flow fails authentication.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#auth-type",
+          "tags": [
+            "publish",
+            "auth"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#auth-type"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help: --auth-type=<val> 'default is web'"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--gzip-level",
+          "api": "bun publish --gzip-level <0-9>",
+          "what": "Set gzip compression level (default 9) when Bun packs the package for upload.",
+          "replaces": [
+            "npm pack gzip-level tuning"
+          ],
+          "better": "Trade CPU for smaller uploads; default 9 gives the smallest tarballs.",
+          "worse": "Applies only when publish packs itself, not when given a tarball argument.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#gzip-level",
+          "tags": [
+            "publish",
+            "gzip",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#gzip-level"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help: --gzip-level=<val> (default 9)"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--tolerate-republish",
+          "api": "bun publish --tolerate-republish",
+          "what": "Exit 0 instead of failing when the published version already exists on the registry.",
+          "replaces": [
+            "npm publish || true workarounds in CI"
+          ],
+          "better": "Makes idempotent CI publish jobs possible; paired with recursive publishing that skips existing versions.",
+          "worse": "Can mask an accidental version bump that was never published.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#tolerate-republish",
+          "tags": [
+            "publish",
+            "ci",
+            "republish"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#tolerate-republish"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help: --tolerate-republish"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--recursive-filter",
+          "api": "bun publish --recursive | --filter <pattern>",
+          "what": "Publish root and every workspace package in dependency order (or only `--filter` matches).",
+          "replaces": [
+            "pnpm publish -r",
+            "yarn workspaces foreach npm publish",
+            "changeset publish"
+          ],
+          "better": "Since 1.4.4; skips private packages and already-published versions; packs everything before the first publish; re-runs skip published.",
+          "worse": "First failure ends the run; flags must come after `publish`; private packages are always skipped.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#recursive-and-filter",
+          "tags": [
+            "publish",
+            "monorepo",
+            "workspaces",
+            "recursive"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#recursive-and-filter"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-publish-recursive"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help: -r, --recursive; -F, --filter"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--provenance",
+          "api": "bun publish --provenance",
+          "what": "Unsupported: `--provenance`, provenance files, publishConfig/env/.npmrc provenance settings are an error.",
+          "replaces": [
+            "npm publish --provenance"
+          ],
+          "better": "Fails loudly instead of silently publishing unsigned; `--no-provenance`/`--provenance=false` is accepted to disable config.",
+          "worse": "No npm provenance attestations from Bun; publish from npm CLI if CI provenance is required.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#provenance",
+          "tags": [
+            "publish",
+            "provenance",
+            "ci",
+            "unsupported"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#provenance"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-the-package-manager"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--dist-tarball",
+          "api": "bun publish ./pkg.tgz",
+          "what": "Publish an already-built tarball given as the `dist` positional instead of packing the current directory.",
+          "replaces": [
+            "npm publish <tarball>"
+          ],
+          "better": "Lets a build step produce the tarball (e.g. `bun pm pack`) and publish it unchanged.",
+          "worse": "Lifecycle scripts run only when publishing packs itself, not for a tarball path; `--gzip-level` does not apply.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#cli-usage",
+          "tags": [
+            "publish",
+            "tarball",
+            "dist"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun publish --help usage: bun publish [flags] [dist]"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publishConfig",
+          "api": "\"publishConfig\" in package.json",
+          "what": "Per-package publish settings: registry, access, tag, provenance and related options, overridden by CLI flags.",
+          "replaces": [
+            "npm publishConfig"
+          ],
+          "better": "Precedence is CLI flags > publishConfig > env vars > .npmrc; target registry wins over the default or scoped registry.",
+          "worse": "publishConfig.provenance=true is an error; settings must stay consistent with the auth config for that registry.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#publishconfig-registry",
+          "tags": [
+            "publish",
+            "package.json",
+            "registry"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#publishconfig-registry"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#custom-registry"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish--npmrc-auth",
+          "api": "NPM_CONFIG_TOKEN / .npmrc publish auth",
+          "what": "Publish auth uses `.npmrc` tokens or NPM_CONFIG_TOKEN; fallback creds only for the same origin.",
+          "replaces": [
+            "npm login / npm token config"
+          ],
+          "better": "Supports actions/setup-node style .npmrc files and custom registries via `--registry` or publishConfig.registry.",
+          "worse": "Auth entries only used for the target registry origin; mismatched registry config leads to auth errors.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish#custom-registry",
+          "tags": [
+            "publish",
+            "auth",
+            "npmrc",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish#custom-registry"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/npmrc#how-credentials-are-matched"
+            }
+          ]
+        },
+        {
+          "id": "bun-package-manager:publish-lifecycle-scripts",
+          "api": "prepublishOnly / prepack / postpack",
+          "what": "Lifecycle scripts run only when Bun packs the package itself; a tarball argument skips packing-time scripts.",
+          "replaces": [
+            "npm publish lifecycle hooks"
+          ],
+          "better": "Predictable behavior for prebuilt tarballs; package scripts are not double-run on tarball publishes.",
+          "worse": "Scripts must be trusted or they are skipped, so a build script may not run before packing.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/pm/cli/publish",
+          "tags": [
+            "publish",
+            "lifecycle-scripts",
+            "tarball"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/pm/cli/publish"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "`bun pm scan` exists in 1.5.0 runtime help but is not documented on /docs/pm/cli/pm; it requires `[install.security] scanner` in bunfig.toml (documented under /docs/pm/security-scanner-api) and errors with `no security scanner configured` otherwise. Covered by the `security-scanner` entry rather than a separate docs entry.",
+    "`bun pm view` is listed in runtime help only as a deprecated pointer to `bun info`; documented as an alias on /docs/pm/cli/info#alias.",
+    "`bun install --offline` / `bun pm fetch` / `bun pm cache pack|unpack` were introduced across 1.4.1-1.4.4 per the v1.5 blog feature tags; since tagged \"pre-1.5\" except fetch (1.4.1) and cache pack (1.4.4) where the blog tag was explicit.",
+    "`--registry` is present in `bunx --help` on 1.5.0 but not listed on /docs/pm/bunx; only the documented flags are linked there and the runtime discrepancy is noted in the entry's worse field."
+  ]
+}

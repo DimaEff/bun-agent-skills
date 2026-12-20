@@ -1,0 +1,1470 @@
+{
+  "skill": "bun-node-compatibility",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 131,
+    "confirmed": 106,
+    "fixed": 24,
+    "rejected": 1
+  },
+  "entries": [
+    {
+      "id": "bun-node-compatibility:process.versions.bun",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime gives process.versions.bun === '1.5.0' and typeof Bun === 'object' in Bun 1.5.0 (undefined under Node); docs page live, since pre-1.5.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:process.versions",
+      "verdict": "confirmed",
+      "notes": "Confirmed: Bun 1.5.0 process.versions reports node 26.12.1, bun 1.5.0, modules 147, napi 10, uv 1.48.0, sqlite 3.54.0; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:nodejs-compat page",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live page exists; its util.diff row is stale vs 1.5.0, so the entry's caveat is accurate. Docs URL anchor #built-in-node-js-modules exists.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun --bun (run)",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime probes show bun --bun/run --bun symlink node to Bun on PATH and run node-shebang CLIs/scripts on Bun 1.5.0; without it system node v20.19.0 runs; --bun CLIs skip .env autoload unless --env-file. docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bunx --bun",
+      "verdict": "confirmed",
+      "notes": "Confirmed against bunx --help and live bunx shebangs docs: --bun must precede the package, -p/--package and --trust behavior match, and auto-install uses the global cache.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun --require / --import",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --require/--import are listed aliases of --preload in runtime docs/help; probes show synchronous top-level await in prepends delays entrypoint, while async setup in timers does not. docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:exports \"bun\" condition",
+      "verdict": "fixed",
+      "notes": "Fixed what/worse: Bun honors package.json key order rather than always preferring bun; probed a package with node before bun (resolved node.js in import and require) and bun before node (resolved bun.js), with require and bun build agreeing. docsUrl live; other fields confirmed.",
+      "corrected": {
+        "id": "bun-node-compatibility:exports \"bun\" condition",
+        "api": "package.json \"exports\": { \"bun\": \"./index.ts\", \"node\": \"./index.js\" }",
+        "what": "Matches exports conditions in package.json order (bun, node-addons unless --no-addons, module-sync, node).",
+        "replaces": [
+          "Node.js conditional exports"
+        ],
+        "better": "Lets libraries ship raw TypeScript or Bun-optimized files via the \"bun\" condition; add custom ones with --conditions.",
+        "worse": "Whichever matching key comes first in package.json wins: if bun precedes node, Bun loads a different file; module-sync (1.5) can too.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/module-resolution#importing-packages",
+        "tags": [
+          "modules",
+          "exports",
+          "node-compat"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/module-resolution#importing-packages"
+          },
+          {
+            "type": "runtime",
+            "note": "exports {node,bun,default} resolves node.js under Bun; {bun,node,default} resolves bun.js; require and bun build agree"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:NODE_PATH",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:built-in package replacements",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:Node-API addons",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:libuv functions for addons",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:--no-addons",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl and docs evidence: --no-addons is documented in the Runtime & Process Control section (runtime-process-control), not Dependency & Module Resolution. Flag text and effects verified via bun --help and runtime.",
+      "corrected": {
+        "id": "bun-node-compatibility:--no-addons",
+        "api": "bun --no-addons <file>",
+        "what": "Disables native addons: process.dlopen and bun:ffi cc() throw and the node-addons export condition is turned off.",
+        "replaces": [
+          "node --no-addons"
+        ],
+        "better": "Hardens runs against native code; matches Node’s flag; useful to verify apps do not need addons.",
+        "worse": "Packages whose exports list a node-addons entry resolve a different entrypoint.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+        "tags": [
+          "cli",
+          "flag",
+          "native-addons"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime#runtime-process-control"
+          },
+          {
+            "type": "runtime",
+            "note": "bun --help: throws on process.dlopen/cc() and disables node-addons; bun --no-addons -e ran ok"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:trustedDependencies",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun pm trust",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun pm untrusted",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun add --trust",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun install --ignore-scripts",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun test node:test",
+      "verdict": "confirmed",
+      "notes": "Confirmed: fixture with node:test + node:assert/strict passed 2 tests under bun test 1.5.0; docs #node-test lists partial support and caveats; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun test Jest suites",
+      "verdict": "confirmed",
+      "notes": "Confirmed: Jest-style globals fixture passed under bun test 1.5.0; migrate-from-jest guide and docs caveats match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun test Vitest suites",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun build --target=node",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun build --target=bun",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node: builtins",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:assert",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:async_hooks",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:buffer",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:child_process",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:cluster",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:console",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:crypto",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:dgram",
+      "verdict": "confirmed",
+      "notes": "Confirmed: node:dgram runtime import works; docs report 99% Node tests; Bun.listen({type:'udp'}) accepted at runtime as native UDP API; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:diagnostics_channel",
+      "verdict": "fixed",
+      "notes": "Fixed worse: the compat page's unpublished channel list ends with quic.session.application, not quic.*. Runtime import/exports (9 keys incl. boundedChannel, tracingChannel) and the rest of the row verified; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:node:diagnostics_channel",
+        "api": "import dc from \"node:diagnostics_channel\"",
+        "what": "Implemented; publishes http.server.*, net.*, module.*, console.*, child_process, worker_threads and undici:* channels.",
+        "replaces": [
+          "node:diagnostics_channel"
+        ],
+        "better": "Tracing libraries can hook fetch/WebSocket requests via undici:* channels; 1.5 passes all 71 Node tests.",
+        "worse": "Unpublished: locks.*, node:permission-model:*, crypto.fips.indicator, quic.session.application; undici channel payloads differ from Node.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-diagnostics-channel",
+        "tags": [
+          "node-compat",
+          "node-module"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-diagnostics-channel"
+          },
+          {
+            "type": "runtime",
+            "note": "import node:diagnostics_channel ok, 9 exports incl. boundedChannel, tracingChannel, hasSubscribers"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:node:dns",
+      "verdict": "fixed",
+      "notes": "Fixed better/worse: removed the unsupported 'dns.lookup keeps the process alive for 1 second' claim (runtime exits immediately; absent from docs/blog) and the lowercase rrtype caveat (Bun 1.5.0 and Node v20.19.0 both throw ERR_INVALID_ARG_VALUE for 'a'; uppercase 'A' works). Kept verified cache TTL/shared-worker behavior and 1.5 additions; Resolver({maxTimeout}) accepted. docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:node:dns",
+        "api": "import dns from \"node:dns\" (also node:dns/promises)",
+        "what": "dns and dns/promises work; lookup accepts empty hostname; setDefaultResultOrder() also affects fetch and Bun.connect.",
+        "replaces": [
+          "node:dns"
+        ],
+        "better": "Shared resolver cache; resolveTlsa(), resolveNaptr() and Resolver maxTimeout in 1.5.",
+        "worse": "resolve*() caches answers for their TTL (up to 1 hour) and shares one cache across worker threads.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-dns",
+        "tags": [
+          "node-compat",
+          "node-module"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-dns"
+          },
+          {
+            "type": "runtime",
+            "note": "import node:dns ok, 51 exports; node:dns/promises ok, 47 exports; resolveTlsa/resolveNaptr functions; new Resolver({maxTimeout}) accepted"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:node:domain",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:events",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:fs",
+      "verdict": "fixed",
+      "notes": "Fixed what/better: removed 'watches up to 4096 macOS paths' because the 1.5 blog says it fixed fs.watch() on macOS not reporting events past 4,096 paths; removed subjective 'simpler and faster'. 98% suite and Temporal/backslash caveats verified from docs; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:node:fs",
+        "api": "import fs from \"node:fs\" (also node:fs/promises)",
+        "what": "98% of Node’s test suite passes; fs and fs/promises implemented.",
+        "replaces": [
+          "node:fs"
+        ],
+        "better": "For Bun-only code Bun.file/Bun.write/Bun.Glob are built in; fs/promises shares this support.",
+        "worse": "Stats lacks Temporal.Instant getters (atimeInstant etc.); since 1.5 a backslash is part of the filename on macOS/Linux.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-fs",
+        "tags": [
+          "node-compat",
+          "node-module"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-fs"
+          },
+          {
+            "type": "runtime",
+            "note": "import node:fs ok, 109 exports; node:fs/promises ok, 47 exports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:node:http",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:http2",
+      "verdict": "fixed",
+      "notes": "Fixed what/worse: live docs also list streamResetBurst/streamResetRate as accepted but ignored; added them and the HTTP/1-header error. 94% test pass and client/server support verified; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:node:http2",
+        "api": "import http2 from \"node:http2\"",
+        "what": "Client and server implemented; 94% of Node tests pass; maxDeflateDynamicTableSize, peerMaxConcurrentStreams, streamResetBurst/Rate ignored.",
+        "replaces": [
+          "node:http2"
+        ],
+        "better": "Full client/server; Bun.serve({ http2: true }) is Bun’s native HTTP/2 server.",
+        "worse": "request/respond throw on HTTP/1 headers (connection, keep-alive); maxDeflate/peerMax and streamReset* settings accepted but ignored.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-http2",
+        "tags": [
+          "node-compat",
+          "node-module"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-http2"
+          },
+          {
+            "type": "runtime",
+            "note": "import node:http2 ok, 13 exports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:node:https",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime shows Object.getPrototypeOf(https.Server) === tls.Server (not instanceof http.Server); prototype carries setSecureContext/addContext/getTicketKeys/setTicketKeys/SNICallback; live compat docs match.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:inspector",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:module",
+      "verdict": "fixed",
+      "notes": "Fixed worse: findSourceMap is an exported function that always returns undefined (runtime probe returned undefined), not a missing/undefined property; added the other documented missing APIs and no-op register/_load. Runtime import/export counts and docsUrl verified.",
+      "corrected": {
+        "id": "bun-node-compatibility:node:module",
+        "api": "import Module, { createRequire } from \"node:module\"",
+        "what": "Partial: Module, createRequire, isBuiltin, builtinModules, syncBuiltinESMExports work; several APIs missing.",
+        "replaces": [
+          "node:module"
+        ],
+        "better": "Overriding require.cache, require.extensions and module._resolveFilename works; createRequire works.",
+        "worse": "No Module#load, registerHooks, findPackageJSON, stripTypeScriptTypes; register/_load no-ops (Bun.plugin); findSourceMap() returns undefined.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-module",
+        "tags": [
+          "node-compat",
+          "node-module"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-module"
+          },
+          {
+            "type": "runtime",
+            "note": "import node:module ok, 29 exports; findSourceMap function returns undefined; getSourceMapsSupport/setSourceMapsSupport/findPackageJSON/registerHooks/stripTypeScriptTypes undefined"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:node:net",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:os",
+      "verdict": "fixed",
+      "notes": "Fixed better/worse: replaced vague 'Bun-specific constants' claim with the verified 1.5 userInfo() behavior (runtime ignores USER/SHELL/HOME and reads the system user DB; blog #50747). The live compat page still wrongly says userInfo reads env vars, so evidence notes the staleness. docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:node:os",
+        "api": "import os from \"node:os\"",
+        "what": "Mostly drop-in; machine() returns \"arm64\" not \"aarch64\" on Linux arm64; userInfo() reads the system user DB.",
+        "replaces": [
+          "node:os"
+        ],
+        "better": "Drop-in on macOS/Linux; in 1.5 userInfo() reads the system user database like Node.js.",
+        "worse": "machine() returns \"arm64\" instead of \"aarch64\" on Linux arm64; userInfo() differs from older Bun versions.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-os",
+        "tags": [
+          "node-compat",
+          "node-module"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-os",
+            "note": "page still says userInfo() reads USER/SHELL/HOME (stale vs 1.5 runtime)"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#changes-in-other-node-js-apis",
+            "note": "1.5: os.userInfo() reads the system user database on macOS/Linux"
+          },
+          {
+            "type": "runtime",
+            "note": "os.userInfo() ignores USER/SHELL/HOME overrides and reads the system user DB; import node:os ok, 24 exports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:node:path",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:perf_hooks",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:process",
+      "verdict": "fixed",
+      "notes": "Fixed worse: qualified process.title no-op to macOS/Linux as documented (platform qualification was missing). Runtime confirmed process.binding('fs') works, unknown binding throws, process.env===Bun.env, versions.node 26.12.1; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:node:process",
+        "api": "import process from \"node:process\" (also global process)",
+        "what": "Mostly implemented; process.binding supports only a fixed set: buffer, config, constants, crypto/x509, fs, ...",
+        "replaces": [
+          "node:process"
+        ],
+        "better": "Reports Node 26.12.1 and adds process.versions.bun; process.env is Bun.env.",
+        "worse": "process.title no-op on macOS/Linux; getActiveResourcesInfo() empty; writeReport() writes nothing; no addUncaughtExceptionCaptureCallback.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-process",
+        "tags": [
+          "node-compat",
+          "node-module"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-process"
+          },
+          {
+            "type": "runtime",
+            "note": "require(\"process\").binding(\"fs\") ok; unknown binding throws \"No such module: <name>\"; process.isBun === true"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:node:punycode",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:querystring",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:quic",
+      "verdict": "confirmed",
+      "notes": "Confirmed: await import('node:quic') succeeds with ExperimentalWarning; exports include listen/connect/QuicEndpoint/QuicSession/QuicStream; live docs say 99% Node tests and experimental warning; status experimental matches Node/Bun.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:readline",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:repl",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:sea",
+      "verdict": "confirmed",
+      "notes": "Confirmed including usefulness/accuracy: runtime import('node:sea') throws ERR_UNKNOWN_BUILTIN_MODULE 'No such built-in module: node:sea'; live compat page marks it Not implemented and points to bun build --compile; bun compile/bun build --compile and Bun.embeddedFiles exist, so the replacement guidance is accurate. status stable is the schema row status, not a claim that sea is implemented; keeping the row warns against porting SEA code.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:sqlite",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:stream",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:stream/web",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl and docs evidence: pointed from #node-js-globals (broad overview) to #readablestream, whose section states streams cannot be transferred with postMessage() or structuredClone(); node:stream/web runtime import works (18 exports).",
+      "corrected": {
+        "id": "bun-node-compatibility:node:stream/web",
+        "api": "import { ReadableStream, WritableStream, TransformStream } from \"node:stream/web\"",
+        "what": "Implemented; globals ReadableStream/WritableStream/TransformStream are Bun's; not transferable via postMessage/structuredClone.",
+        "replaces": [
+          "node:stream/web"
+        ],
+        "better": "Web streams are first-class in fetch, Bun.serve and Bun.file.",
+        "worse": "Streams cannot be transferred with postMessage() or structuredClone().",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#readablestream",
+        "tags": [
+          "node-compat",
+          "node-module",
+          "streams"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#readablestream",
+            "note": "ReadableStream section: streams cannot be transferred with postMessage() or structuredClone()"
+          },
+          {
+            "type": "runtime",
+            "note": "import node:stream/web ok, 18 exports"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:node:string_decoder",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:sys",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:test",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:timers",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:tls",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:trace_events",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:tty",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:url",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:util",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime util/types ESM namespace has 45 keys (44 require keys); util.diff works in 1.5; transferableAbortSignal/AbortController are undefined; debuglog result lacks .enabled. Compat page still lists diff missing (stale), while entry correctly says 1.5 adds it; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:v8",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime exposes Serializer/Deserializer/takeCoverage/stopCoverage/promiseHooks but they throw NotImplementedError, so the compat table's 'Missing' is substantively accurate; serialize/deserialize use JSC format, GCProfiler works, setFlagsFromString no-op. Raw entry makes no false claim about the stubs; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:vm",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:wasi",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:worker_threads",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node:zlib",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: WebSocket",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: structuredClone",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: Storage",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: navigator",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: performance",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: DOMException",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: Request",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: Response",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: MessagePort",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: File and Blob",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: require()",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:globals: WebAssembly",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: Node 26.12.1",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: http, sockets and TLS",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: node:diagnostics_channel",
+      "verdict": "fixed",
+      "notes": "Fixed worse: quic.* -> quic.session.application per the compat page's unpublished list. 71 Node tests (up from 35), boundedChannel, withStoreScope and tracingChannel.hasSubscribers verified from live blog/runtime; docsUrl anchor live.",
+      "corrected": {
+        "id": "bun-node-compatibility:1.5: node:diagnostics_channel",
+        "api": "diagnosticsChannel.boundedChannel() / channel.withStoreScope() / tracingChannel().hasSubscribers",
+        "what": "Passes all 71 Node tests (up from 35); adds boundedChannel(), withStoreScope() and tracingChannel().hasSubscribers.",
+        "replaces": [
+          "node:diagnostics_channel"
+        ],
+        "better": "Subscribers of undici:request:create can add headers to fetch/WebSocket requests (request.addHeader(\"x-trace-id\", ...)).",
+        "worse": "Some channels unpublished (locks.*, node:permission-model:*, crypto.fips.indicator, quic.session.application); undici payloads differ.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/blog/bun-v1.5#node-diagnostics-channel",
+        "tags": [
+          "1.5",
+          "node-compat",
+          "diagnostics"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#node-diagnostics-channel"
+          },
+          {
+            "type": "runtime",
+            "note": "diagnostics_channel exports boundedChannel, tracingChannel, hasSubscribers in 1.5.0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:1.5: ws",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live blog heading is tagged v1.4.4; port of ws 8.22.0, 234/271 tests up from 94, and listed features match blog; since 1.4.4 accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: node:crypto",
+      "verdict": "fixed",
+      "notes": "Fixed since/what: blog heading tags node:crypto v1.4.1 (shipped) and v1.5.0 (improved), and 1.4.1 release notes confirm argon2()/argon2Sync() shipped in 1.4.1; the remaining items are 1.5 changes verified in runtime/docs. docsUrl live; replaces appropriate.",
+      "corrected": {
+        "id": "bun-node-compatibility:1.5: node:crypto",
+        "api": "crypto.argon2() / crypto.argon2Sync() / crypto.getHashes() / crypto.hash() / crypto.diffieHellman()",
+        "what": "1.4.1 adds argon2()/argon2Sync(); 1.5 adds 62 hash names, case-insensitive digests, crypto.hash() options and mgf1Hash.",
+        "replaces": [
+          "node:crypto",
+          "argon2"
+        ],
+        "better": "Argon2 built in; DH keys accept PEM/DER/JWK and generateKeyPair(\"dh\") takes group or prime; getDiffieHellman(\"modp18\") no longer blocks 25s.",
+        "worse": "BoringSSL gaps remain: no ed448/x448/rsa-pss/dsa, secp256k1, CCM/OCB/XTS/chacha20-poly1305; setEngine() throws.",
+        "since": "1.4.1",
+        "docsUrl": "https://bun.sh/blog/bun-v1.5#node-crypto",
+        "tags": [
+          "1.5",
+          "node-compat",
+          "crypto"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#node-crypto"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-crypto"
+          },
+          {
+            "type": "runtime",
+            "note": "crypto.argon2 and crypto.argon2Sync functions; getHashes().length === 62; crypto.hash function"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:1.5: large node:http responses",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live blog heading tagged v1.4.3; benchmark table matches 25,593 vs 7,450 vs 21,057 rps and ~20% variance caveat; since 1.4.3 accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: util.diff()",
+      "verdict": "fixed",
+      "notes": "Fixed worse: the compat page still lists diff as missing (so it IS listed, contrary to 'not yet listed'); added docs evidence. Runtime confirms util.diff(actual,expected) length 2 and sample output; live blog lists util.diff as new in Bun 1.5.",
+      "corrected": {
+        "id": "bun-node-compatibility:1.5: util.diff()",
+        "api": "util.diff(actual, expected)",
+        "what": "New in 1.5: util.diff(actual, expected) returns [op, value] diff entries; the docs table still lists it as missing.",
+        "replaces": [],
+        "better": "Built into node:util; one probe: util.diff(\"abc\", \"abd\") -> [[0,\"a\"],[0,\"b\"],[1,\"c\"],[-1,\"d\"]].",
+        "worse": "The compatibility page still lists diff as missing as of 1.5.0; test behavior in your installed Bun.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/blog/bun-v1.5#additional-node-js-compatibility-improvements",
+        "tags": [
+          "1.5",
+          "node-compat",
+          "util"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#additional-node-js-compatibility-improvements"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-util",
+            "note": "1.5.0 page still lists diff as missing (stale)"
+          },
+          {
+            "type": "runtime",
+            "note": "typeof (await import(\"node:util\")).diff === \"function\", length 2; diff(\"abc\",\"abd\") -> [[0,\"a\"],[0,\"b\"],[1,\"c\"],[-1,\"d\"]]"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:1.5: perf_hooks histograms",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: node:sqlite",
+      "verdict": "confirmed",
+      "notes": "Confirmed: 1.5 blog lists Database, Statement and statement.close(); runtime exports Database, DatabaseSync, Statement, StatementSync, Session, backup, constants, and Statement#close exists; 51 issues fix and caveats verified; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: node:zlib ZIP API",
+      "verdict": "fixed",
+      "notes": "Fixed status stable -> experimental: live compat page explicitly calls this the experimental ZIP API. Deflate64, Zip64, 1 MiB chunks, compact() behavior, byte changes and runtime exports all verified; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:1.5: node:zlib ZIP API",
+        "api": "zlib.ZipFile / zlib.ZipBuffer / zlib.ZipEntry / zlib.createZipArchive() / zlib.zipFiles()",
+        "what": "Experimental ZIP API added to node:zlib: ZipFile, ZipBuffer, ZipEntry, createZipArchive() and zipFiles().",
+        "replaces": [
+          "adm-zip",
+          "yauzl",
+          "yazl",
+          "unzipper"
+        ],
+        "better": "Reads Deflate64; writes Zip64 only for large entries; ERR_ZIP_INVALID_ARCHIVE on malformed archives; new gzip/Brotli/zstd encoders.",
+        "worse": "Experimental; deleted entries stay until compact(); createStream() compresses 1 MiB at a time; compressed bytes differ from 1.4.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-zlib",
+        "tags": [
+          "1.5",
+          "node-compat",
+          "zlib",
+          "zip"
+        ],
+        "status": "experimental",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#additional-node-js-compatibility-improvements"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#gzip-compresses-5x-faster"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-zlib",
+            "note": "page calls it the experimental ZIP API"
+          },
+          {
+            "type": "runtime",
+            "note": "zlib exports include ZipBuffer, ZipEntry, ZipFile, createZipArchive, createZipArchiveSync, getMaxZipContentSize, setMaxZipContentSize, zipFiles"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:1.5: node:dns",
+      "verdict": "fixed",
+      "notes": "Fixed worse: removed the lowercase rrtype caveat (Node v20.19.0 throws the same ERR_INVALID_ARG_VALUE; not a Bun-only drawback) and kept the verified cache TTL/shared-worker caveat. resolveTlsa, NAPTR, maxTimeout and IDN additions verified from live blog/runtime/docs; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:1.5: node:dns",
+        "api": "dns.resolveTlsa() / new dns.Resolver({ maxTimeout }) / dns.resolve(host, \"NAPTR\")",
+        "what": "Adds resolveTlsa(), Resolver’s maxTimeout option, NAPTR records and international hostnames (IDN).",
+        "replaces": [
+          "node:dns"
+        ],
+        "better": "TLSA/DANE and NAPTR queries work; DNS errors are Error instances with Node errno codes.",
+        "worse": "resolve*() caches answers for their TTL (up to 1 hour) and shares one cache across worker threads.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-dns",
+        "tags": [
+          "1.5",
+          "node-compat",
+          "dns"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#additional-node-js-compatibility-improvements"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-dns"
+          },
+          {
+            "type": "runtime",
+            "note": "dns.resolveTlsa and dns.resolveNaptr are functions; dns/promises.resolveTlsa exists"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:1.5: node:tls",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: node:http2",
+      "verdict": "fixed",
+      "notes": "Fixed what/worse: the blog announces the four settings, but the live compat page caveats that streamResetBurst/streamResetRate are accepted but ignored (as are maxDeflateDynamicTableSize/peerMaxConcurrentStreams); corrected misleading 'adds' wording. docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:1.5: node:http2",
+        "api": "http2.createServer({ streamResetBurst, streamResetRate, maxOriginSetSize, headerTableSize })",
+        "what": "Adds maxOriginSetSize and headerTableSize settings; streamResetBurst/streamResetRate accepted but ignored.",
+        "replaces": [
+          "node:http2"
+        ],
+        "better": "94% of Node’s http2 tests pass; client and server implemented.",
+        "worse": "streamResetBurst/Rate and the maxDeflate/peerMax options accepted but ignored; request/respond throw on HTTP/1 headers.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#node-http2",
+        "tags": [
+          "1.5",
+          "node-compat",
+          "http2"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#additional-node-js-compatibility-improvements"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/nodejs-compat#node-http2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:1.5: node:fs windowsHandle",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: libuv functions for addons",
+      "verdict": "rejected",
+      "notes": "Rejected as a duplicate within this skill: every fact (47 more libuv functions on Linux/macOS, same Windows subset, other libuv calls abort, zeromq 6/deasync/koffi break) restates the canonical 'bun-node-compatibility:libuv functions for addons' row in checking-compatibility, which also has the better docsUrl (node-api#libuv-functions). Remove this row from upgrading-to-1-5; no unique upgrade fact is lost.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: packages fixed",
+      "verdict": "fixed",
+      "notes": "Fixed replaces: these are packages fixed to work in 1.5, not APIs Bun replaces (schema excludes fixed packages; ws even has its own 1.5 entry). Blog confirms every named fix (jsdom 30/31, socket.io, better-sqlite3 13, mysql ssl, @discordjs/ws, Slack Bolt, @grpc/grpc-js, Mockttp, graphql-ws, etc.). docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:1.5: packages fixed",
+        "api": "jsdom 30/31, socket.io, better-sqlite3 13, mysql ssl, @discordjs/ws, Slack Bolt, @grpc/grpc-js ...",
+        "what": "Fixed: jsdom 30/31, socket.io, better-sqlite3 13, mysql ssl, @discordjs/ws, Slack Bolt, @grpc/grpc-js, Mockttp, graphql-ws.",
+        "replaces": [],
+        "better": "socket.io maxHttpBufferSize, sticky sessions and cookies work; fixes for hpagent, pprof, @newrelic/fn-inspect, @cspotcode/source-map-support.",
+        "worse": "Package-specific; re-run your own suite under bun test after upgrading.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/blog/bun-v1.5#additional-node-js-compatibility-improvements",
+        "tags": [
+          "1.5",
+          "node-compat",
+          "packages"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#additional-node-js-compatibility-improvements"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:1.5: --disallow-code-generation-from-strings",
+      "verdict": "fixed",
+      "notes": "Fixed what/since/worse/docsUrl: Bun 1.4.3 release notes and the blog tag show this flag shipped in 1.4.3 (it was ignored only before 1.4.3, not before 1.5); removed the wrong --compile-exec-argv claim and documented =strict scope; moved docsUrl/evidence to the dedicated live blog anchor. Runtime eval probe returns EvalError.",
+      "corrected": {
+        "id": "bun-node-compatibility:1.5: --disallow-code-generation-from-strings",
+        "api": "bun --disallow-code-generation-from-strings",
+        "what": "Makes eval() and new Function() throw EvalError like Node.js; =strict also blocks other string-to-code paths.",
+        "replaces": [
+          "node --disallow-code-generation-from-strings"
+        ],
+        "better": "Hardens running untrusted code; matches Node’s flag.",
+        "worse": "Breaks libraries that build code from strings; =strict also blocks node:vm, data: import(), eval Workers and the inspector.",
+        "since": "1.4.3",
+        "docsUrl": "https://bun.sh/blog/bun-v1.5#disallow-code-generation-from-strings",
+        "tags": [
+          "1.5",
+          "node-compat",
+          "flag"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#disallow-code-generation-from-strings"
+          },
+          {
+            "type": "runtime",
+            "note": "bun --disallow-code-generation-from-strings -e \"eval(\\\"1+1\\\")\" -> EvalError"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:1.5: --use-openssl-ca",
+      "verdict": "confirmed",
+      "notes": "Confirmed: blog says the previously ignored flag now works in 1.5 and bun install --use-openssl-ca is documented; runtime --help exposes the flag. (Acceptance/help verified, not external trust-store behavior.) docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: Bun.serve production default",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live blog section matches production default unless --hot/--watch, NODE_ENV=development no longer enabling dev, development:false no longer reusePort; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: bun build production default",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live blog matches production by default regardless NODE_ENV even with --watch, --development/development:true restore, --env .env.production caveat; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: async assertions need await",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live blog states .resolves/.rejects and async toThrow() now return promises and need await; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: hoisted vi.mock/jest.mock",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live blog confirms hoisting, factory-only exports, vi.hoisted, importOriginal/requireActual spread, node_modules unaffected, no cross-file mock leaks, mock.module not hoisted; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: vitest import semantics",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live blog confirms context arg, per-test mock clearing, beforeEach return teardown, old behavior via bun:test, reverse afterEach/afterAll, no jest global, unread vitest.config.ts, fake setImmediate; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: CSS targets",
+      "verdict": "confirmed",
+      "notes": "Confirmed: live blog confirms Chrome/Edge 111, Firefox 114, Safari 16.4 defaults, preserved oklch/logical/media ranges, --css-target/cssTarget/[serve.static] cssTarget, light-dark()/:dir() no longer polyfilled; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: top-level await exit 13",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime unsettled top-level await prints the warning and exits 13; settled TLA exits 0; live blog states --watch/--hot unaffected and server/timer keep-alive; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: net/http semantics",
+      "verdict": "confirmed",
+      "notes": "Confirmed: all listed changes appear in live blog sections (socket close without end, req.socket.address server address, listen('') ERR_SOCKET_BAD_PORT, real net.Socket/tls.TLSSocket, 60s/120s timeouts, https.Server not instanceof http.Server, ca:[]); docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: ca: []",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: module-sync condition",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5 breaking: native addons on Windows",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:1.5: other Node.js API changes",
+      "verdict": "confirmed",
+      "notes": "Confirmed: every listed change appears in the live blog 'Changes in other Node.js APIs' section and linked release notes; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun --version && bun --revision",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun -e process.versions",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun -e detection values",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:rg node: imports",
+      "verdict": "confirmed",
+      "notes": "Confirmed: ran the exact ripgrep command on a temp fixture; it matched ESM from \"node:...\" and CJS require('node:...') in ts/mjs/cjs and ignored bare/comment lines. docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node: import probe loop",
+      "verdict": "confirmed",
+      "notes": "Confirmed: ran the exact bun -e loop; all five modules (fs, crypto, http, sqlite, test) printed ok; worse caveat accurate; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:node -e vs bun -e",
+      "verdict": "fixed",
+      "notes": "Fixed worse: removed the machine-specific claim tied to local Node v20.19.0, now warning that the installed Node may differ from Bun's emulated 26.12.1 and to compare against Node 26. Runtime confirmed local node v20.19.0 vs Bun process.versions.node 26.12.1; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:node -e vs bun -e",
+        "api": "node -e '<snippet>' && bun -e '<snippet>'",
+        "what": "Run the same snippet on Node and Bun and diff the output to spot behavioral differences.",
+        "replaces": [],
+        "better": "Fastest way to confirm a suspected incompatibility against your installed Node.js.",
+        "worse": "Your installed Node may be a different major (e.g. v20.19.0) than Bun’s emulated 26.12.1; compare against Node 26 for parity.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/guides/util/detect-bun",
+        "tags": [
+          "diagnostic",
+          "probe"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/guides/util/detect-bun"
+          },
+          {
+            "type": "runtime",
+            "note": "node --version -> v20.19.0; bun reports process.versions.node 26.12.1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:bun --bun vs bun run",
+      "verdict": "fixed",
+      "notes": "Fixed better: replaced machine-specific observed versions with a generic explanation. Worse (CLIs run with --bun do not autoload .env) verified with fixture (bun run --bun --env-file=.env works); docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:bun --bun vs bun run",
+        "api": "bun --bun run <script> vs bun run <script>",
+        "what": "Run a package.json script on Bun instead of Node; without --bun, #!/usr/bin/env node CLIs resolve to system node.",
+        "replaces": [
+          "npm run <script>"
+        ],
+        "better": "Compare both: without --bun a #!/usr/bin/env node script runs on system Node; with --bun it runs on Bun.",
+        "worse": "CLIs run with --bun do not autoload .env - pass --env-file=.env.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime#bun",
+        "tags": [
+          "diagnostic",
+          "cli"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime#bun"
+          },
+          {
+            "type": "runtime",
+            "note": "bun run s -> node 20.19.0; bun --bun run s and bun run --bun s -> bun 1.5.0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:bunx --bun check",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun test node:test fixture",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime fixture with node:test + assert/strict passed 2 tests under bun test 1.5.0 (exit 0); bun --test invokes test API outside runner and errors. Error wording varies by first call; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun test Jest suite",
+      "verdict": "confirmed",
+      "notes": "Confirmed: global test/expect Jest-style fixture passed 1 test under bun test 1.5.0; migrate-from-jest docs match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun test --globals=vitest",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl and added docs evidence: docs/test#cli-usage documents --globals=<val> (bun default; vitest), while the blog anchor explains 1.5 Vitest semantics. Help and fixture run confirmed; --globals=vitest is since 1.5.0.",
+      "corrected": {
+        "id": "bun-node-compatibility:bun test --globals=vitest",
+        "api": "bun test --globals=vitest",
+        "what": "Give every test file Vitest-semantics globals (1.5); default \"bun\" mode uses \"vitest\" only in files importing from it.",
+        "replaces": [
+          "npx vitest"
+        ],
+        "better": "Check a ported Vitest suite under Vitest context/teardown/mock behavior.",
+        "worse": "vitest.config.ts is not read; no browser mode, bench, in-source tests or Chai chains.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/test#cli-usage",
+        "tags": [
+          "diagnostic",
+          "testing",
+          "vitest"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/test#cli-usage",
+            "note": "--globals=<val>: 'bun' default uses vitest only where imported; 'vitest' everywhere"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#imports-from-vitest-behave-like-vitest"
+          },
+          {
+            "type": "runtime",
+            "note": "bun test --help: --globals=<val> \"bun\" (default) or \"vitest\"; fixture passed under --globals=vitest"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:bun test --environment=jsdom",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun build --target=node check",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun build --target=bun check",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun --conditions",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun pm untrusted check",
+      "verdict": "fixed",
+      "notes": "Fixed worse: runtime showed a clean tree prints an explanatory 'Found 0 untrusted dependencies...' message and a missing lockfile exits 1 with an error, not silence. Verified with a postinstall fixture; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:bun pm untrusted check",
+        "api": "bun pm untrusted",
+        "what": "List dependencies whose lifecycle scripts (postinstall, node-gyp) were blocked at install.",
+        "replaces": [],
+        "better": "Tells you exactly which packages need bun pm trust <pkg>.",
+        "worse": "Needs a lockfile (run bun install first); when none are untrusted it prints a “Found 0 untrusted…” message instead of nothing.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/pm/cli/pm#untrusted",
+        "tags": [
+          "diagnostic",
+          "package-manager"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/pm/cli/pm#untrusted"
+          },
+          {
+            "type": "runtime",
+            "note": "lists blocked pkg+script; clean tree prints 'Found 0 untrusted dependencies...' exit 0; missing lockfile exits 1; bun pm --help lists untrusted"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:bun pm trust dry-run",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun install --frozen-lockfile",
+      "verdict": "confirmed",
+      "notes": "Confirmed against Bun 1.5.0 runtime/CLI, live docs or blog anchors, and schema semantics; all fields accurate.",
+      "corrected": null
+    },
+    {
+      "id": "bun-node-compatibility:bun --no-addons check",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl and docs evidence to Runtime & Process Control, where --no-addons is documented (not Dependency & Module Resolution). Runtime flag acceptance/help verified; docsUrl live.",
+      "corrected": {
+        "id": "bun-node-compatibility:bun --no-addons check",
+        "api": "bun --no-addons ./script.ts",
+        "what": "Run with native addon loading disabled: process.dlopen/cc() throw and the node-addons export condition is off.",
+        "replaces": [
+          "node --no-addons ./script.js"
+        ],
+        "better": "Checks your app does not silently depend on native addons or the node-addons condition.",
+        "worse": "Packages resolved via node-addons load their fallback entrypoint.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime#runtime-process-control",
+        "tags": [
+          "diagnostic",
+          "native-addons",
+          "flag"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime#runtime-process-control"
+          },
+          {
+            "type": "runtime",
+            "note": "bun --no-addons -e \"console.log(1)\" -> ran ok"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-node-compatibility:bun --disallow-code-generation-from-strings check",
+      "verdict": "fixed",
+      "notes": "Fixed what/since/docsUrl/docs evidence: the flag shipped in 1.4.3 per release notes/blog tag, not 1.5; runtime eval probe returns EvalError. docsUrl is the dedicated live blog anchor.",
+      "corrected": {
+        "id": "bun-node-compatibility:bun --disallow-code-generation-from-strings check",
+        "api": "bun --disallow-code-generation-from-strings -e 'eval(\"1+1\")'",
+        "what": "Confirm eval() throws EvalError under the hardened flag (since 1.4.3), matching Node.js.",
+        "replaces": [
+          "node --disallow-code-generation-from-strings -e 'eval(\"1+1\")'"
+        ],
+        "better": "Prints EvalError instead of 2, verifying string-based code generation is blocked.",
+        "worse": "Throws EvalError in libraries that rely on eval or new Function.",
+        "since": "1.4.3",
+        "docsUrl": "https://bun.sh/blog/bun-v1.5#disallow-code-generation-from-strings",
+        "tags": [
+          "diagnostic",
+          "flag",
+          "security"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#disallow-code-generation-from-strings"
+          },
+          {
+            "type": "runtime",
+            "note": "bun --disallow-code-generation-from-strings -e \"eval(\\\"1+1\\\")\" -> EvalError"
+          }
+        ]
+      }
+    }
+  ],
+  "metaIssues": [
+    "Raw top-level `notes` is not part of SkillCatalog and is stripped from this verified output. Several notes are stale or misleading: notes[4] says node:v8 Serializer/Deserializer/takeCoverage/stopCoverage/promiseHooks 'exist' but they are exported stubs that throw NotImplementedError (compat page 'Missing' is substantively accurate); notes[5] says node:os avoids the userInfo contradiction, but the raw os entry did claim system DB and its better/worse needed fixing (now corrected); notes[6] says dns.Resolver maxTimeout was not deeply probed — new Resolver({maxTimeout}) is accepted, is not exposed as a property, and is documented in the 1.5 blog. Drop/replace notes before publishing.",
+    "Guidance item 1 overstates docs staleness with 'ships some APIs the table still marks missing'. Narrow it to util.diff() (runtime works while the table says missing); v8 Serializer/Deserializer/takeCoverage/stopCoverage/promiseHooks are exported but throw NotImplementedError, so they are not functional shipped APIs.",
+    "Upgrading reference `when` says 'added in 1.4.3-1.5.0', but the group also contains 1.4.1 (node:crypto argon2 / other API changes) and 1.4.4 (ws) items; change the range to 1.4.1-1.5.0.",
+    "Remove the rejected duplicate row `bun-node-compatibility:1.5: libuv functions for addons` from upgrading-to-1-5 and keep canonical `bun-node-compatibility:libuv functions for addons` in checking-compatibility; no unique fact is lost and reference counts remain valid (4 groups, 1-4 allowed).",
+    "Description, related (5 valid ids mixing requires/see-also), guidance length (8) and reference grouping otherwise satisfy SCHEMA; all docsUrl pages/anchors in corrected entries are live and match their sections."
+  ]
+}

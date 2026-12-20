@@ -1,0 +1,890 @@
+{
+  "skill": "bun-http",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 55,
+    "confirmed": 37,
+    "fixed": 18,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-http:Bun.serve",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun-types declare function serve(options: Serve.Options): Server; docs #basic-setup anchor live; runtime server 200 and typed Server. replaces/better/worse verified.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:export-default",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #export-default-syntax live; default export with fetch is detected and served by bun; entry text matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:fetch-handler",
+      "verdict": "fixed",
+      "notes": "Fixed api: fallback fetch receives a plain Request per bun-types and docs, not BunRequest (BunRequest is only for route handlers). Runtime fallback confirmed; rest of entry verified.",
+      "corrected": {
+        "id": "bun-http:fetch-handler",
+        "api": "fetch(req: Request, server: Server): Response | Promise<Response> | undefined",
+        "what": "Fallback handler for unmatched routes; gets (req, server), may be async or return undefined after upgrade.",
+        "replaces": [
+          "node:http request listener"
+        ],
+        "better": "Returns a Response (or Promise) directly; no res.end() bookkeeping and shared server argument for upgrades.",
+        "worse": "Runs after route matching, so path parsing is manual for apps that rely only on fetch.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/routing#fetch-request-handler",
+        "tags": [
+          "handler",
+          "fetch",
+          "fallback"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/routing#fetch-request-handler"
+          },
+          {
+            "type": "types",
+            "note": "serve.d.ts: fetch?(this: Server<WebSocketData>, req: Request, server: Server<WebSocketData>): MaybePromise<Response>; route handlers get BunRequest, fallback fetch gets plain Request"
+          },
+          {
+            "type": "runtime",
+            "note": "fetch fallback served /off and /nope when routes did not match; req is a plain Request"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:port-hostname",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #changing-the-port-and-hostname live; port/hostname/ipv6Only in bun-types; runtime port:0 random and hostname metadata work. Note: docs also honor $BUN_PORT/$NODE_PORT before 3000, and with hostname omitted runtime binds wildcard *:<port> while server.hostname/url report localhost.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:unix",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #unix-domain-sockets and #abstract-namespace-sockets anchors live; UnixServeOptions unix: string in types; entry claims match docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:maxRequestBodySize",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun-types JSDoc default 128 MB; runtime maxRequestBodySize:8 -> 8-byte POST 200, 13-byte POST 413; 1.5 aborts req.signal per release notes. docsUrl bare server page is sensible fallback (types/JSDoc only, no section).",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:idleTimeout",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #idletimeout live (default 10, max 255, 0 disables, checked every 4s so up to 4s late and never early); 1.5 applies before first request per release notes; SSE caveat matches docs. since pre-1.5 fine.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:tls",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs runtime/http/tls page live; types tls?: TLSOptions | TLSOptions[]; docs match key/cert last-pair rule, ca replacing roots/ca:[] trusts none, mTLS requestCert+ca, one-label wildcard SNI, BoringSSL.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:http2",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #http-2 live; types http2/http1; experimental status matches docs; v1.4.1 blog benchmark alt 291,512 vs 55,619 vs 42,733 validates 291k/55k claim; no WebSockets/push/trailers over HTTP/2 verified in notes.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:http3",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #http-3-quic live; types http3; experimental; v1.4.3 notes include HTTP/3 stop(true) and related fixes; TLS-required/not Unix-socket claims match docs. since pre-1.5 safe (HTTP/3 fixes already in 1.4.3 notes, no earlier intro tag verified).",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:development",
+      "verdict": "fixed",
+      "notes": "Fixed evidence URL: /docs/runtime/http/error-handling#error-handling anchor does not exist on the live page (only #error-callback); changed to bare page. Verified default off, 1.5 production default breaking change, NODE_ENV/--hot matrix, allowedHosts/console/hmr option shape, and dev error page path leakage.",
+      "corrected": {
+        "id": "bun-http:development",
+        "api": "Bun.serve({ development?: boolean | { hmr?: boolean; console?: boolean; chromeDevToolsAutomaticWorkspaceFolders?: boolean; allowedHosts?: string[] | true } })",
+        "what": "Dev mode option (bool/object: hmr, console, allowedHosts): HMR, detail errors, source maps; default off.",
+        "replaces": [
+          "NODE_ENV=development checks plus separate dev-server config"
+        ],
+        "better": "Single option; `console: true` echoes browser logs; `allowedHosts` permits tunnels; `server.development` exposes the mode.",
+        "worse": "1.5 breaking: Bun.serve defaults to production; `NODE_ENV=development` alone does not enable dev; dev error page leaks source paths.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler/fullstack#advanced-development-configuration",
+        "tags": [
+          "options",
+          "development",
+          "hmr",
+          "errors"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/error-handling"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/fullstack#advanced-development-configuration"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.5.0#upgrading-to-1-5"
+          },
+          {
+            "type": "runtime",
+            "note": "bun server.ts -> server.development false; NODE_ENV=development bun server.ts -> false; bun --hot -> true; NODE_ENV=production bun --hot -> false"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:error-handler",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #error-callback anchor live; types error?: (this: Server, error: ErrorLike) => Response | Promise<Response> | void; runtime error(e) returned 502 and prod without handler returned 500; dev error page replacement documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:server.stop",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #server-stop live (graceful in-flight finish, 10s incomplete-head wait, stop(true) terminates, WS close 1001, Connection: close, HTTP/2 GOAWAY); 1.5 awaits HTTP/3 and cleartext HTTP/2 per release notes; runtime await stop(true) resolved.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:server.closeIdleConnections",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #server-closeidleconnections live; returns count (number) vs node:http void; runtime typeof function; does not touch in-flight/WebSockets per docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:server.ref-unref",
+      "verdict": "fixed",
+      "notes": "Fixed api/better: bun-types and docs declare ref()/unref(): void (no chaining), even though the runtime returns the server object; removed chainable claim and recorded the runtime observation in evidence. 1.4.3 ref()-after-stop fix verified in release notes.",
+      "corrected": {
+        "id": "bun-http:server.ref-unref",
+        "api": "server.ref(): void; server.unref(): void",
+        "what": "Keep the process alive while listening (default) or let the event loop exit even with the server open.",
+        "replaces": [
+          "node:net server.ref()/unref()"
+        ],
+        "better": "Lets scripts/tests open a server without holding the process open; runtime returns the server object although types/docs declare void.",
+        "worse": "`ref()` after `await server.stop()` previously kept the process alive forever (fixed in 1.4.3).",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/server#server-ref-and-server-unref",
+        "tags": [
+          "lifecycle",
+          "ref",
+          "unref"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/server#server-ref-and-server-unref"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.3"
+          },
+          {
+            "type": "runtime",
+            "note": "s.ref() === s and s.unref() === s at runtime; bun-types Server.ref/unref return void and docs show plain calls; ref() after await server.stop() kept process alive forever (fixed 1.4.3)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:server.reload",
+      "verdict": "fixed",
+      "notes": "Fixed api/better: server.reload returns Server (bun-types reload<R>(options): Server, docs interface, and runtime === s), not void. Other-option-ignored and id:null claims verified.",
+      "corrected": {
+        "id": "bun-http:server.reload",
+        "api": "server.reload(options: { fetch?, error?, routes?, websocket? }): Server",
+        "what": "Swap fetch, error, routes and websocket handlers in place (used by `bun --hot`); bind options unchanged.",
+        "replaces": [
+          "process managers restarting Node on each change"
+        ],
+        "better": "Hot route reload keeps sockets and global state and returns the Server; other options (port, TLS, etc.) are ignored during reload.",
+        "worse": "You must stop/restart to change ports, TLS or other bind options; `id: null` disables --hot identity tracking for that server.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/server#server-reload",
+        "tags": [
+          "lifecycle",
+          "hot",
+          "reload"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/server#server-reload"
+          },
+          {
+            "type": "runtime",
+            "note": "s.reload({fetch}) returned the same server object (=== s) and served the new handler; bun-types reload<R>(options): Server; docs say only fetch/error/routes/websocket can be updated and port/hostname have no effect"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:server.timeout",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #server-timeout-request-seconds live (0 disables, max 255 clamp, HTTP/2 connection-wide most permissive on shared connection); runtime timeout called; SSE guide confirms 0 usage.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:server.requestIP",
+      "verdict": "fixed",
+      "notes": "Fixed better: removed unsupported 'respects proxied connection data when available' claim; docs only show direct address/port and null for closed/Unix requests. Runtime null for connectionless/synthetic requests and SocketAddress | null types verified.",
+      "corrected": {
+        "id": "bun-http:server.requestIP",
+        "api": "server.requestIP(request: Request): SocketAddress | null",
+        "what": "Client IP and port for a Request; null for closed, Unix-socket or connectionless requests.",
+        "replaces": [
+          "req.socket.remoteAddress",
+          "X-Forwarded-For parsing when direct"
+        ],
+        "better": "Works with `BunRequest` objects directly; no manual socket access or header parsing needed for direct connections.",
+        "worse": "Returns null for Unix-socket and closed requests; behind a proxy you still need X-Forwarded-For / server.requestIP on the real connection.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/server#server-requestip-request",
+        "tags": [
+          "per-request",
+          "ip",
+          "socket"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/server#server-requestip-request"
+          },
+          {
+            "type": "runtime",
+            "note": "requestIP with a synthetic conn-less Request returned null; types return SocketAddress | null"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:server.pendingRequests",
+      "verdict": "fixed",
+      "notes": "Fixed better: removed unsupported 'Zero-allocation' claim; docs only call them built-in counters for monitoring server activity. Point-in-time limitation and fresh-server values (0/0) verified.",
+      "corrected": {
+        "id": "bun-http:server.pendingRequests",
+        "api": "server.pendingRequests: number; server.pendingWebSockets: number",
+        "what": "Live counters of active HTTP requests and open WebSockets for health checks, metrics and shutdown waits.",
+        "replaces": [
+          "manual request counter middleware"
+        ],
+        "better": "Built-in counters maintained by the server; no middleware or instrumentation hooks needed for load metrics.",
+        "worse": "Point-in-time counters only — no totals, latency histograms or labels; pair with external metrics for production dashboards.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/metrics#server-pendingrequests-and-server-pendingwebsockets",
+        "tags": [
+          "metrics",
+          "server",
+          "observability"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/metrics#server-pendingrequests-and-server-pendingwebsockets"
+          },
+          {
+            "type": "runtime",
+            "note": "s.pendingRequests === 0, s.pendingWebSockets === 0 on fresh server"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:server.subscriberCount",
+      "verdict": "fixed",
+      "notes": "Fixed better: removed 'O(1)-style' claim — bun-types JSDoc says the implementation loops through each topic internally to get the count. Return 0 on empty and auto-unsubscribe behavior verified.",
+      "corrected": {
+        "id": "bun-http:server.subscriberCount",
+        "api": "server.subscriberCount(topic: string): number",
+        "what": "Return how many WebSocket sockets are currently subscribed to a pub/sub topic.",
+        "replaces": [
+          "manual subscriber map bookkeeping"
+        ],
+        "better": "Native count from the server's pub/sub registry; closed sockets auto-unsubscribe; types note it loops over topics internally.",
+        "worse": "Only counts subscribers; no way to enumerate sockets or topics through this API.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/metrics#server-subscribercount-topic",
+        "tags": [
+          "metrics",
+          "websocket",
+          "pubsub"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/metrics#server-subscribercount-topic"
+          },
+          {
+            "type": "runtime",
+            "note": "s.subscriberCount('x') returned 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:server.fetch",
+      "verdict": "fixed",
+      "notes": "Fixed api/better/worse: added URL to accepted input (bun-types); documented that init applies only to string/URL (ignored for Request), and runtime confirmed thrown errors reject without calling the error handler and requestIP is null inside server.fetch. Removed vague 'Docs warn' wording (caveats are bun-types JSDoc).",
+      "corrected": {
+        "id": "bun-http:server.fetch",
+        "api": "server.fetch(request: Request | string | URL, init?: RequestInit): Response | Promise<Response>",
+        "what": "Call the server's fetch handler in-process without a network round-trip; accepts Request, URL string or URL object.",
+        "replaces": [
+          "spawning the server and real HTTP calls in tests",
+          "supertest-style harness"
+        ],
+        "better": "No socket round-trip; returns the handler's Response; accepts Request, string or URL; `init` applies to string/URL only.",
+        "worse": "Types warn URLs may not normalize consistently and the error handler isn't always called; `init` is ignored for Request; requestIP is null.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/server",
+        "tags": [
+          "testing",
+          "server",
+          "fetch"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "types",
+            "note": "serve.d.ts Server.fetch(request: Request | string | URL, init?: RequestInit): Response | Promise<Response>; JSDoc: 'not fully implemented: doesn't normalize URLs consistently in all cases and it doesn't always call the error handler'"
+          },
+          {
+            "type": "runtime",
+            "note": "await s.fetch(new Request('http://x/a?b=1')) and fetch('http://x/b') -> 200; fetch(new URL('http://x/url')) accepted; init.method POST applied for string input but ignored for Request; throwing handler rejected server.fetch without invoking error handler (errRan 0); server.requestIP(req) === null inside mock fetch"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:server.url",
+      "verdict": "fixed",
+      "notes": "Fixed api/better: types declare port/hostname nullable (undefined for Unix) and protocol nullable; removed false claim 'protocol null when stopped' (runtime keeps 'http' after stop) and documented Unix behavior. Trailing slash and id '' verified.",
+      "corrected": {
+        "id": "bun-http:server.url",
+        "api": "server.url: URL; server.port: number | undefined; server.hostname: string | undefined; server.protocol: 'http' | 'https' | null; server.development: boolean; server.id: string",
+        "what": "Read-only metadata: resolved URL (trailing slash), port, hostname, protocol, development flag and hot-reload id.",
+        "replaces": [
+          "manually tracking listen address and TLS state"
+        ],
+        "better": "URL object ready for `new URL('/path', server.url)`; port becomes 0 after stop; Unix servers have undefined port/hostname and a unix:// URL.",
+        "worse": "`url.href` always ends with `/`, so string concatenation can double slashes; pass it as a base to `new URL()`.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/server#changing-the-port-and-hostname",
+        "tags": [
+          "server",
+          "metadata",
+          "url"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/server#changing-the-port-and-hostname"
+          },
+          {
+            "type": "runtime",
+            "note": "runtime: protocol 'http', hostname '127.0.0.1', url 'http://127.0.0.1:<port>/'; after await stop(true) port 0 while protocol stayed 'http'; Unix server url 'unix:///tmp/...sock' with port/hostname undefined; types port?: number | undefined, hostname?: string | undefined, protocol: 'http' | 'https' | null"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:server.address",
+      "verdict": "fixed",
+      "notes": "Fixed api/what: server.address is a prototype accessor, returns the socket path string for Unix sockets (probe), and stays absent from bun-types/docs. TCP object shape verified.",
+      "corrected": {
+        "id": "bun-http:server.address",
+        "api": "server.address: { address: string; family: 'IPv4' | 'IPv6'; port: number } | string",
+        "what": "Runtime accessor returning bound address, family and port; Unix sockets return the path string; added in Bun 1.5.0.",
+        "replaces": [
+          "node:net server.address()"
+        ],
+        "better": "Direct property like the other server metadata; no method call needed.",
+        "worse": "Not declared in bun-types 1.5.0 or the docs page, so TypeScript needs a cast; may change without notice.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/server",
+        "tags": [
+          "server",
+          "metadata",
+          "undocumented"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "runtime",
+            "note": "Object.getOwnPropertyDescriptor(Server.prototype,'address') is an accessor; TCP server.address -> {address:'127.0.0.1',family:'IPv4',port:<port>}; Unix server.address -> '/tmp/verify-probe/e.sock' (string)"
+          },
+          {
+            "type": "types",
+            "note": "not found in bun-types 1.5.0 serve.d.ts Server interface and not on the docs page"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:routes",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #basic-setup live; since 1.2.3 matches routing docs introduction; types Routes/BaseRouteValue match; runtime routes served handlers/static Responses/method maps and unmatched hit fetch.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:BunRequest",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun-types BunRequest<T extends string> extends Request with params: ExtractRouteParams<T>, cookies: CookieMap, clone(): BunRequest<T>; entry type-inference/wildcard caveats match docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:req.params",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #type-safe-route-parameters live; types ExtractRouteParams; runtime /users/:id params id and wildcard empty; v1.5 release notes confirm mid-segment colon literal and percent-decoding with U+FFFD.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:req.cookies",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #in-http-servers live; runtime route set/delete emitted Set-Cookie and 1970 expiry; auto-apply documented for routes only and percent-decoding/U+FFFD match docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:static-response-routes",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #static-responses live ('do not allocate additional memory after initialization', expect at least 15% performance improvement, cached for server lifetime, reload replaces); runtime static Response served and reload updated it. (Entry's 'zero per-request allocation' is a fair paraphrase of docs.)",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:method-handlers",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl/evidence/worse: method maps have no section on the routing page; the matching section is fullstack#http-method-handlers (anchor verified live). Updated worse to say documented under fullstack, HTTPMethod-typed keys only (types), unmatched methods fall through. Runtime verified GET/POST and DELETE fallback.",
+      "corrected": {
+        "id": "bun-http:method-handlers",
+        "api": "routes: { '/api/posts': { GET(req) {...}, POST(req) {...} } }",
+        "what": "Object mapping HTTP method names (GET, POST, ...) to handlers on one path; other methods fall through to fetch.",
+        "replaces": [
+          "req.method === 'POST' branches",
+          "express app.get/app.post registration"
+        ],
+        "better": "Declarative per-method handlers with typed params; no if/else method switch inside a single route callback.",
+        "worse": "Still not on the routing docs page; only HTTPMethod keys are typed; an object with no matching method falls through silently to fetch.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/bundler/fullstack#http-method-handlers",
+        "tags": [
+          "routes",
+          "methods",
+          "handlers"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "types",
+            "note": "serve.d.ts Routes map: Partial<Record<HTTPMethod, Handler<BunRequest<Path>, ...> | Exclude<BaseRouteValue, false>>>; JSDoc example GET/POST/DELETE"
+          },
+          {
+            "type": "runtime",
+            "note": "GET -> 'get', POST -> 'post', DELETE -> fallback 'fallback /m'"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/bundler/fullstack#http-method-handlers"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:route-precedence",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #route-precedence live; wildcard no-params and order-independent precedence match docs; types JSDoc example matches.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:route-false",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun-types BaseRouteValue includes false with JSDoc 'Disable route (fall through to fetch handler)'; runtime '/off': false fell through to fetch. No docs section exists: bare routing page is the closest live fallback; worse accurately states types/JSDoc only.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:directory-routes",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #directory-routes live: route must end /*, non-canonical paths 404, no dotfile filter, symlink containment tightened 1.5 macOS/FreeBSD, statCache:false saves ~20 KB/route; types DirectoryRouteOptions match.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:file-responses",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #file-responses-vs-static-responses live (per-request Bun.file Range/Last-Modified/If-Modified-Since/If-Range, buffered variant manual Content-Type and no 404 handling); v1.5 notes: missing file 404, unreadable 403, error handler runs first. Probe nuance: a static route value new Response(Bun.file(missing)) fell through to fetch instead of 404, while handler-returned Response gave 404/403.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:websocket-handlers",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #start-a-websocket-server live; bun-types WebSocketHandler handlers optional and error(error, ws) receives socket (v1.4.4 notes 'every handler optional'); runtime error handler got error first and socket second; async rejection caveat matches error docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:server.upgrade",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #contextual-data/#headers live; types upgrade(request, options?: {headers?, data?}): boolean; runtime upgraded with headers/data and ws.data matched; HTTP/1.1-only per v1.5 release notes; Origin check advisory matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:ws.send",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #sending-messages and #backpressure live (returns -1 backpressure, 0 closed/over-limit or empty payload, 1+ bytes; compress only when true; server.publish compresses by default; drain after -1); runtime ws.send('hello') returned 5 and sendText/sendBinary/cork exist.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:pubsub",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #pub-sub live; runtime ws.subscribe/isSubscribed, server.publish returning count; ws.publish excludes self and server.publish compresses by default match docs; single-process scope and auto-unsubscribe stated.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:perMessageDeflate",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #compression live (shared/true, 3KB-256KB, dedicated, false/disable; dedicated uses more memory; short messages can grow); v1.4.4 notes fix window-size/interop; types WebSocketCompressor and perMessageDeflate match.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:backpressure",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #backpressure live (default 16 MB, 0 disables, limit plus one message buffer, drain after -1); bun-types defaults backpressureLimit 16 MB and closeOnBackpressureLimit false; runtime getBufferedAmount() 0.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:ws.pause-resume",
+      "verdict": "fixed",
+      "notes": "Fixed since 1.4.1 -> 1.5.0 for Bun.serve server sockets: v1.4.1 release notes only added WebSocket client pause()/resume(); v1.5 blog section (tagged v1.4.1 v1.5.0) extends it to Bun.serve() and ws. Fixed worse 'Bun server sockets only': docs say works for client, Bun.serve and ws (not browsers). Kept the separate 1.5 receive-throughput figures and clarified they are Bun.serve message throughput.",
+      "corrected": {
+        "id": "bun-http:ws.pause-resume",
+        "api": "ws.pause(): void; ws.resume(): void; ws.isPaused: boolean",
+        "what": "Pause reading from a socket for TCP backpressure and resume; idle timeout is suspended while paused.",
+        "replaces": [
+          "manual socket-level flow control (not exposed by ws)"
+        ],
+        "better": "Works in `Bun.serve()`, WebSocket client and `ws`; Bun.serve receives 46% more 1 KB and 64% more 16 KB messages/sec in 1.5.",
+        "worse": "Bun-specific extension (not in browsers); already-read messages still arrive; a paused client can't answer pings or notice Close.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/runtime/http/websockets#backpressure",
+        "tags": [
+          "websocket",
+          "backpressure",
+          "pause",
+          "resume"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/websockets#backpressure"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.1#websocket-supports-pause-and-resume"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#websocket-backpressure-with-pause-and-resume"
+          },
+          {
+            "type": "runtime",
+            "note": "server socket ws.pause()/ws.resume() toggle isPaused; WebSocket client pause()/resume() return true; v1.5 blog section tagged v1.4.1 v1.5.0 says works for client, Bun.serve and ws; separate 1.5 note: 46% more 1 KB and 64% more 16 KB messages/sec"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:ws.close",
+      "verdict": "fixed",
+      "notes": "Fixed what/better/worse: Bun does not validate/reject close codes or map invalid codes to 1005 server-side (probe: server close handler saw 999, client saw 1006); docs state clients accept only 1000-1003, 1007-1014, 3000-4999 and report 1006 otherwise, while 0/1005/1006 send a no-code frame (client reports 1005). Reason 123-byte truncation, protocol-error codes 1002/1007/1009/1011, and stop(true) 1001 verified; runtime evidence added.",
+      "corrected": {
+        "id": "bun-http:ws.close",
+        "api": "ws.close(code?: number, reason?: string); ws.terminate()",
+        "what": "Close with Close frame (default 1000; reason <=123 bytes; 0/1005/1006 send no code) or terminate() immediately.",
+        "replaces": [
+          "ws.close()/ws.terminate()"
+        ],
+        "better": "Reason truncated to 123 UTF-8 bytes; 0/1005/1006 forward as no-code frames; terminate() skips handshake; stop(true) closes with 1001.",
+        "worse": "Clients accept only 1000-1003, 1007-1014, 3000-4999 (others show 1006); protocol errors close with 1002/1007/1009, allocation failure 1011.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/websockets#closing-connections",
+        "tags": [
+          "websocket",
+          "close",
+          "terminate"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/websockets#closing-connections"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.4"
+          },
+          {
+            "type": "types",
+            "note": "serve.d.ts ServerWebSocket.close(code?: number, reason?: string)/terminate JSDoc"
+          },
+          {
+            "type": "runtime",
+            "note": "close(999)/close(1004)/close(1015)/close(2500): server sees code, client sees 1006 unclean; close(0)/close(1005)/close(1006): client sees 1005 clean no-code; close(3000,'ok'): 3000 'ok' clean; 200-char reason truncated to 123; stop(true) -> 1001 'Server closed'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:websocket.idleTimeout",
+      "verdict": "fixed",
+      "notes": "Fixed better: docs say idleTimeout: 0 disables both the timeout and automatic pings, so 'disable pings without disabling timeout or vice versa' was wrong; fixed typo 'vise versa'. Default 120, 0-960 range, 1-7 rounded to 8 (bun-types + docs) verified.",
+      "corrected": {
+        "id": "bun-http:websocket.idleTimeout",
+        "api": "websocket: { idleTimeout?: number; sendPings?: boolean }",
+        "what": "Close idle sockets after N s (default 120; 1-7 -> 8; 0 disables); sendPings (default true) pings before timeout.",
+        "replaces": [
+          "manual setInterval ping/pong keepalive"
+        ],
+        "better": "Built-in pings shortly before timeout with configurable sendPings; idleTimeout: 0 disables both the timeout and automatic pings.",
+        "worse": "Values 1-7 are rounded up to 8; while ws.pause() is active the idle timeout is suspended; differs from npm ws which has no idle timeout.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/websockets#timeouts-and-limits",
+        "tags": [
+          "websocket",
+          "timeout",
+          "ping",
+          "limits"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/websockets#timeouts-and-limits"
+          },
+          {
+            "type": "types",
+            "note": "serve.d.ts WebSocketHandler.idleTimeout default 120, sendPings default true"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:maxPayloadLength",
+      "verdict": "fixed",
+      "notes": "Fixed better/worse: removed unverified 'before buffering full message' phrasing; corrected 'silently rejects' — docs say 0 allows only empty messages while larger messages close with code 1009, and the limit applies to decompressed size when compressed.",
+      "corrected": {
+        "id": "bun-http:maxPayloadLength",
+        "api": "websocket: { maxPayloadLength?: number }",
+        "what": "Max incoming message bytes (default 16 MB; 0 allows only empty); exceeding closes the socket with 1009.",
+        "replaces": [
+          "ws maxPayload option"
+        ],
+        "better": "Built into Bun.serve with a 16 MB default; exceeding closes the socket with 1009; compressed messages count against decompressed size.",
+        "worse": "Global per server, not per-socket; setting 0 allows only empty messages and closes non-empty ones with 1009.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/websockets#timeouts-and-limits",
+        "tags": [
+          "websocket",
+          "limits",
+          "payload"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/http/websockets#timeouts-and-limits"
+          },
+          {
+            "type": "types",
+            "note": "serve.d.ts WebSocketHandler.maxPayloadLength default 16 MB"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:binaryType",
+      "verdict": "fixed",
+      "notes": "Fixed better (removed unverified 'blob avoids loading large binaries eagerly' rationale) and worse (docs page only shows client binaryType; server union from bun-types + v1.4.1 blog). Runtime server default 'nodebuffer' verified.",
+      "corrected": {
+        "id": "bun-http:binaryType",
+        "api": "ws.binaryType: 'nodebuffer' | 'arraybuffer' | 'uint8array' | 'blob'",
+        "what": "Binary message type: nodebuffer (default), arraybuffer, uint8array, blob (server sockets since 1.4.1).",
+        "replaces": [
+          "manual Buffer/Blob conversion in message handlers"
+        ],
+        "better": "Defaults to Buffer (nodebuffer) for Node-style binary handling; server sockets can switch to arraybuffer, uint8array or blob (1.4.1).",
+        "worse": "Server-side property is documented only in types and release notes; the docs page covers the client nodebuffer default only.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/http/websockets#reference",
+        "tags": [
+          "websocket",
+          "binary",
+          "types"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "types",
+            "note": "serve.d.ts ServerWebSocket.binaryType union includes nodebuffer/arraybuffer/uint8array/blob"
+          },
+          {
+            "type": "runtime",
+            "note": "server socket ws.binaryType === 'nodebuffer'"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/release-notes/bun-v1.4.1#binarytype-blob-on-server-websockets"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:ws.remoteAddress",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun-types ServerWebSocket has readonly remoteAddress/readyState/data and no protocol/extensions getters; runtime values 127.0.0.1 / 1 / data verified; docs reference page live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:streaming-response",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #using-an-async-generator anchor live; v1.5 release notes: streamed response headers sent right away, chunked, no Content-Length; React stream Response probe 200; idle-timeout caveat matches server docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:sse",
+      "verdict": "fixed",
+      "notes": "Fixed docsUrl/evidence: #server-sent-events-sse-with-bun anchor does not exist on the live SSE guide (only #using-an-async-generator / #using-a-readablestream headings); changed to bare guide URL. server.timeout(req, 0), generator finally cleanup and ReadableStream cancel() verified against guide.",
+      "corrected": {
+        "id": "bun-http:sse",
+        "api": "new Response(stream, { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' } }); server.timeout(req, 0)",
+        "what": "SSE: text/event-stream Response from generator/ReadableStream; server.timeout(req, 0) avoids idle close.",
+        "replaces": [
+          "sse npm packages",
+          "EventSource server middleware"
+        ],
+        "better": "No library: generators flush every yield and clean up on disconnect; ReadableStream cancel() runs automatically when client disconnects.",
+        "worse": "You must set headers and timeout yourself; behind proxies, buffering and compression can delay chunks.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/guides/http/sse",
+        "tags": [
+          "sse",
+          "streaming",
+          "events",
+          "timeout"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/guides/http/sse"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:response-helpers",
+      "verdict": "confirmed",
+      "notes": "Confirmed: runtime Response.json returned JSON content-type and Response.redirect built redirect; docs static-responses anchor live; Web-standard helpers.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:Bun.Cookie",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #cookie-class live; runtime Cookie.parse('a=b%20c; ...; Bogus=1').serialize() drops Bogus and keeps b%20c; new Cookie('a', parsed.value) re-encodes to b%2520c; v1.5 notes #50938 confirm parsed values no longer double-encoded. Note: canonical Bun.CSRF/Bun.Cookie ownership stays bun-http for cookies.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:Bun.CookieMap",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #cookiemap-class and in-http-servers live (toJSON, toSetCookieHeaders, delete adds empty value with past expiry; browser needs matching domain/path); runtime set/delete produced Set-Cookie headers and expired delete.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:Bun.CSRF",
+      "verdict": "confirmed",
+      "notes": "Confirmed content: docs csrf.mdx matches generate/verify options and defaults (24h, base64url, sha256, sessionId binding); runtime expiry expiresIn:30ms verify true then false; default secret verify true same process and false in a new process. Ownership duplicate with bun-crypto (canonical per SCHEMA #5, verified entries there since 1.3.0); see metaIssues.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:HTMLRewriter",
+      "verdict": "fixed",
+      "notes": "Fixed worse: docs Error Handling section says for string/ArrayBuffer input anything a content handler raises throws from transform(), and event-loop-needing handlers throw TypeError; for Response input handler errors/rejections surface on the output body only. Runtime probes confirmed both channels. Added docs #error-handling evidence.",
+      "corrected": {
+        "id": "bun-http:HTMLRewriter",
+        "api": "new HTMLRewriter().on(selector, handlers).onDocument(handlers).transform(input: Response | string | BufferSource)",
+        "what": "Streaming HTML rewriter: async handlers, CSS selectors; transform(Response) streams, strings transform sync.",
+        "replaces": [
+          "cheerio + htmlparser2",
+          "jsdom",
+          "parse5 DOM rewriting"
+        ],
+        "better": "Streaming rewrite on Response with backpressure and header preservation; async handlers awaited in order; no npm dependencies.",
+        "worse": "String/ArrayBuffer: handler errors throw from transform() (event-loop handlers TypeError); Response: errors reject only the output body.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/html-rewriter#usage",
+        "tags": [
+          "html",
+          "rewriter",
+          "streaming",
+          "transform"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/html-rewriter#usage"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/html-rewriter#error-handling"
+          },
+          {
+            "type": "runtime",
+            "note": "string transform returned rewritten HTML but threw sync for a throwing element handler; async Bun.sleep handler on string threw TypeError; Response transform preserved status/header/bodyUsed and rejected .text() when handler threw; BufferSource returned ArrayBuffer; invalid selector threw at .on()"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-http:HTMLRewriter.element-handlers",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #element-handlers and #element-operations live (lol-html selector subset incl. :not/:nth-child, insert/replace/remove, onEndTag); runtime el.setAttribute worked; types HTMLRewriterTypes match.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:HTMLRewriter.onDocument",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #document-handlers live (doctype remove only, text chunked with lastInTextNode, DocumentEnd.append); runtime onDocument end append added comment; no document-start handler documented.",
+      "corrected": null
+    },
+    {
+      "id": "bun-http:FileSystemRouter",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs #next-js-style live; runtime match fields filePath/kind/name/pathname/params/query/src/scriptSrc are prototype getters (Object.keys [] and JSON.stringify {}); style 'app' throws only-nextjs; routes include dynamic/catch-all. Note: absolute /tmp dir reload busy-loop observed (macOS /tmp symlink quirk) — use real paths in tests.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "Ownership duplicate (Bun.CSRF): SCHEMA #5 assigns Bun.CSRF to bun-crypto when it exists, and bun-crypto already has verified canonical entries bun-crypto:Bun.CSRF.generate / Bun.CSRF.verify / Bun.CSRF-default-secret (since 1.3.0). Recommend bun-http drop bun-http:Bun.CSRF and point to bun-crypto via related/guidance; the content here is accurate (verified cross-process default-secret verify false, expiresIn/expiry, sessionId binding), so if kept align since to 1.3.0.",
+    "Ownership overlap (1.5 production defaults): the same 1.5 default change appears in bun-http:development, bun-backend:production-defaults, bun-node-compatibility 1.5 breaking rows and bun-ssr dev-mode/html-dev-vs-prod. Recommend bun-backend:production-defaults as the canonical cross-cutting owner; bun-http:development should state only the option contract (default false, NODE_ENV=development alone does not enable dev, dev error page leaks paths); bun-ssr keeps HTML-route behavior; bun-node-compatibility points to bun-backend.",
+    "Ownership overlap (dev error overlay): bun-ssr:error-overlay duplicates bun-frontend's SCHEMA #15 ownership ('development error overlay'). Recommend bun-frontend own it (if kept, use the corrected facts in bun-ssr:error-overlay) and bun-ssr point to bun-frontend.",
+    "Docs anchor audit: all raw URLs/anchors were re-checked against live downloaded pages. Two dead anchors existed and are fixed in entries: /docs/guides/http/sse#server-sent-events-sse-with-bun -> bare https://bun.sh/docs/guides/http/sse (bun-http:sse) and /docs/runtime/http/error-handling#error-handling (only #error-callback exists) -> bare page (bun-http:development; also fixed in bun-ssr/bun-backend). valid: guides/http/sse#using-an-async-generator (bun-http:streaming-response).",
+    "Fallback anchor sanity: maxRequestBodySize -> bare /docs/runtime/http/server (bun-types JSDoc only); tls -> dedicated /docs/runtime/http/tls; development -> /docs/bundler/fullstack#advanced-development-configuration; reusePort (in bun-backend) -> bare /docs/guides/http/cluster; false routes -> bare /docs/runtime/http/routing (types/JSDoc only, no section anywhere); server.fetch and server.address -> bare /docs/runtime/http/server. For method-handlers the routing page has no section but fullstack#http-method-handlers exists and was verified live, so docsUrl was moved there.",
+    "Raw top-level notes verification: absent APIs confirmed in bun-types 1.5.0 serve.d.ts and Server.prototype — no Bun.serve 'dispose' option, no server.dispose() method (Server is Disposable only via Symbol.dispose), no server.subscribe()/server.unsubscribe() (only ServerWebSocket subscribe/unsubscribe plus server.publish/subscriberCount), and no maxRequestsPerConnection option. server.address exists as a prototype accessor (TCP object, Unix path string) but is not in bun-types 1.5.0 or the docs page; entry now records both.",
+    "Minor confirmed-entry nuances for the merger: port-hostname docs also honor $BUN_PORT/$NODE_PORT before 3000 and bind wildcard 0.0.0.0 while runtime server.hostname/server.url report 'localhost' when hostname is omitted; static-response-routes docs say static Responses 'do not allocate additional memory after initialization' and expect ≥15% speedup; file-responses probe: static route value with missing Bun.file fell through to fetch, while handler-returned Response gave 404/403; route-false and method-handlers type keys come from HTTPMethod. Conclusion: 'Not shown on routing docs page' remains true for method-handlers/false routes even after method-handlers docsUrl moved.",
+    "WebSocket pause/resume split: bun-net already has verified bun-net:WebSocket.pause (client, since 1.4.1). bun-http:ws.pause-resume now covers the Bun.serve server side with since 1.5.0 (v1.4.1 only added client pause per release notes; v1.5 blog tag v1.4.1 v1.5.0 extends to Bun.serve and ws). Keep them separate and cross-link rather than merging.",
+    "Guidance item 2 repeats the 1.5 production-default wording that bun-backend canonically owns; consider making it a pointer after dedupe. Guidance items otherwise match verified behavior (Origin header check before upgrade, server.timeout(req,0) for SSE, req.cookies auto Set-Cookie, shared CSRF secret and sessionId)."
+  ]
+}

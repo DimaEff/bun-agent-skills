@@ -1,0 +1,1059 @@
+{
+  "skill": "bun-s3",
+  "title": "S3-compatible object storage",
+  "summary": "Bun's native S3 client (Bun.s3, S3Client, S3File): read, write, stream, multipart upload, list, stat and presign objects on AWS S3, Cloudflare R2, MinIO and other S3-compatible services.",
+  "description": "Bun's native S3 object storage API: Bun.s3, S3Client, S3File extending Blob, file(), write(), writer() multipart uploads, delete/unlink, exists, size, stat, list, presign, ACL/contentDisposition/contentEncoding/requestPayer/storageClass options, credentials env vars, custom endpoints (R2, MinIO, GCS, Spaces, Supabase), s3:// URLs and new Response(s3file). Use when storing or serving files in S3 or S3-compatible buckets, replacing @aws-sdk/client-s3 or @aws-sdk/lib-storage, generating presigned URLs, uploading large files, reading objects as Blob/Stream, or debugging ERR_S3_* errors.",
+  "guidance": [
+    "Use `import { s3 } from \"bun\"` with S3_*/AWS_* env vars, or `new S3Client({ ... })` for explicit credentials; every method also accepts options per call (e.g. `s3.file(path, options)`).",
+    "`s3.file(path)` is a lazy Blob-like reference: no network request until `.text()`, `.write()`, `.exists()`, `.stat()`, etc.; `new Response(s3file)` returns a 302 redirect to a presigned URL.",
+    "For large uploads use `file.writer({ partSize, queueSize, retry })` (multipart) or `write()`; Bun 1.5 lowers memory for large multipart parts (partSize min/default 5 MiB).",
+    "`presign()` is synchronous (no network call) and defaults to GET with 86400 s expiry; pass `expiresIn`, `method`, `acl`, `type` or `contentDisposition`.",
+    "Use `await file.stat()` (or `client.stat(path)`) instead of the deprecated `S3File.size` (which is NaN); `size()` and `exists()` use HEAD requests.",
+    "List with `client.list({ prefix, maxKeys, startAfter, continuationToken, fetchOwner })` (up to 1000 keys per page); paginate using `isTruncated` and `nextContinuationToken`.",
+    "Bun 1.5 breaking changes: keys keep trailing slashes (`dir/` is not `dir`); a hostless `S3_ENDPOINT`/`AWS_ENDPOINT` throws `ERR_S3_INVALID_ENDPOINT` instead of falling back to AWS."
+  ],
+  "related": [
+    {
+      "skill": "bun-file-io",
+      "kind": "see-also",
+      "why": "S3File extends Blob; Bun.write(s3file, data) and Bun.file(\"s3://...\") interop with Bun's file APIs."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "S3_*/AWS_* credentials, region and endpoint are read from .env or the process environment at startup."
+    },
+    {
+      "skill": "bun-net",
+      "kind": "see-also",
+      "why": "fetch supports s3:// URLs with the { s3 } option; S3 requests honor HTTP_PROXY/HTTPS_PROXY/NO_PROXY."
+    },
+    {
+      "skill": "bun-http",
+      "kind": "see-also",
+      "why": "new Response(s3file) returns a 302 redirect to a presigned URL in Bun.serve handlers."
+    },
+    {
+      "skill": "bun-backend",
+      "kind": "see-also",
+      "why": "Uploads, downloads and presigned URLs in backend services and APIs."
+    }
+  ],
+  "references": [
+    {
+      "slug": "client",
+      "title": "S3 client, credentials, endpoints & options",
+      "when": "When creating Bun.s3 or new S3Client, configuring credentials/env vars/region/endpoint, using S3-compatible services, setting ACL/storageClass/requestPayer/content headers, using s3:// URLs, or handling S3 error codes.",
+      "entries": [
+        {
+          "id": "bun-s3:Bun.s3",
+          "api": "import { s3, S3Client } from \"bun\"; s3.file(path, options?); new S3Client(options?)",
+          "what": "Default `s3` singleton = `new S3Client()` using env credentials; override per call via `s3.file(path, options)`.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Native fast bindings built into Bun with no npm dependency; S3File mirrors Blob/Response APIs; works with AWS S3 and S3-compatible services.",
+          "worse": "Credentials only from options or S3_*/AWS_* env vars; no documented provider chain or multipart resume.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#bun-s3client-bun-s3",
+          "tags": [
+            "s3",
+            "r2",
+            "minio",
+            "storage",
+            "blob"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#bun-s3client-bun-s3"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.2",
+              "note": "Bun 1.2 introduced S3 support with Bun.s3 (file(), writer(), presign(), s3:// for Bun.file()/fetch())"
+            },
+            {
+              "type": "types",
+              "note": "bun-types 1.5.0 s3.d.ts: var s3: S3Client"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.s3 instanceof Bun.S3Client === true"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:S3Client",
+          "api": "new S3Client(options?: S3Options); instance and static file/write/presign/delete/unlink/size/exists/stat/list",
+          "what": "Configured bucket client with instance and static file/write/presign/delete/unlink/size/exists/stat/list methods.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Per-instance default credentials and bucket; each operation is also a static method taking credentials in options; `list()` added in 1.2.9.",
+          "worse": "No `credentials()` or `bucket()` method; list() returns raw S3ListObjectsResponse fields, not S3File objects.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#bun-s3client-bun-s3",
+          "tags": [
+            "s3",
+            "client",
+            "S3Client",
+            "static-methods"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#bun-s3client-bun-s3"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: declare class S3Client with file, write, presign, delete, unlink, size, exists, stat, list (instance + static)"
+            },
+            {
+              "type": "runtime",
+              "note": "S3Client.prototype keys: delete, exists, file, list, presign, size, stat, unlink, write; statics: same; no credentials, no bucket method"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:S3Options",
+          "api": "{ accessKeyId, secretAccessKey, sessionToken, bucket, region, endpoint, acl, type, storageClass, contentDisposition, contentEncoding, requestPayer, virtualHostedStyle, partSize, queueSize, retry }",
+          "what": "Shared options (credentials, bucket/region/endpoint, headers, multipart) for all S3 calls.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "One typed options object reused per call and merged over client defaults; extends BlobPropertyBag.",
+          "worse": "`highWaterMark` is deprecated in favor of `partSize`/`queueSize`; partSize min 5 MiB (max 5120 MiB), queueSize max 255, retry max 255.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#s3client-objects",
+          "tags": [
+            "s3",
+            "options",
+            "S3Options",
+            "credentials",
+            "multipart"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#s3client-objects"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: interface S3Options extends BlobPropertyBag with credentials, bucket, region, endpoint, acl, type, storageClass, contentDisposition, contentEncoding, requestPayer, virtualHostedStyle, partSize, queueSize, retry"
+            },
+            {
+              "type": "runtime",
+              "note": "S3Client.file('foo.json', creds) works offline; presign adds response-content-type for type, response-content-disposition for contentDisposition, X-Amz-Acl for acl, x-amz-storage-class for storageClass, x-amz-request-payer for requestPayer; method PUT/DELETE/POST change only the signature"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:credentials",
+          "api": "S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION, S3_ENDPOINT, S3_BUCKET, S3_SESSION_TOKEN (AWS_* fallbacks)",
+          "what": "Env credentials read at init from .env or process env; options override; S3_* beats matching AWS_* fallbacks.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Zero-config `Bun.s3` via env; empty `S3_ENDPOINT`/`AWS_ENDPOINT` means AWS; proxy env HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/NO_PROXY supported.",
+          "worse": "1.5: hostless `S3_ENDPOINT`/`AWS_ENDPOINT` (`http://`) throws ERR_S3_INVALID_ENDPOINT; env read at startup, not live.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#credentials",
+          "tags": [
+            "s3",
+            "credentials",
+            "env",
+            "S3_ACCESS_KEY_ID",
+            "AWS_ACCESS_KEY_ID"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#credentials",
+              "note": "Credentials table S3_* with AWS_* fallback; read from .env or process env at initialization; proxy env vars"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "1.5 change: S3_ENDPOINT/AWS_ENDPOINT with no host now ERR_S3_INVALID_ENDPOINT"
+            },
+            {
+              "type": "runtime",
+              "note": "S3_ENDPOINT=http:// in env: presign throws Error ERR_S3_INVALID_ENDPOINT 'Invalid S3 endpoint. S3_ENDPOINT \"http://\" has no host'; missing credentials throws ERR_S3_MISSING_CREDENTIALS"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:endpoints",
+          "api": "new S3Client({ endpoint: \"https://<account-id>.r2.cloudflarestorage.com\", region, bucket, accessKeyId, secretAccessKey })",
+          "what": "Custom endpoints for S3-compatible services: AWS, Cloudflare R2, GCS, DigitalOcean Spaces, MinIO and Supabase.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Same client for any S3-compatible service via endpoint + region; omitted endpoint uses AWS inferred from region and bucket.",
+          "worse": "Path-style vs virtual-hosted style must match provider; hostless endpoint option throws ERR_INVALID_ARG_TYPE (env: ERR_S3_INVALID_ENDPOINT).",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#support-for-s3-compatible-services",
+          "tags": [
+            "s3",
+            "r2",
+            "minio",
+            "gcs",
+            "endpoint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#support-for-s3-compatible-services"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#using-bun-s-s3client-with-cloudflare-r2"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: S3Options.endpoint and region with JSDoc notes; no endpoint implies AWS"
+            },
+            {
+              "type": "runtime",
+              "note": "Presign with endpoint https://acc.r2.cloudflarestorage.com signs acc.r2.cloudflarestorage.com; endpoint 'http://' throws ERR_INVALID_ARG_TYPE"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:virtualHostedStyle",
+          "api": "new S3Client({ bucket, virtualHostedStyle: true, region?, endpoint? })",
+          "what": "Put bucket in hostname (e.g. `bucket.s3.region.amazonaws.com`) instead of path; defaults to false.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Needed for virtual-hosted endpoints (since 1.2.3); without endpoint, AWS host is inferred from region + bucket (region defaults us-east-1).",
+          "worse": "With endpoint given, bucket option is ignored and endpoint must include the bucket subdomain; not all providers support it.",
+          "since": "1.2.3",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#using-bun-s-s3client-with-s3-virtual-hosted-style-endpoints",
+          "tags": [
+            "s3",
+            "virtualHostedStyle",
+            "virtual-hosted-style",
+            "endpoint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#using-bun-s-s3client-with-s3-virtual-hosted-style-endpoints"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.2.3",
+              "note": "1.2.3 added virtualHostedStyle option"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: virtualHostedStyle?: boolean; JSDoc: bucket ignored if endpoint is given"
+            },
+            {
+              "type": "runtime",
+              "note": "Presign with virtualHostedStyle: true gives host my-bucket.s3.us-east-1.amazonaws.com"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:acl",
+          "api": "{ acl: \"private\" | \"public-read\" | \"public-read-write\" | \"aws-exec-read\" | \"authenticated-read\" | \"bucket-owner-read\" | \"bucket-owner-full-control\" | \"log-delivery-write\" }",
+          "what": "Canned ACL policy for uploads and presigned URLs; typed union of 8 S3 ACL values.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Passed directly to file(), write(), writer() and presign(); presigned uploads can use public-read for direct browser uploads.",
+          "worse": "Many buckets disable ACLs (bucket owner enforced); canned ACLs only, no grants; presign sends acl as signed query param.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#setting-acls",
+          "tags": [
+            "s3",
+            "acl",
+            "public-read",
+            "permissions"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#setting-acls"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: acl?: 'private' | 'public-read' | ... | 'log-delivery-write'"
+            },
+            {
+              "type": "runtime",
+              "note": "Presign with acl: 'public-read' produces signed URL including X-Amz-Acl=public-read query parameter"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:contentDisposition",
+          "api": "{ contentDisposition: \"attachment; filename=\\\"report.pdf\\\"\" }",
+          "what": "Content-Disposition on uploads (write/writer) and response-content-disposition on presigned URLs (1.3.7).",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Controls attachment vs inline and filename across simple and multipart uploads and presigned downloads.",
+          "worse": "Upload support arrived in 1.3.5 and presign support in 1.3.7; header syntax is provider-defined.",
+          "since": "1.3.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#writing-uploading-files-to-s3",
+          "tags": [
+            "s3",
+            "contentDisposition",
+            "headers",
+            "download"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#writing-uploading-files-to-s3"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.3.5",
+              "note": "1.3.5 added contentDisposition option to all S3 upload methods"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.3.7",
+              "note": "1.3.7 added contentDisposition and type to presign options"
+            },
+            {
+              "type": "runtime",
+              "note": "Presign({ type, contentDisposition }) adds response-content-type and response-content-disposition query params"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:contentEncoding",
+          "api": "{ contentEncoding: \"gzip\" | \"br\" | \"deflate\" }",
+          "what": "Set Content-Encoding header when uploading pre-compressed objects via write() or writer() (since 1.3.7).",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Lets you store gzip/Brotli/deflate-compressed bytes with correct metadata; covered by write() and writer().",
+          "worse": "Metadata only — Bun does not compress data for you; only applies to uploads, not a presigned response override.",
+          "since": "1.3.7",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#writing-uploading-files-to-s3",
+          "tags": [
+            "s3",
+            "contentEncoding",
+            "gzip",
+            "headers"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#writing-uploading-files-to-s3",
+              "note": "Example: write with content encoding (gzip)"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.3.7",
+              "note": "1.3.7 added contentEncoding option"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: S3Options.contentEncoding?: string"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:requestPayer",
+          "api": "{ requestPayer: true }",
+          "what": "Confirm that the requester pays for request and data transfer on Requester Pays buckets (since 1.3.6).",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Works with reads, writes, stat and multipart uploads per the 1.3.6 release notes.",
+          "worse": "Only needed for Requester Pays buckets; typed in bun-types 1.5.0 but not mentioned on the runtime/s3 docs page.",
+          "since": "1.3.6",
+          "docsUrl": "https://bun.sh/docs/runtime/s3",
+          "tags": [
+            "s3",
+            "requestPayer",
+            "requester-pays"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.3.6",
+              "note": "1.3.6 added Requester Pays support via requestPayer option"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: S3Options.requestPayer?: boolean"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3",
+              "note": "No dedicated section on the runtime/s3 page"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:storageClass",
+          "api": "{ storageClass: \"STANDARD\" | \"STANDARD_IA\" | \"ONEZONE_IA\" | \"INTELLIGENT_TIERING\" | \"GLACIER\" | \"GLACIER_IR\" | \"DEEP_ARCHIVE\" | \"REDUCED_REDUNDANCY\" | \"EXPRESS_ONEZONE\" | \"OUTPOSTS\" | \"SNOW\" }",
+          "what": "S3 storage class for uploaded objects; typed union with STANDARD as the usual default.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Typed union of S3 storage classes on the shared options object, usable with write() and writer().",
+          "worse": "Typed in bun-types (present by 1.2.3); not on the runtime/s3 docs page or release notes — verify behavior on non-AWS providers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3",
+          "tags": [
+            "s3",
+            "storageClass",
+            "STANDARD_IA",
+            "GLACIER"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "s3.d.ts: S3Options.storageClass union of 11 values (STANDARD, STANDARD_IA, ONEZONE_IA, INTELLIGENT_TIERING, GLACIER, GLACIER_IR, DEEP_ARCHIVE, REDUCED_REDUNDANCY, EXPRESS_ONEZONE, OUTPOSTS, SNOW)"
+            },
+            {
+              "type": "runtime",
+              "note": "Presign with storageClass: 'STANDARD_IA' adds x-amz-storage-class=STANDARD_IA query param; S3Client accepts the option"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:error-codes",
+          "api": "error.code: ERR_S3_MISSING_CREDENTIALS | ERR_S3_INVALID_METHOD | ERR_S3_INVALID_PATH | ERR_S3_INVALID_ENDPOINT | ERR_S3_INVALID_SIGNATURE | ERR_S3_INVALID_SESSION_TOKEN; S3Error",
+          "what": "Typed codes on Bun-thrown S3 errors; service errors are S3Error instances (name \"S3Error\") with the S3 code.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Predictable codes for missing credentials, bad endpoint/path/method/signature/session token; 1.5 fixes multipart 404 code.",
+          "worse": "1.5: hostless S3_ENDPOINT/AWS_ENDPOINT raises ERR_S3_INVALID_ENDPOINT; writer().end() rejects when the request cannot be signed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#error-codes",
+          "tags": [
+            "s3",
+            "errors",
+            "ERR_S3_MISSING_CREDENTIALS",
+            "S3Error"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#error-codes"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "1.5 changes: ERR_S3_INVALID_ENDPOINT for hostless env endpoint; multipart 404 error code fixed; writer().end() rejecting unsigned request fixed"
+            },
+            {
+              "type": "runtime",
+              "note": "Presign without credentials throws Error code ERR_S3_MISSING_CREDENTIALS; S3_ENDPOINT=http:// throws ERR_S3_INVALID_ENDPOINT"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:s3-protocol",
+          "api": "fetch(\"s3://bucket/key\", { s3: { ... } }); Bun.file(\"s3://bucket/key\"); Bun.write(\"s3://bucket/key\", data)",
+          "what": "`s3://bucket/key` URLs for fetch and Bun.file() (since 1.2) and Bun.write(); same code for local and S3 files.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Same code path locally and in production; fetch accepts an `s3` options object and standard headers such as range.",
+          "worse": "bun-types 1.5.0 declares the `s3` option on fetch only (not Bun.file, which works at runtime); requires credentials from env or options.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#s3-protocol",
+          "tags": [
+            "s3",
+            "s3://",
+            "fetch",
+            "Bun.file",
+            "protocol"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#s3-protocol"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.2",
+              "note": "1.2: Bun.file() and fetch() support the s3:// URL protocol for local-vs-S3 code"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.3.6",
+              "note": "1.3.6 Bun.Archive example: await Bun.write(\"s3://bucket/archive.tar.gz\", compressed)"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts: fetch options include s3?: Bun.S3Options; Bun.file overloads do not declare s3 (JSDoc says s3:// paths behave like S3File); bun-types 1.2.0 already has the Bun.file s3:// JSDoc"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.file('s3://my-bucket/foo/bar.txt', { s3: creds }) returns Blob with name 'my-bucket/foo/bar.txt'; localhost mock: Bun.write('s3://my-bucket/dir/child.txt', data) performs an S3 PUT and resolves bytes written"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "files",
+      "title": "S3File: reads, writes, multipart & metadata",
+      "when": "When reading, writing, slicing, streaming, listing, checking, statting or deleting objects: S3File, file(), write(), writer() multipart uploads, delete/unlink, exists, size, stat, list, text encoding.",
+      "entries": [
+        {
+          "id": "bun-s3:S3Client.file",
+          "api": "client.file(path: string, options?: S3Options): S3File; S3Client.file(path, options?); s3.file(path, options?)",
+          "what": "Create a lazy S3File reference to a bucket object; no network request until a method needing I/O is called.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Synchronous and cheap; accepts nested keys; per-file options override client defaults; returns a Blob-compatible S3File.",
+          "worse": "No existence/size check until use; credentials needed from env or options; uses the same options shape as static `file()`.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#working-with-s3-files",
+          "tags": [
+            "s3",
+            "file",
+            "S3File",
+            "lazy"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#working-with-s3-files"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: file(path: string, options?: S3Options): S3File; static file(path, options?): S3File"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.s3.file === 'function'; const f = Bun.s3.file('foo.json', creds); f instanceof Blob === true; name 'foo.json'"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:S3File",
+          "api": "s3file.text() / .json() / .bytes() / .arrayBuffer() / .stream() / .slice() / .write() / .writer() / .stat() / .exists() / .delete() / .unlink() / .presign()",
+          "what": "Lazy Blob subtype for an S3 object: read text/json/bytes/arrayBuffer/stream, write, presign, stat, delete.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Extends Blob (works with fetch/Response); text()/json()/bytes()/arrayBuffer() avoid duplicating data; ASCII skips transcoding.",
+          "worse": "`type` is empty unless a `type` option is set (client-level type option is not applied to S3File); `size` is NaN — use `stat()`.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#reading-files-from-s3",
+          "tags": [
+            "s3",
+            "S3File",
+            "Blob",
+            "read",
+            "text",
+            "json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#reading-files-from-s3"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#memory-optimization"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: interface S3File extends Blob with text/json/bytes/arrayBuffer/stream/slice/write/writer/stat/exists/delete/unlink/presign, readonly name?/bucket?"
+            },
+            {
+              "type": "runtime",
+              "note": "S3File methods present: slice, writer, stream, exists, write, presign, delete, unlink, stat, text, json, bytes, arrayBuffer; f.type === '' unless file type option passed (then 'application/json;charset=utf-8'); client-level type option gives f.type ''"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:S3File.slice",
+          "api": "s3file.slice(begin?, end?, contentType?): S3File; s3file.slice(begin?, contentType?); s3file.slice(contentType?)",
+          "what": "S3File for a byte range via HTTP Range headers; optional contentType; overloads allow `slice(begin, contentType)`.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Only downloads the requested bytes via Range; returns an S3File supporting all read methods and matches Blob.slice semantics.",
+          "worse": "Each read of a slice issues its own HTTP request; range support depends on the server/provider.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#partial-reads-with-slice",
+          "tags": [
+            "s3",
+            "slice",
+            "range",
+            "partial-read"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#partial-reads-with-slice"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: slice(begin?, end?, contentType?): S3File; slice(begin?, contentType?): S3File; slice(contentType?): S3File"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.s3.file('x', creds).slice === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:S3File.stream",
+          "api": "s3file.stream(chunkSize?: number): ReadableStream<Uint8Array>; s3file.readable",
+          "what": "Stream the object as a ReadableStream for chunk-by-chunk processing or piping into a Response.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "No full-file buffering in memory; downloads pause when 256 KiB is unread (backpressure, since 1.4.1); `readable` property available.",
+          "worse": "Each stream is a network download; the stream must be consumed or cancelled; chunkSize is optional and provider chunking still applies.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#reading-files-from-s3",
+          "tags": [
+            "s3",
+            "stream",
+            "ReadableStream",
+            "backpressure"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#reading-files-from-s3"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.4.1",
+              "note": "1.4.1: S3 downloads pause at 256 KiB unread to apply backpressure"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: stream(chunkSize?: number): ReadableStream<Uint8Array<ArrayBuffer>>; readonly readable"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof file.stream === 'function'; 'readable' in file === true"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:write",
+          "api": "client.write(path, data, options?): Promise<number>; s3file.write(data, options?); S3Client.write(path, data, options?); Bun.write(s3file, data)",
+          "what": "Upload string, Buffer, ArrayBuffer, Blob/File, Request/Response, BunFile/S3File or Archive; resolves bytes written.",
+          "replaces": [
+            "@aws-sdk/client-s3",
+            "@aws-sdk/lib-storage"
+          ],
+          "better": "One call for small or large data; accepts fetch Response bodies; merges client and per-call options; `Bun.write(s3file, data)` interop.",
+          "worse": "Simple uploads pass the data whole; for streaming large files use `writer()`; static calls need credentials in options.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#writing-uploading-files-to-s3",
+          "tags": [
+            "s3",
+            "write",
+            "upload",
+            "S3Client.write",
+            "Bun.write"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#writing-uploading-files-to-s3"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: instance/static write(path, data, options?): Promise<number>; S3File.write(data, options?): Promise<number>; data unions include string, ArrayBufferView, ArrayBuffer, Request, Response, BunFile, S3File, Blob, File, Archive"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.s3.write === 'function'; typeof Bun.s3.file('x', creds).write === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:writer",
+          "api": "const writer = s3file.writer({ partSize, queueSize, retry, type, ... }); writer.write(chunk); await writer.flush(); await writer.end()",
+          "what": "Multipart streaming writer: write/flush/end/stat; partSize 5 MiB default (min 5), queueSize 5, retry 3.",
+          "replaces": [
+            "@aws-sdk/lib-storage",
+            "@aws-sdk/client-s3"
+          ],
+          "better": "1.5 uses less memory for large parts (600 MiB in 100 MiB parts adds 166 MiB vs 329 MiB); retries failed parts.",
+          "worse": "`highWaterMark` is deprecated; multipart requires parts of at least 5 MiB; writer() takes S3Options including partSize/queueSize/retry.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#working-with-large-files-streams",
+          "tags": [
+            "s3",
+            "writer",
+            "multipart",
+            "upload",
+            "stream",
+            "NetworkSink"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#working-with-large-files-streams"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#also-new",
+              "note": "1.5: multipart uploads with large parts use less memory: 600 MiB in 100 MiB parts adds 166 MiB vs 329 MiB (#49281)"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/release-notes/bun-v1.5.0",
+              "note": "1.5 fixes: 404 error code on multipart start; writer().end() rejecting unsigned request"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: S3File.writer(options?: S3Options): NetworkSink; NetworkSink extends FileSink { write, flush, end, stat }; partSize min 5 MiB default 5 MiB max 5120 MiB; queueSize default 5 max 255; retry default 3 max 255"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof file.writer === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:delete",
+          "api": "client.delete(path, options?): Promise<void>; client.unlink(path, options?); s3file.delete(); s3file.unlink(); S3Client.delete/unlink(path, options?)",
+          "what": "Delete an S3 object; `unlink` is an alias for `delete` on S3File and S3Client (instance and static).",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Matches Bun.file/fs naming with both `delete` and `unlink`; types declare `Promise<void>`.",
+          "worse": "No batch multi-key delete method; errors reject the promise with an S3 error code.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#deleting-files-from-s3",
+          "tags": [
+            "s3",
+            "delete",
+            "unlink",
+            "remove"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#deleting-files-from-s3"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#s3client-prototype-delete"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: unlink: S3File['delete']; S3Client.delete/unlink(path, options?): Promise<void>; static variants"
+            },
+            {
+              "type": "runtime",
+              "note": "local mock: S3File delete/unlink, client instance and static delete/unlink send DELETE; bun-types 1.5.0 declares Promise<void> while Bun 1.5.0 runtime resolves true"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:exists",
+          "api": "await s3file.exists(): Promise<boolean>; await client.exists(path, options?); S3Client.exists(path, options?)",
+          "what": "Check whether an object exists using an HTTP HEAD request without downloading it; returns a boolean.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Cheap HEAD check; available on S3File, client instance and static method; works with per-call credentials/options.",
+          "worse": "Returns no metadata — use `stat()` for size/etag/type; still makes a network round trip per call.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#s3client-exists-static",
+          "tags": [
+            "s3",
+            "exists",
+            "HEAD",
+            "check"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#s3client-exists-static"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: S3File.exists(): Promise<boolean>; S3Client.exists(path, options?): Promise<boolean>; static exists(path, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof file.exists === 'function'; typeof Bun.s3.exists === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:size",
+          "api": "await client.size(path, options?): Promise<number>; S3Client.size(path, options?)",
+          "what": "Object size in bytes via HTTP HEAD; available on client instance and as a static method.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "No download needed; returns `Promise<number>` directly.",
+          "worse": "Only returns size; use `stat()` for etag/lastModified/type; S3File has no usable `size` property (reads NaN).",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#s3client-size-static",
+          "tags": [
+            "s3",
+            "size",
+            "HEAD",
+            "metadata"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#s3client-size-static"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: S3Client.size(path, options?): Promise<number>; static size(path, options?): Promise<number>"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.S3Client.prototype.size and S3Client.size are functions"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:stat",
+          "api": "await s3file.stat(): Promise<S3Stats>; await client.stat(path, options?); S3Client.stat(path, options?); S3Stats = { size, lastModified, etag, type }",
+          "what": "Object metadata `{ size, lastModified: Date, etag, type }`; replaces deprecated `S3File.size`.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "One HEAD request returns etag, lastModified Date, size and type; available on S3File, client instance and static method.",
+          "worse": "Returns only size/lastModified/etag/type — no custom metadata headers or storage class exposed; S3File.stat() takes no options.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#s3client-stat-static",
+          "tags": [
+            "s3",
+            "stat",
+            "S3Stats",
+            "etag",
+            "lastModified"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#s3client-stat-static"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: interface S3Stats { size: number; lastModified: Date; etag: string; type: string }; S3File.stat(): Promise<S3Stats>; S3Client.stat(path, options?); static stat(path, options?)"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.S3Client.prototype.stat and S3Client.stat are functions"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:list",
+          "api": "await client.list({ prefix, delimiter, maxKeys, startAfter, continuationToken, encodingType, fetchOwner }?, options?); S3Client.list(input?, options?); input may be null",
+          "what": "List objects (ListObjectsV2, up to 1000 per page) with prefix/delimiter/pagination; returns raw S3 response fields.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Added in 1.2.9; supports prefix filtering, delimiter commonPrefixes, continuationToken/startAfter pagination and fetchOwner.",
+          "worse": "Not auto-paginated — check `isTruncated` and `nextContinuationToken`; returns raw `contents`, not S3File objects.",
+          "since": "1.2.9",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#s3client-list-static",
+          "tags": [
+            "s3",
+            "list",
+            "ListObjectsV2",
+            "pagination",
+            "prefix"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#s3client-list-static"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.2.9",
+              "note": "1.2.9 added ListObjectsV2 support via S3Client.list"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: interface S3ListObjectsOptions { prefix, delimiter, maxKeys, startAfter, continuationToken, encodingType, fetchOwner, ... }; interface S3ListObjectsResponse; S3Client.list(input?, Pick<S3Options, creds|region|bucket|endpoint>?)"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.S3Client.prototype.list and S3Client.list are functions"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:encoding",
+          "api": "s3file.text() / s3file.json() encoding behavior (UTF-8, UTF-16 BOM detection, BOM stripping)",
+          "what": "text()/json(): UTF-8; decodes UTF-16 BOM natively; strips UTF-8 BOM; invalid UTF-8→U+FFFD; no UTF-32.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Handles UTF-16 BOM without manual transcoding; strips UTF-8 BOM; invalid UTF-8 becomes U+FFFD instead of throwing.",
+          "worse": "UTF-32 is not supported; unpaired UTF-16 surrogates pass through to JavaScriptCore as-is; no explicit encoding parameter on text()/json().",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#utf-8-utf-16-and-bom-byte-order-mark",
+          "tags": [
+            "s3",
+            "text",
+            "encoding",
+            "UTF-16",
+            "BOM"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#utf-8-utf-16-and-bom-byte-order-mark"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:S3File.size",
+          "api": "s3file.size (deprecated; reads NaN)",
+          "what": "Deprecated: S3File size is unavailable synchronously and reads as `NaN`; use `await s3file.stat()`.",
+          "replaces": [],
+          "better": "No benefit; `stat()` returns size together with etag, lastModified and type.",
+          "worse": "Reads as NaN because size needs a network request; documented as deprecated; no Promise<number> alternative property.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#s3file",
+          "tags": [
+            "s3",
+            "size",
+            "deprecated",
+            "S3File"
+          ],
+          "status": "deprecated",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#s3file",
+              "note": "S3File type reference shows size: NaN with @deprecated Use stat() instead"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: commented-out size: Promise<number> with TODO; Blob.size remains inherited"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.s3.file('foo.json', creds).size evaluates to NaN"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "presign",
+      "title": "Presigned URLs & Response redirects",
+      "when": "When generating presigned GET/PUT/DELETE/HEAD/POST URLs, controlling expiry, ACL, response content type/disposition, or redirecting clients to S3 with new Response(s3file).",
+      "entries": [
+        {
+          "id": "bun-s3:presign",
+          "api": "s3file.presign({ expiresIn?, method?, acl?, type?, contentDisposition? }): string; client.presign(path, options?): string; S3Client.presign(path, options?): string",
+          "what": "Synchronous presigned URL (no network call); defaults GET, 86400 s (24 h) expiry; on file, client and static.",
+          "replaces": [
+            "@aws-sdk/s3-request-presigner",
+            "@aws-sdk/client-s3"
+          ],
+          "better": "No round trip; supports GET/POST/PUT/DELETE/HEAD, custom expiry, ACLs, response-content-type and response-content-disposition (1.3.7).",
+          "worse": "Plain URL string with embedded credentials/signature — keep expiry short; `type`/`contentDisposition` become response-* query params.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#presigning-urls",
+          "tags": [
+            "s3",
+            "presign",
+            "presigned-url",
+            "upload",
+            "download"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#presigning-urls"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.3.7",
+              "note": "1.3.7 added contentDisposition and type to presign options and fixed query sorting"
+            },
+            {
+              "type": "types",
+              "note": "s3.d.ts: S3FilePresignOptions extends S3Options with expiresIn?: number, method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD'; S3Client.presign(path, options?): string; static presign"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.s3.presign('dir/hello.txt', creds) gives https://s3.us-east-1.amazonaws.com/my-bucket/dir/hello.txt?X-Amz-Expires=86400; type/contentDisposition add response-content-type/response-content-disposition, acl adds X-Amz-Acl, storageClass adds x-amz-storage-class, requestPayer adds x-amz-request-payer; method PUT changes the signature only"
+            }
+          ]
+        },
+        {
+          "id": "bun-s3:Response",
+          "api": "new Response(s3file) → 302 redirect with location header set to the presigned URL",
+          "what": "`new Response(s3file)` returns a 302 redirect to its presigned URL instead of downloading the object on the server.",
+          "replaces": [
+            "@aws-sdk/client-s3"
+          ],
+          "better": "Saves server memory, time and bandwidth for downloads; ideal return value from Bun.serve handlers; no explicit presign call needed.",
+          "worse": "Status is 302 with no body; targets downloads (GET presigned URL), not uploads; client must follow redirects.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/s3#new-response-s3file",
+          "tags": [
+            "s3",
+            "Response",
+            "redirect",
+            "302",
+            "presign"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/s3#new-response-s3file"
+            },
+            {
+              "type": "runtime",
+              "note": "new Response(Bun.s3.file('dir/hello.txt', creds)) has status 302 and location header https://s3.us-east-1.amazonaws.com/my-bucket/dir/hello.txt?..."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

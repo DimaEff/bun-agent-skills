@@ -1,0 +1,19 @@
+{
+  "name": "bun-agent-skills",
+  "owner": {
+    "name": "bun-agent-skills"
+  },
+  "plugins": [
+    {
+      "name": "bun-agent-skills",
+      "source": "./",
+      "version": "1.5.0",
+      "description": "Compact Bun-native agent skills (mirrors the Bun minor line).",
+      "keywords": [
+        "bun",
+        "agent-skills",
+        "skills"
+      ]
+    }
+  ]
+}

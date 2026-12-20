@@ -1,0 +1,450 @@
+{
+  "skill": "bun-ffi",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 50,
+    "confirmed": 46,
+    "fixed": 4,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-ffi:dlopen",
+      "verdict": "fixed",
+      "notes": "FIXED worse/evidence: after lib.close(), calling a Library symbol segfaults in Bun 1.5.0-canary.1 (SIGSEGV, exit 139), not TypeError as raw evidence claimed; reproduced for direct call, destructured {symbols,close}, and linkSymbols-derived libraries. Calls before close work (add(10,20)=30, greet('bun')='hello bun'); spent-limit risk moved into worse. docsUrl anchor live.",
+      "corrected": {
+        "id": "bun-ffi:dlopen",
+        "api": "dlopen(name: string | BunFile | URL, symbols: Record<string, FFIFunction>): Library<Fns>",
+        "what": "Load a native shared library and bind C symbols as typed JS functions; returns { symbols, close }.",
+        "replaces": [
+          "ffi-napi",
+          "koffi",
+          "ref-napi"
+        ],
+        "better": "JavaScriptCore implements FFI natively; hot call sites compile to direct native calls; docs claim 2-6x faster than Node FFI via Node-API.",
+        "worse": "Experimental, memory unmanaged; calling a Library symbol after close() segfaults in 1.5 (no catchable error); C ABI/pointer rules apply.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/ffi#dlopen-usage-bun-ffi",
+        "tags": [
+          "ffi",
+          "dlopen",
+          "native",
+          "library",
+          "experimental"
+        ],
+        "status": "experimental",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/ffi#dlopen-usage-bun-ffi"
+          },
+          {
+            "type": "types",
+            "note": "bun-types 1.5.0 ffi.d.ts: dlopen(name: string | BunFile | URL, symbols): Library<Fns>"
+          },
+          {
+            "type": "runtime",
+            "note": "bun -e: dlopen('./libadd.dylib',{add:{args:['i32','i32'],returns:'i32'}}).symbols.add(10,20) === 30; greet('bun') === 'hello bun'; after lib.close(), calling lib.symbols.add(1,2) panics: Segmentation fault (exit 139), not a catchable TypeError"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-ffi:linkSymbols",
+      "verdict": "confirmed",
+      "notes": "Verified linkSymbols binds ptr to callable (plus(4,5)=9); missing ptr throws 'Symbol \"x\" is missing a \"ptr\" field...'; buffer_length descriptor accepted in linkSymbols; types match; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:CFunction",
+      "verdict": "fixed",
+      "notes": "FIXED evidence: raw claimed .call(6,7) === 13, but .call is Function.prototype.call (thisArg=6, one arg) and returns 7; direct cf(6,7) === 13 and cf.apply(null,[6,7]) === 13; works with and without new; typeof function, .ptr === addPtr, .close() works; docsUrl anchor live.",
+      "corrected": {
+        "id": "bun-ffi:CFunction",
+        "api": "new CFunction({ args, returns, ptr }): Function & { close(): void }",
+        "what": "Callable JS wrapper for a C function pointer (e.g. from N-API); exposes .ptr and .close().",
+        "replaces": [],
+        "better": "Call raw function pointers with the same native JIT path as dlopen; .ptr passes the callback pointer to C; .close() frees it.",
+        "worse": "Experimental; invalid or mismatched ptr can crash; must close() when done; async JS functions are not supported.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/runtime/ffi#function-pointers",
+        "tags": [
+          "ffi",
+          "CFunction",
+          "function-pointer",
+          "native",
+          "experimental"
+        ],
+        "status": "experimental",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/runtime/ffi#function-pointers"
+          },
+          {
+            "type": "types",
+            "note": "bun-types 1.5.0 ffi.d.ts: CFunction(fn: FFIFunction & { ptr }): CallableFunction & { close(): void }"
+          },
+          {
+            "type": "runtime",
+            "note": "bun -e: new CFunction({args:['i32','i32'],returns:'i32',ptr}) is callable: cf(6,7) === 13, cf.apply(null,[6,7]) === 13, Cf without new also works; typeof cf === 'function'; cf.ptr === ptr; cf.close() present; cf.call(6,7) === 7 because Function.prototype.call sets this=6 (raw evidence was wrong)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-ffi:FFIType",
+      "verdict": "confirmed",
+      "notes": "Verified enum values i32=5, cstring=14, buffer=20, buffer_length=21; docs/type alias strings match; runtime throws TypeError when napi_env is used in dlopen/JSCallback/CFunction (viewSource does not throw); docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:buffer_length",
+      "verdict": "confirmed",
+      "notes": "Verified dlopen buflen with args ['buffer','buffer_length'] called as buflen(buf,buf) => 5n; same descriptor in cc(), viewSource and JSCallback throws ERR_INVALID_ARG_TYPE; returns:'buffer_length' throws 'buffer_length is an argument-only type; it cannot be a return type'; since 1.4.0 per v1.4 blog; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:CString",
+      "verdict": "confirmed",
+      "notes": "Verified new CString(ptr(Buffer)) reads NUL-terminated string as primitive 'hi'; callable form works too; .ptr and .byteLength are undefined; types CStringContract matches; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:ptr",
+      "verdict": "confirmed",
+      "notes": "Verified typeof ptr(new Uint8Array(8)) === 'number' (non-zero); types branded Pointer; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:read",
+      "verdict": "confirmed",
+      "notes": "Verified Object.keys(read).length === 12; read.u8(ptr(Buffer.from([42]))) === 42; read.u64 returns bigint; passing a Uint8Array directly to read.u64 throws TypeError 'Expected a pointer'; types match; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:toArrayBuffer",
+      "verdict": "confirmed",
+      "notes": "Verified toArrayBuffer(ptr(buf),0,4) returns ArrayBuffer byteLength 4; docs show optional C deallocator pointer args (4th/5th), and JS functions are rejected ('Expected callback to be a C pointer'); types declare 3 args; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:toBuffer",
+      "verdict": "confirmed",
+      "notes": "Verified toBuffer(ptr(buf),0,4) returns Buffer length 4; docs show optional C deallocator pointer args (JS functions rejected); types declare 3 args; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:JSCallback",
+      "verdict": "confirmed",
+      "notes": "Verified new JSCallback(fn,{args:['i32'],returns:'bool'}) has numeric ptr, threadsafe false; close() sets ptr null; C calls callback (call_cb returned 42); types match; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:JSCallback-threadsafe",
+      "verdict": "confirmed",
+      "notes": "Verified new JSCallback(fn,{...,threadsafe:true}).threadsafe === true; docs describe async cross-thread hop and unspecified return value; types include threadsafe?: boolean (already in bun-types 1.4.0, so pre-1.5); docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:viewSource",
+      "verdict": "confirmed",
+      "notes": "Verified viewSource({add:{...}}) returns string[] (generated C, length 1) and viewSource(callbackDef,true) returns string; buffer_length descriptor throws ERR_INVALID_ARG_TYPE; napi_env does not throw in viewSource; types match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:suffix",
+      "verdict": "confirmed",
+      "notes": "Verified suffix === 'dylib' on macOS arm64; types const string; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:cc",
+      "verdict": "confirmed",
+      "notes": "Verified cc({source:'./add.c',...}) compiles and add(2,3)=5; BunFile and file URL sources work; inline C string is treated as a path (TCC 'file ... not found'); cstring arg rejects JS string ('a JavaScript string is not valid here... or pass a pointer/TypedArray') but works with ptr(Buffer); buffer_length rejected; docs mark experimental/TinyCC; since 1.2.0 per v1.2 blog; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:--no-ffi-cc",
+      "verdict": "confirmed",
+      "notes": "Verified bun --no-ffi-cc: cc() throws ERR_FFI_CC_DISABLED, dlopen still works; Worker inherits flag and can set execArgv ['--no-ffi-cc']; docs confirm --compile-exec-argv baking; v1.5 blog #40837; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:Node-API",
+      "verdict": "confirmed",
+      "notes": "Built addon.node with clang against /opt/homebrew/include/node; require('./addon.node') and createRequire() load it (add(2,3)=5); static import and dynamic import('./addon.node') both throw TypeError 'To load Node-API modules, use require() or process.dlopen instead of import.' (also with --loader .node:napi); docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:process.dlopen",
+      "verdict": "confirmed",
+      "notes": "Verified typeof process.dlopen === 'function', length 1; process.dlopen({exports:{}}, './addon.node') populates exports.add(5,6)=11; file URL pathname works; with --no-addons throws ERR_DLOPEN_DISABLED; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:libuv-functions",
+      "verdict": "confirmed",
+      "notes": "Docs node-api#libuv-functions list matches (loop/handles/requests/threads/errors/system; other funcs crash with message, issue #18546); v1.5 blog confirms 47 more libuv functions on Linux/macOS (uv_async_*, uv_timer_*, uv_queue_work) and Windows gets same subset; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:--no-addons",
+      "verdict": "confirmed",
+      "notes": "Verified bun --no-addons: process.dlopen throws ERR_DLOPEN_DISABLED and cc() throws ERR_FFI_CC_DISABLED; dlopen still works; Worker inherits flag and can set execArgv ['--no-addons']; docs/code-generation confirm; since 1.3.0 per v1.3 blog; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:napi-loader",
+      "verdict": "confirmed",
+      "notes": "Verified bun build load.ts --target=bun emits load.js with __require('./addon-f7r39nep.node') plus .node asset, and running it calls addon.add(7,8)=15; --loader .node:napi accepted (same output); types Loader includes 'napi'; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-serialize",
+      "verdict": "confirmed",
+      "notes": "Verified serialize({a:1}) returns SharedArrayBuffer; {binaryType:'nodebuffer'} returns Buffer; {binaryType:'arraybuffer'} also returned SharedArrayBuffer (matches bun-types overload); docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-deserialize",
+      "verdict": "confirmed",
+      "notes": "Verified deserialize(serialize({a:1,b:[2]})) round-trips; Buffer input works; types match; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-heapStats",
+      "verdict": "confirmed",
+      "notes": "Verified returned keys include heapSize, heapCapacity, objectCount, objectTypeCounts, extraMemorySize, protectedObjectCount, protectedObjectTypeCounts, globalObjectCount, protectedGlobalObjectCount, mimalloc; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-heapSize",
+      "verdict": "confirmed",
+      "notes": "Verified heapSize() returns number; jsc.d.ts JSDoc documents survivors of last GC plus extra memory; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-memoryUsage",
+      "verdict": "confirmed",
+      "notes": "Verified Object.keys(memoryUsage()) === ['current','peak','currentCommit','peakCommit','pageFaults']; types match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-fullGC",
+      "verdict": "confirmed",
+      "notes": "Verified typeof fullGC() === 'number'; jsc.d.ts documents full GC with deferred sweep and WeakRef caveat; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-gcAndSweep",
+      "verdict": "confirmed",
+      "notes": "Verified typeof gcAndSweep() === 'number'; jsc.d.ts documents full GC + synchronous sweep; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-edenGC",
+      "verdict": "confirmed",
+      "notes": "Verified typeof edenGC() === 'number'; jsc.d.ts documents young-generation collection; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-releaseWeakRefs",
+      "verdict": "confirmed",
+      "notes": "Verified WeakRef target still alive after fullGC before releaseWeakRefs (true) and collected after releaseWeakRefs()+fullGC() (false); jsc.d.ts matches; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-getRandomSeed",
+      "verdict": "confirmed",
+      "notes": "Verified typeof getRandomSeed() === 'number'; types match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-setRandomSeed",
+      "verdict": "confirmed",
+      "notes": "Verified setRandomSeed(42) gives a reproducible Math.random() sequence; types match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-jscDescribe",
+      "verdict": "confirmed",
+      "notes": "Verified jscDescribe(1) === 'Int32: 1' and jscDescribe({a:1}) includes 'Object: 0x... Structure ...'; legacy describe alias exists at runtime only; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-jscDescribeArray",
+      "verdict": "confirmed",
+      "notes": "Verified jscDescribeArray([1,2]) returns '<Butterfly: ...; public length: 2; vector length: 2>'; legacy describeArray alias exists at runtime only; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-isRope",
+      "verdict": "confirmed",
+      "notes": "Verified rope string returns true before flattening, false after charCodeAt, and isRope(123) === false; types match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-callerSourceOrigin",
+      "verdict": "confirmed",
+      "notes": "Verified callerSourceOrigin() returns a file URL string (eval URL) and Promise.resolve().then(callerSourceOrigin) yields null per JSDoc no-JS-caller case; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-estimateShallowMemoryUsageOf",
+      "verdict": "confirmed",
+      "notes": "Verified estimateShallowMemoryUsageOf({a:1}) === 32 and primitive returns 0; jsc.d.ts caveats match; docsUrl anchor live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-bytecodeOrderStats",
+      "verdict": "fixed",
+      "notes": "FIXED since/what/evidence: bytecodeOrderStats() is new in 1.5.0 — absent from bun-types 1.4.0, present in 1.5.0, and tied to --bytecode-order introduced in the Bun 1.5 blog (#42002). Runtime returns null in normal processes; types/JSDoc match; docsUrl live.",
+      "corrected": {
+        "id": "bun-ffi:jsc-bytecodeOrderStats",
+        "api": "bytecodeOrderStats(): BytecodeOrderStats | null",
+        "what": "Bun 1.5 --bytecode-order executable stats: hot/unknown/cold function counts per thread; null otherwise.",
+        "replaces": [],
+        "better": "Verify bytecode ordering effectiveness: exposes hot/unknown/cold function and byte counts plus region sizes per thread.",
+        "worse": "Returns null in any normal process; counts are per thread (Workers separate) and reloaded functions count again.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/reference/bun/jsc/bytecodeOrderStats",
+        "tags": [
+          "jsc",
+          "bytecodeOrderStats",
+          "bytecode",
+          "compile",
+          "startup"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/reference/bun/jsc/bytecodeOrderStats"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5"
+          },
+          {
+            "type": "types",
+            "note": "bun-types 1.5.0 jsc.d.ts: bytecodeOrderStats(): BytecodeOrderStats | null (absent in bun-types 1.4.0)"
+          },
+          {
+            "type": "runtime",
+            "note": "bun -e: bytecodeOrderStats() === null outside a --bytecode-order executable"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-ffi:jsc-totalCompileTime",
+      "verdict": "confirmed",
+      "notes": "Verified totalCompileTime() === 0 without env var and 1.6997... with BUN_JSC_reportTotalCompileTimes=1; types/JSDoc match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-noFTL",
+      "verdict": "confirmed",
+      "notes": "Verified noFTL(fn) returns undefined and fn remains callable; jsc.d.ts documents FTL opt-out; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-noOSRExitFuzzing",
+      "verdict": "confirmed",
+      "notes": "Verified noOSRExitFuzzing(fn) returns undefined; jsc.d.ts documents BUN_JSC_useOSRExitFuzz=1 requirement; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-optimizeNextInvocation",
+      "verdict": "confirmed",
+      "notes": "Verified optimizeNextInvocation(fn) returns undefined; jsc.d.ts documents next-call DFG optimization; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-numberOfDFGCompiles",
+      "verdict": "confirmed",
+      "notes": "Verified numberOfDFGCompiles(fn) === 0 before hot calls and 1 after 100k calls; jsc.d.ts documents 1000000 when JIT disabled; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-reoptimizationRetryCount",
+      "verdict": "confirmed",
+      "notes": "Verified typeof reoptimizationRetryCount(fn) === 'number'; types/JSDoc match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-drainMicrotasks",
+      "verdict": "confirmed",
+      "notes": "Verified a pending Promise.resolve().then microtask ran synchronously after drainMicrotasks(); jsc.d.ts documents promise/queueMicrotask/nextTick; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-setTimeZone",
+      "verdict": "fixed",
+      "notes": "FIXED evidence: setTimeZone('UTC') returns 'Etc/UTC' (Intl reports 'UTC'); setTimeZone('America/New_York') returns 'America/New_York'; runtime keys include untyped setTimezone. What/better/worse (normalized string returned) remain accurate; docsUrl live.",
+      "corrected": {
+        "id": "bun-ffi:jsc-setTimeZone",
+        "api": "setTimeZone(timeZone: string): string",
+        "what": "Set the time zone used by Intl, Date and other date/time APIs; returns the normalized time zone string.",
+        "replaces": [],
+        "better": "Change process time zone at runtime without restarting or setting TZ; returns normalized identifier.",
+        "worse": "Global process-wide change affecting all code; TZ env alternative must be set before startup; runtime also has untyped setTimezone alias.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/reference/bun/jsc/setTimeZone",
+        "tags": [
+          "jsc",
+          "setTimeZone",
+          "timezone",
+          "Intl",
+          "Date"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/reference/bun/jsc/setTimeZone"
+          },
+          {
+            "type": "types",
+            "note": "bun-types 1.5.0 jsc.d.ts: setTimeZone(timeZone: string): string"
+          },
+          {
+            "type": "runtime",
+            "note": "bun -e: setTimeZone('UTC') returns 'Etc/UTC' (not 'UTC') and Intl.DateTimeFormat().resolvedOptions().timeZone is 'UTC'; setTimeZone('America/New_York') returns 'America/New_York'; runtime keys also include setTimezone"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-ffi:jsc-profile",
+      "verdict": "confirmed",
+      "notes": "Verified profile(sync fn) returns object with keys functions/bytecodes/stackTraces; await profile(async fn) resolves a SamplingProfile; types match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-startSamplingProfiler",
+      "verdict": "confirmed",
+      "notes": "Verified startSamplingProfiler('/tmp/jscprof-test',1000) returns undefined and writes SamplingProfile.*.txt at process exit; types/default interval match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-startRemoteDebugger",
+      "verdict": "confirmed",
+      "notes": "Verified invalid port throws RangeError 'port must be between 0 and 65535' and binding a valid port on macOS threw 'Failed to start server ... Is port already in use?', matching the docs caveat that it may not be supported on macOS; types match; docsUrl live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-ffi:jsc-getProtectedObjects",
+      "verdict": "confirmed",
+      "notes": "Verified Array.isArray(getProtectedObjects()) === true; types/JSDoc match; docsUrl live.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "Duplication: native addons — bun-ffi entries Node-API, process.dlopen, libuv-functions, --no-addons and napi-loader overlap raw bun-node-compatibility.json entries (Node-API addons, libuv functions, --no-addons, 1.5 libuv functions, bun --no-addons check). SCHEMA #7 gives N-API/napi loader/.node/process.dlopen to bun-ffi; keep canonical entries here and have bun-node-compatibility point here (or explicitly assign one owner).",
+    "Related link: bun-ffi marks bun-node-compatibility as `requires` with why 'Native addon loading, N-API/libuv coverage, and Node compatibility status', but bun:ffi does not require that skill and the native-addon coverage is in this skill's own native-addons reference; change to `see-also` or reword to point at Node compatibility status only.",
+    "Guidance: add a rule never to call a Library symbol after close() (it segfaults the process in 1.5, corrected in bun-ffi:dlopen); current guidance only says to call close().",
+    "Docs contradictions (notes currently accurate, keep them): bundler/loaders#napi implies direct import of .node works, but runtime throws TypeError for static/dynamic import; node-api docs use require()/process.dlopen. cc({source}) takes a path/BunFile/URL, not inline C; cc cstring args reject JS strings while dlopen accepts them. bun:embed does not exist; legacy Bun.FFI and bun:ffi native/default exports exist undocumented. Local bun --revision is 1.5.0-canary.1+2af5bdfce while --version is 1.5.0; keep that caveat note."
+  ]
+}

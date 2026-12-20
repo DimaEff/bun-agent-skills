@@ -1,0 +1,390 @@
+{
+  "bun-code": {
+    "dropEntries": ["bun-code:Bun.ArrayBufferSink", "bun-code:Bun.hash"],
+    "moveEntries": {
+      "bun-code:Bun.semver.satisfies": "runtime",
+      "bun-code:Bun.semver.order": "runtime"
+    },
+    "patchReferences": {
+      "runtime": {
+        "title": "Runtime identity, timers, memory, semver & module helpers",
+        "when": "Use for Bun.version/revision/argv/env, sleep and timing, UUIDs, semver compare, peek, GC, heap snapshots, import.meta, process/Buffer, module resolution, and stream-to helpers."
+      },
+      "text": {
+        "title": "Colors, terminal text & inspection",
+        "when": "Use for Bun.color, ANSI flags, stringWidth/stripANSI/sliceAnsi/wrapAnsi, escapeHTML, inspect/table, and deepEquals/deepMatch."
+      }
+    },
+    "removeRelated": ["bun-shell", "bun-crypto"],
+    "patchRelated": {
+      "bun-config": {
+        "kind": "requires",
+        "why": "bunfig.toml, `.env` loading precedence and `--env-file` behavior behind `Bun.env` and `import.meta.env`."
+      }
+    },
+    "appendRelated": [
+      {
+        "skill": "bun-http",
+        "kind": "see-also",
+        "why": "`Bun.serve`, `BunRequest` and HTTP handlers live in bun-http."
+      },
+      {
+        "skill": "bun-build",
+        "kind": "see-also",
+        "why": "`Bun.build` bundler API and bundling options live in bun-build."
+      }
+    ]
+  },
+  "bun-config": {
+    "patchReferences": {
+      "env": {
+        "when": "Use for `.env` precedence and syntax, `--env-file`/`--no-env-file`, NODE_ENV behavior, color/telemetry/tls/network env vars, `BUN_RUNTIME_TRANSPILER_CACHE_PATH`, and PORT knobs."
+      }
+    }
+  },
+  "bun-crypto": {
+    "patchRelated": {
+      "bun-config": {
+        "kind": "see-also",
+        "why": "Sourcing CSRF secrets and application keys from `.env` and bunfig environment variables."
+      }
+    }
+  },
+  "bun-ffi": {
+    "overrideEntries": {
+      "bun-ffi:--no-addons": {
+        "what": "Disable addons: process.dlopen() fails with ERR_DLOPEN_DISABLED, cc() disabled, the node-addons export condition is off; Worker execArgv can set it."
+      }
+    },
+    "patchRelated": {
+      "bun-node-compatibility": {
+        "kind": "see-also",
+        "why": "Node compatibility status and migration checks for native addons and Node-API modules."
+      }
+    },
+    "meta": {
+      "guidance": [
+        "bun:ffi is experimental; prefer Node-API .node addons for production native code.",
+        "Use dlopen for shared libraries and linkSymbols/CFunction for raw function pointers; always call close() on Library and JSCallback, and never call a Library symbol after close() (it segfaults in 1.5).",
+        "Declare C types precisely with FFIType strings; buffer_length only works with dlopen/linkSymbols/CFunction args, not cc(), viewSource or JSCallback.",
+        "`cstring` args accept JS strings in dlopen and returns are copied to JS strings; C memory is unmanaged, so free it or register a deallocator.",
+        "Use cc() with a C source file path; disable runtime compilation in untrusted environments with --no-ffi-cc or --no-addons (neither blocks dlopen/linkSymbols/CFunction).",
+        "Load .node addons with require() or process.dlopen; ESM import of .node throws in Bun 1.5 despite a docs example showing it.",
+        "bun:jsc values are engine-specific diagnostics; the serialize format is JSC-only and heapStats() counts need fullGC() before comparisons."
+      ]
+    }
+  },
+  "bun-redis": {
+    "patchRelated": {
+      "bun-config": {
+        "kind": "see-also",
+        "why": "Sourcing `REDIS_URL`/`VALKEY_URL` from `.env` and bunfig environment variables."
+      }
+    },
+    "meta": {
+      "guidance": [
+        "Use `import { redis } from \"bun\"` or `new RedisClient(url, options)`; defaults read `REDIS_URL`, then `VALKEY_URL`, then localhost:6379 (empty values ignored).",
+        "Server must be Redis/Valkey 7.2+; Redis Sentinel and Cluster are unsupported — check https://bun.sh/docs/runtime/redis#limitations-and-future-plans before designing around them.",
+        "Pass `{ buffer: true }` as the last argument (Bun 1.5) for binary values instead of deprecated `getBuffer()`; `dump()` returns raw bytes as a Buffer, or null if the key is missing.",
+        "Subscribe on a dedicated connection from `await client.duplicate()`; a subscribed client may only call subscribe/unsubscribe/psubscribe/punsubscribe/pubsub/ping.",
+        "Await commands together with `Promise.all` to use automatic pipelining; `MULTI`/`EXEC`/`WATCH` only work through raw `send()` and there is no `pipeline()` method.",
+        "Tune `connectionTimeout` (10000 ms default), `maxRetries` (20 default) and `enableOfflineQueue`; lower `maxRetries` so queued commands do not wait up to ~4 minutes for a dead server.",
+        "Catch typed codes (`ERR_REDIS_SERVER_ERROR`, `ERR_REDIS_AUTHENTICATION_FAILED`, `ERR_REDIS_CONNECTION_TIMEOUT`, etc.); in 1.5 connection errors report the real cause and `error.cause` is the last attempt."
+      ]
+    }
+  },
+  "bun-s3": {
+    "patchRelated": {
+      "bun-file-io": { "kind": "see-also" },
+      "bun-config": { "kind": "see-also" }
+    }
+  },
+  "bun-net": {
+    "patchRelated": {
+      "bun-file-io": { "kind": "see-also" }
+    }
+  },
+  "bun-web-apis": {
+    "dropEntries": ["bun-web-apis:MessageChannel"],
+    "patchRelated": {
+      "bun-net": { "kind": "see-also" },
+      "bun-file-io": { "kind": "see-also" }
+    },
+    "meta": {
+      "guidance": [
+        "Server-side web globals, not a DOM: `self === globalThis` and `global` exist; `window`, `document`, `localStorage` and other browser-only APIs are absent.",
+        "Network/worker/crypto details live in `bun-net` (fetch, WebSocket, CompressionStream), `bun-crypto` (SubtleCrypto, Bun.password) and `bun-workers` (Worker, MessageChannel/BroadcastChannel, shared memory).",
+        "Streams: prefer `for await` and `.text()`/`.bytes()`/`.json()`/`.blob()`; use `type: \"direct\"` streams or async-generator `Response` bodies for high throughput.",
+        "`TextEncoder` is UTF-8 only (labels ignored); `TextDecoder` accepts WHATWG encodings (`utf-16le`, `gbk`, `shift_jis`, `windows-1252`, …) and rejects unknown labels.",
+        "Timers return Node-style `Timeout`/`Immediate` objects with `ref()`/`unref()`/`refresh()`, not numbers; `Number(id)` and `clearTimeout(id)` still work.",
+        "Prefer `structuredClone` over JSON round-trips: it preserves Dates/typed arrays/cycles and `{ transfer }` detaches the source; 1.5 Rust port is up to 18x faster.",
+        "`Blob`/`File` work as FormData/fetch bodies and with `URL.createObjectURL(blob)`; `Bun.file()` plus `writer()`/`image()` extensions are in `bun-file-io`.",
+        "`navigator` has only `userAgent`, `platform`, `hardwareConcurrency`; `console` writes straight to stdout/stderr fds; `Blob` `endings` and stream BYOB readers are unsupported."
+      ]
+    }
+  },
+  "bun-http": {
+    "dropEntries": ["bun-http:Bun.CSRF"],
+    "patchRelated": {
+      "bun-web-apis": { "kind": "see-also" }
+    }
+  },
+  "bun-sqlite": {
+    "idPrefixes": { "bun:sqlite:": "bun-sqlite:" }
+  },
+  "bun-sql": {
+    "patchRelated": {
+      "bun-config": { "kind": "requires" }
+    },
+    "meta": {
+      "guidance": [
+        "Prefer `sql` tagged templates; use `sql.unsafe()`/`sql.file()` only for trusted SQL text, and pass identifiers through `sql(\"name\")` — never concatenate user input into SQL.",
+        "Queries are lazy and start on `await`/`then`/`.execute()`; call `query.execute()` explicitly when you need to `cancel()` or manage timing, and create/await the query in one place.",
+        "Wrap multi-write operations in `sql.begin(async tx => ...)` and run every query on `tx`; never use `tx` after its callback returns — leaked queries reject with `ERR_*_INVALID_TRANSACTION_STATE`.",
+        "Create one client per process (module scope) and close it with `sql.close()` (or `close({ timeout })`) at shutdown; under `bun --hot`, new clients with identical settings reuse pooled connections.",
+        "PostgreSQL-only: COPY `readable()`/`writable()`, LISTEN/NOTIFY, `sql.array()`; `reserve()` and distributed transactions work on PostgreSQL and MySQL/MariaDB; all reject on SQLite. For sync SQLite use bun:sqlite.",
+        "Pass JS arrays to PostgreSQL array columns directly (1.4.4) or use `sql.array(values, type)` for explicit types; use `sql.json(value)` for JSON numbers/null/booleans and SQLite JSON.",
+        "Set `bigint: true` when BIGINT/int8 values exceed JS safe integers; on SQLite pass Dates as ISO strings; inspect `error.code`/`errno` on `SQL.PostgresError`/`SQL.SQLiteError`/`SQL.MySQLError`.",
+        "Use `transform: SQL.camel` (or custom `{ column: { from, to } }`) to map snake_case columns to camelCase; `from` maps DB->JS names and `to` maps JS->DB names."
+      ]
+    }
+  },
+  "bun-ssr": {
+    "dropEntries": ["bun-ssr:error-overlay"],
+    "patchRelated": {
+      "bun-build": { "kind": "requires" }
+    }
+  },
+  "bun-build": {
+    "patchRelated": {
+      "bun-config": { "kind": "see-also" }
+    },
+    "meta": {
+      "guidance": [
+        "Bun bundles by default; use `--no-bundle` for per-file transpile. CLI defaults: target browser (node when format=cjs), format esm, and explicit `--outdir`/`--outfile`.",
+        "1.5 `bun build` defaults to production NODE_ENV even with `--watch`; minification is opt-in unless `--production` or `--minify`; pass `--development` for dev builds.",
+        "Use `Bun.build()` for virtual `files`, plugins, `throw: false` and in-memory outputs; it rejects with AggregateError by default, so inspect `logs` when success is false.",
+        "Plugins (`onStart`, `onResolve`, `onLoad`, `onEnd`, `onDispose`, `onBeforeParse`) work through Bun.build or runtime `Bun.plugin()`; `bun build` CLI has no plugin flag.",
+        "Configure loaders with `loader: { '.ext': 'loader' }` or `--loader .ext:loader`; import attributes (`with { type: 'text' }`) select loaders in bun run/test/build.",
+        "For publishable libraries use `bun build --library` (implies `--dts`, outputs JS/.d.ts/.aot.ts/package.json); `dts` cannot combine with `compile`.",
+        "`--define`/`define` takes code/JSON values, `--env=inline|PREFIX_*` inlines process.env refs; `--define` wins over `--env`.",
+        "For single-file executables, AOT compilation, `--compile` flags, embedding assets and cross-compiling, see bun-compile."
+      ]
+    }
+  },
+  "bun-compile": {
+    "patchRelated": {
+      "bun-config": { "kind": "see-also" },
+      "bun-tools": {
+        "why": "`bun check --aot` and `--explain` reports live in bun-tools; `--library`/`--dts` build flags live in bun-build."
+      }
+    },
+    "meta": {
+      "guidance": [
+        "Choose `bun build --compile` for stable cross-platform executables running on the JIT; choose experimental `bun compile` (short for `bun build --compile --aot`) for machine code with faster startup, lower memory and types used, but host-platform builds only unless `--no-aot`.",
+        "Cross-compile with `--target=bun-<os>-<arch>[-musl]`: bun-linux-x64, bun-linux-arm64, bun-linux-x64-musl, bun-linux-arm64-musl, bun-windows-x64, bun-windows-arm64, bun-darwin-x64, bun-darwin-arm64; segments can be in any order and Windows targets add .exe.",
+        "`bun compile` takes `bun build --compile` flags plus its own (`--no-aot`, `--no-script`); without an entrypoint it uses package.json bin/module/main or index.ts, a package CLI name compiles that tool, and a package.json `\"compile\"` script runs instead unless `--no-script`.",
+        "Embed files with `--asset <file|dir>` (repeatable) or `with { type: 'file' }` imports; read under `import.meta.dir` via Bun.file/node:fs, list with Bun.embeddedFiles and check Bun.isStandaloneExecutable; there is no `--embed` flag.",
+        "Shrink with `--trim` and inspect decisions with `--explain=trim` (`bun compile --explain` still builds; only `bun check --aot --explain=trim` reports without building); test the built executable because `bun test` runs source and misses ERR_FEATURE_REMOVED; `--no-compile-runtime` shares one Bun runtime instead of trimming.",
+        "AOT executables differ from `bun run`: no breakpoints, built-in objects read-only, code from strings interpreted, dynamic paths and loader hooks not resolved, build-time NODE_ENV=production; read /docs/compiler/compatibility and fall back to `--no-aot`.",
+        "Use `--compile-autoload-dotenv`/`--compile-autoload-bunfig`/`--compile-autoload-tsconfig`/`--compile-autoload-package-json` to control runtime config loading; the executable does not set NODE_ENV, so set NODE_ENV=production when running for .env.production.",
+        "Owned elsewhere: `bun test --aot` (bun-test), `bun run --aot` (bun-run) and `bun check --aot` (bun-tools) run compiled-code checks or tests without an AOT build; use them during development."
+      ]
+    }
+  },
+  "bun-tools": {
+    "patchRelated": {
+      "bun-config": { "kind": "see-also" }
+    }
+  },
+  "bun-package-manager": {
+    "patchRelated": {
+      "bun-config": { "kind": "see-also" }
+    }
+  },
+  "bun-run": {
+    "patchRelated": {
+      "bun-shell": { "kind": "see-also" }
+    },
+    "meta": {
+      "guidance": [
+        "Flags before the command: `bun --watch run dev`, not `bun run dev --watch`. Arguments after a script name go to the script (a `--` separator is stripped and they land in process.argv.slice(2)).",
+        "1.5 breaking: a top-level await that can never settle now prints a warning and exits with code 13 (like Node.js); --watch and --hot are not affected. Servers and timers keep the process alive, signal listeners do not - use a timer if you need to stay alive.",
+        "Resolution for `bun <name>` and `bun run <name>`: package.json script -> source file -> local node_modules/.bin -> system command; built-in bun commands win over same-named scripts, so use `bun run <script>` to force the script. ./paths and allowed extensions always run as files.",
+        "Package scripts run in the system shell by default on POSIX (Bun Shell on Windows); pass --shell=bun for cross-platform syntax. 1.5 Bun Shell changes (A=1 scoped to one command, unclosed quotes error) apply to scripts run with --shell=bun.",
+        "Use --watch for hard restarts (loses state) and --hot for in-process soft reloads (globalThis persists; require cache and ESM registry reset; full re-transpile). Bun.serve() defaults to production unless --watch/--hot is set (see bun-http).",
+        "`bun run --check <file>` (or --watch --check) type checks before executing and needs @types/bun installed for Bun globals. --aot is experimental: it runs bun compile's checks and then runs the program from source.",
+        "Auto-install only activates when no node_modules exists up-tree; `-i`/`--install=fallback` covers missing packages in a project that has node_modules, and --no-install fails fast with 'Cannot find package'. Auto-install is off when a security scanner is configured.",
+        "Use --bun to force node-shebang CLIs and `node` commands onto Bun; pass --silent to hide echoed `$ command` lines. pre/post lifecycle hooks run automatically and a failing pre-script stops the chain, propagating its exit code."
+      ]
+    }
+  },
+  "bun-shell": {
+    "patchRelated": {
+      "bun-run": { "kind": "see-also" }
+    }
+  },
+  "bun-test": {
+    "dropEntries": [
+      "bun-test:globals-setup",
+      "bun-test:stub-vitest-cleanup",
+      "bun-test:coverage-skip-test-files"
+    ],
+    "overrideEntries": {
+      "bun-test:global-setup": {
+        "api": "--preload ./setup.ts / bunfig [test].preload",
+        "what": "Preload setup scripts before every test file to register globals, libraries, DOM or env defaults; repeats per file under --isolate.",
+        "better": "Runs in every test file context, so beforeAll/afterAll apply globally; --preload needs no config; re-runs per file under --isolate.",
+        "worse": "Runs per file, not once per run; static imports evaluate before preload top-level code; mocks persist across files only without --isolate."
+      },
+      "bun-test:vitest-stub-global": {
+        "worse": "Affects all code in the process unless isolated; preload stubs apply to every file; call vi.unstubAllGlobals() in afterEach — works even if a test throws."
+      },
+      "bun-test:mock-ordering-matchers": {
+        "api": "toHaveBeenCalledBefore(other)",
+        "what": "Assert one mock function was called before another mock in invocation order.",
+        "better": "Verifies call ordering directly in expect without manually comparing invocationCallOrder.",
+        "worse": "Tracks invocation order only for Bun mock functions, not plain functions."
+      },
+      "bun-test:coverage-defaults": {
+        "worse": "Defaults can hide coverage for files loaded by custom loaders; exclusions/thresholds are bunfig-only (see bun-config); coverageSkipTestFiles has no CLI flag."
+      }
+    },
+    "patchRelated": {
+      "bun-config": { "kind": "see-also" }
+    },
+    "meta": {
+      "guidance": [
+        "Import `test`, `expect`, `describe` and hooks from `bun:test`; in 1.5 a file importing from `\"vitest\"` gets Vitest semantics automatically, and `--globals=vitest` injects Vitest globals everywhere.",
+        "Await async assertions (`.resolves`, `.rejects`, async `toThrow`) in 1.5; code after an unawaited one runs before it, though the test still waits for the assertion before finishing.",
+        "Top-level `vi.mock`/`jest.mock` are hoisted above imports in 1.5; use `vi.hoisted()` for factory variables, and `mock.module()` when a mock must not be hoisted.",
+        "By default files share one global and module registry; use `--isolate`, `--isolate=modules`, or `--parallel` when files leak global/module/DOM state.",
+        "Use `test.extend` fixtures (1.5) for per-test resources and `aroundEach` for wrapping setup/teardown; fixture teardown runs in reverse order after `afterEach`.",
+        "Persistent runner options (`environment`, `preload`, `coverageThreshold`, `globals`) live in `bunfig.toml [test]`; `bun test` does not read `vitest.config.ts`.",
+        "For DOM/Testing Library setup use `bun-frontend-test`; for Bun.serve/SQLite integration patterns use `bun-backend-test`; for bunfig details use `bun-config`."
+      ]
+    }
+  },
+  "bun-frontend-test": {
+    "patchRelated": {
+      "bun-config": { "kind": "see-also" }
+    },
+    "meta": {
+      "guidance": [
+        "On Bun 1.5 prefer `bunfig.toml [test] environment = \"happy-dom\" | \"jsdom\"` or `bun test --environment=...` over manual GlobalRegistrator preloads; only `node`, `jsdom` and `happy-dom` are supported.",
+        "Override per file with `// @vitest-environment jsdom` anywhere in the file, `/** @jest-environment jsdom */` only as a top docblock, and `// @vitest-environment node` to opt out of DOM.",
+        "Set preloads as an array of files (`happydom.ts` before `testing-library.ts`, or `environment` + matchers preload); if combining in one file, `await import()` Testing Library after `GlobalRegistrator.register()`.",
+        "Extend `expect` with `@testing-library/jest-dom/matchers` in a preload, run `cleanup()` in `afterEach`, and add `TestingLibraryMatchers` declaration merging to `bun:test` for TypeScript.",
+        "Files with the same env/options share one window by default; use `--isolate=modules` (1.5) for speed with fresh windows/modules per file, or `--isolate` when mixed environments share DOM libraries or leak globals.",
+        "With Vitest-style imports there is no `jest` global, so Testing Library `waitFor` won't advance fake timers; pass `shouldAdvanceTime: true` or use real timers.",
+        "`bun test` does not read `vitest.config.ts`; map environment/globals/preload/restoreMocks to bunfig `[test]` and do not expect Vitest browser mode, `bench`, in-source tests or Chai chains.",
+        "A manual `@happy-dom/global-registrator` preload leaks `document` into later files — even `// @vitest-environment node` ones, with or without `--isolate`; the built-in `environment` values switch DOM off for node files correctly."
+      ]
+    }
+  },
+  "bun-node-compatibility": {
+    "dropEntries": [
+      "bun-node-compatibility:Node-API addons",
+      "bun-node-compatibility:libuv functions for addons",
+      "bun-node-compatibility:--no-addons"
+    ],
+    "patchReferences": {
+      "upgrading-to-1-5": {
+        "when": "When upgrading to Bun 1.5, auditing breakage risk in existing servers/builds/tests, or looking for Node.js APIs added in 1.4.1-1.5.0."
+      }
+    },
+    "patchRelated": {
+      "bun-run": { "kind": "see-also" },
+      "bun-package-manager": { "kind": "see-also" }
+    },
+    "meta": {
+      "guidance": [
+        "Check the official table at https://bun.sh/docs/runtime/nodejs-compat first, but trust the local runtime (bun -e probes) when they disagree: Bun 1.5.0 reports Node 26.12.1, and `util.diff()` works at runtime while the table still marks it missing.",
+        "Prefer Bun-native APIs in new code: Bun.file/Bun.write, Bun.spawn/Bun.$, Bun.password/Bun.CryptoHasher, Bun.serve, Bun.listen/Bun.connect, bun:sqlite, bun test, Web Worker API; keep node: modules when sharing code with Node.js.",
+        "Detect Bun with process.versions.bun or typeof Bun !== \"undefined\" (needs @types/bun for TS); process.versions.node is 26.12.1 under Bun, so do not infer Node from it.",
+        "bun --bun (alias -b) and bunx --bun symlink node to Bun on PATH and force #!/usr/bin/env node CLIs onto Bun; without them Bun uses system node. CLIs run with --bun do not autoload .env.",
+        "bun install blocks lifecycle scripts by default; review with bun pm untrusted, then run bun pm trust <pkg> [--all] [--dry-run] or declare trustedDependencies (defining it replaces the default allow list).",
+        "Check portability both ways: bun build --target=node picks the \"node\" export condition and must run under Node; --target=bun picks \"bun\" and is not portable. Run node -e vs bun -e probes for behavior diffs.",
+        "Native addons: Node-API/`.node` loading, the libuv subset and `--no-addons` are covered in bun-ffi; keep the `bun --no-addons check` diagnostic here.",
+        "Upgrading to 1.5 breaks some assumptions: Bun.serve() and bun build default to production, async assertions need await, vi.mock/jest.mock are hoisted, \"vitest\" imports use Vitest semantics, CSS targets are Chrome 111/Firefox 114/Safari 16.4, unsettled top-level await exits with code 13."
+      ]
+    }
+  },
+  "bun-file-io": {
+    "overrideEntries": {
+      "bun-file-io:Bun.Image.backend": {
+        "worse": "`bun` rejects HEIC/AVIF; vImage accelerates rotate/flip and default-lanczos3 resize only; switching backend changes transformed bytes, not static JPEG/PNG/WebP; in-flight tasks keep their backend."
+      }
+    },
+    "patchRelated": {
+      "bun-code": { "kind": "see-also" }
+    }
+  },
+  "bun-frontend": {
+    "dropEntries": ["bun-frontend:serve-static-plugins", "bun-frontend:serve-static-env"],
+    "overrideEntries": {
+      "bun-frontend:dev-server-error-overlay": {
+        "api": "development mode browser error page; Bun.serve({ error }) overrides it",
+        "what": "Dev error overlay: message, stack and source context for uncaught handler errors, grouped and scrollable with light/dark themes (1.4.4 redesign).",
+        "replaces": ["webpack error-overlay plugins", "vite-error-overlay", "react-error-overlay"],
+        "better": "Built into the dev server for handler errors; a custom `error` handler response replaces it; redesigned in 1.4.4 with grouping and themes.",
+        "worse": "Shown for any uncaught handler error in dev (fetch fallback and fetch-only too); production returns plain 500 \"Something went wrong!\"; documented mostly in release notes.",
+        "docsUrl": "https://bun.sh/blog/release-notes/bun-v1.4.4#redesigned-error-overlay-in-the-dev-server",
+        "tags": ["development", "errors", "overlay", "devserver"],
+        "evidence": [
+          { "type": "blog", "url": "https://bun.sh/blog/release-notes/bun-v1.4.4#redesigned-error-overlay-in-the-dev-server" },
+          { "type": "blog", "url": "https://bun.sh/blog/bun-v1.5#redesigned-error-overlay" },
+          { "type": "docs", "url": "https://bun.sh/docs/runtime/http/error-handling" },
+          { "type": "runtime", "note": "development:true server: HTML route error and fetch-fallback error both -> 500 text/html ~50 KB overlay containing message; fetch-only server (no HTML routes) with development:true -> same overlay; production (default/development:false) -> 500 text/plain 21 B 'Something went wrong!'" }
+        ]
+      }
+    },
+    "patchReferences": {
+      "config-plugins": {
+        "title": "Dev-server env and framework tooling",
+        "when": "Open when using `import.meta.env` in the dev server or running Vite with Bun; `[serve.static]` plugins/env keys live in bun-config."
+      }
+    },
+    "patchRelated": {
+      "bun-config": { "kind": "see-also" }
+    },
+    "meta": {
+      "guidance": [
+        "Start a frontend with `bun ./index.html` (zero-config dev server + HMR); build with `bun build ./index.html --minify --outdir=dist`.",
+        "Guard HMR code with direct `import.meta.hot.<API>` calls inside `if (import.meta.hot)` so production drops it; aliasing defeats tree-shaking.",
+        "`import.meta.glob` patterns must be string literals; use `eager`, `import`, `query`, `base`, `exhaustive` options; new files are not picked up by watch/HMR without a caller change.",
+        "Query suffixes (`?raw`, `?url`, `?inline`, `?worker`, `?init`) are runtime features of bun run/test; `bun build` reports an error for them — use loaders/import attributes instead.",
+        "Inline browser env explicitly: `[serve.static] env = \"PUBLIC_*\"` (or `--env=PUBLIC_*` for builds); only literal `process.env.FOO` is replaced and no BUN_PUBLIC_* prefix is built in. In the dev server 1.5.0 only `import.meta.env.MODE` is inlined — other `import.meta.env.FOO` reads hit a missing env object.",
+        "Plugins for the dev server go in bunfig `[serve.static] plugins` (e.g. `bun-plugin-tailwind`) or Bun.build's `plugins`; `bun build` CLI has no plugin flag.",
+        "Tailwind: `bun add tailwindcss bun-plugin-tailwind`, add the plugin to `[serve.static]`, then use `<link rel=\"stylesheet\" href=\"tailwindcss\">` or `@import \"tailwindcss\"`.",
+        "For server-rendered HTML routes, `Bun.serve` dev features and allowedHosts, see bun-ssr; for underlying bundler options see bun-build."
+      ]
+    }
+  },
+  "bun-workers": {
+    "overrideEntries": {
+      "bun-workers:WorkerOptions": {
+        "worse": "`type` and `credentials` do nothing; `name` is not exposed as `self.name`; `preload` paths resolve from project root; workers are ref'd by default despite the stale `@default false` bun-types comment."
+      },
+      "bun-workers:node:worker_threads": {
+        "what": "Node-compatible worker_threads module on Bun workers; use when existing Node code needs its API; `terminate()` returns a Promise (exit code 1 observed).",
+        "worse": "Ignores `resourceLimits`/`trackUnmanagedFds`; `locks` absent; `moveMessagePortToContext()` throws ERR_NOT_IMPLEMENTED; `eventLoopUtilization()` is a stub; string `file://` throws ERR_WORKER_PATH."
+      }
+    },
+    "patchRelated": {
+      "bun-code": { "kind": "see-also" }
+    },
+    "meta": {
+      "guidance": [
+        "`Worker` is documented as experimental (especially termination); pin down lifecycle with `close`/`error` handlers and tests before relying on it.",
+        "Create workers with `new Worker(new URL(\"./worker.ts\", import.meta.url).href)`; string specifiers resolve from the project root/cwd, not the importing file. String `file://` URLs fail in `node:worker_threads` (use a URL object or `./path`).",
+        "In worker code set `self.onmessage` (and declare `self: Worker`) synchronously before the first top-level await; startup messages delivered before a handler exists are dropped. Install the main-thread worker listener immediately after construction.",
+        "Prefer transferring `ArrayBuffer`/`MessagePort` via `transferList`; an object holding a port still must list that port or it throws `DataCloneError`. Transferring moves ownership, cloning copies.",
+        "Workers are ref'd by default; call `worker.unref()` (or `new Worker(url, { ref: false })`) to let Bun exit even with message listeners attached; `ref()` re-pins it. A ref'd worker still needs an active listener/handle to do work.",
+        "Inside a worker `process.exit()` does not kill the main thread; use `Bun.isMainThread` instead of guessing and `process.on(\"worker\", ...)` to audit worker creation.",
+        "`Bun.ModuleGraph` gives each graph fresh module state/timers/I/O, but shares `globalThis`, `process` (unless replaced via `globals`), plugins, native addons, http/https global agents and `node:diagnostics_channel`; not a security sandbox and `dispose()` is silent.",
+        "AsyncLocalStorage context does not propagate into MessagePort, BroadcastChannel or Worker events (compat docs); pass context explicitly in messages."
+      ]
+    }
+  }
+}

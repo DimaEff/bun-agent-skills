@@ -1,0 +1,1063 @@
+{
+  "skill": "bun-web-apis",
+  "title": "Web-standard APIs in Bun: globals, streams, encoding & deviations",
+  "summary": "Web-standard globals Bun ships natively (URL, Abort, events, Blob/FormData, streams, text encoding, structuredClone, messaging) with Bun extensions, 1.5 Rust speedups and documented deviations from browsers and Node.",
+  "description": "Web platform APIs built into Bun and their Bun-specific extensions or deviations. Use when using URL/URLSearchParams/URLPattern, AbortController/AbortSignal, EventTarget/CustomEvent, Blob/File/FormData, TextEncoder/TextDecoder, atob/btoa, Uint8Array base64/hex, ReadableStream/WritableStream/TransformStream/direct streams, async-generator Response bodies, structuredClone, MessageChannel/BroadcastChannel, setTimeout return values (Timeout vs number), navigator, performance, console output, ShadowRealm, or checking which browser globals (localStorage, WebSocketStream, ImageData, OffscreenCanvas) Bun lacks.",
+  "guidance": [
+    "Server-side web globals, not a DOM: `self === globalThis` and `global` exist; `window`, `document`, `localStorage` and other browser-only APIs are absent.",
+    "Network/worker/crypto details live in `bun-net` (fetch, WebSocket, CompressionStream), `bun-crypto` (SubtleCrypto, Bun.password) and `bun-workers` (Worker, MessageChannel/BroadcastChannel, shared memory).",
+    "Streams: prefer `for await` and `.text()`/`.bytes()`/`.json()`/`.blob()`; use `type: \"direct\"` streams or async-generator `Response` bodies for high throughput.",
+    "`TextEncoder` is UTF-8 only (labels ignored); `TextDecoder` accepts WHATWG encodings (`utf-16le`, `gbk`, `shift_jis`, `windows-1252`, …) and rejects unknown labels.",
+    "Timers return Node-style `Timeout`/`Immediate` objects with `ref()`/`unref()`/`refresh()`, not numbers; `Number(id)` and `clearTimeout(id)` still work.",
+    "Prefer `structuredClone` over JSON round-trips: it preserves Dates/typed arrays/cycles and `{ transfer }` detaches the source; 1.5 Rust port is up to 18x faster.",
+    "`Blob`/`File` work as FormData/fetch bodies and with `URL.createObjectURL(blob)`; `Bun.file()` plus `writer()`/`image()` extensions are in `bun-file-io`.",
+    "`navigator` has only `userAgent`, `platform`, `hardwareConcurrency`; `console` writes straight to stdout/stderr fds; `Blob` `endings` and stream BYOB readers are unsupported."
+  ],
+  "related": [
+    {
+      "skill": "bun-net",
+      "kind": "see-also",
+      "why": "`fetch`/`Request`/`Response`/`Headers`/`WebSocket` and `CompressionStream` extensions are documented in bun-net."
+    },
+    {
+      "skill": "bun-file-io",
+      "kind": "see-also",
+      "why": "`Bun.file()` is a path-backed File and the disk side of Blob/stream APIs."
+    },
+    {
+      "skill": "bun-http",
+      "kind": "see-also",
+      "why": "`Bun.serve()`, Response helpers, WebSocket server and HTMLRewriter."
+    },
+    {
+      "skill": "bun-crypto",
+      "kind": "see-also",
+      "why": "SubtleCrypto algorithm coverage, `Bun.password` and `CryptoHasher`."
+    },
+    {
+      "skill": "bun-workers",
+      "kind": "see-also",
+      "why": "Worker, `postMessage`, structured clone and MessagePort across threads."
+    }
+  ],
+  "references": [
+    {
+      "slug": "web-apis",
+      "title": "URL, events, Blob/FormData, structuredClone & messaging",
+      "when": "Open when using URL/URLSearchParams/URLPattern, AbortController/AbortSignal, EventTarget/CustomEvent, Blob/File/FormData, structuredClone, or MessageChannel/BroadcastChannel.",
+      "entries": [
+        {
+          "id": "bun-web-apis:URL",
+          "api": "new URL(input, base?) — URL.canParse(), URL.parse(), URL.createObjectURL(blob), URL.revokeObjectURL(url)",
+          "what": "WHATWG URL with `canParse`, `parse` and `createObjectURL`/`revokeObjectURL` for Blob; ported to Rust in 1.5.",
+          "replaces": [
+            "node:url",
+            "whatwg-url",
+            "url-parse"
+          ],
+          "better": "Global, no import; 1.5 Rust parser 1.2x faster (133 ns vs 155 ns per Bun benchmark) and among faster Web APIs.",
+          "worse": "No legacy Node `url.parse()` helpers on the global (use `node:url`); only WHATWG URL semantics apply.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#url",
+          "tags": [
+            "url",
+            "whatwg",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#url"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts URL; URL.canParse/parse/createObjectURL/revokeObjectURL"
+            },
+            {
+              "type": "runtime",
+              "note": "new URL(...) parsed href/searchParams; canParse/parse/createObjectURL/revokeObjectURL are functions"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#structuredclone-is-up-to-18x-faster",
+              "note": "parse URL 133 ns vs 155 ns (1.2x)"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:URLSearchParams",
+          "api": "new URLSearchParams(init?) — .toJSON(), .size, .sort(), .getAll()",
+          "what": "WHATWG URLSearchParams with Bun `toJSON()` → plain record; `size`, `sort()`, `getAll()`; Rust-ported in 1.5.",
+          "replaces": [
+            "node:querystring",
+            "query-string",
+            "qs"
+          ],
+          "better": "`toJSON()` gives `Record<string,string>`; 1.5 Rust port parses a query string 3.4x faster (325 ns vs 1.11 µs per Bun benchmark).",
+          "worse": "Flat key/value pairs only (no `qs`-style nested objects); repeated keys need `getAll()`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#urlsearchparams",
+          "tags": [
+            "url",
+            "query",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#urlsearchparams"
+            },
+            {
+              "type": "types",
+              "note": "overrides.d.ts URLSearchParams.toJSON(): Record<string, string>"
+            },
+            {
+              "type": "runtime",
+              "note": "toJSON() → {a:'1',b:'2'}; size 2; sort function"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#structuredclone-is-up-to-18x-faster",
+              "note": "parse query string 325 ns vs 1.11 µs (3.4x)"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:URLPattern",
+          "api": "new URLPattern(input, base?) — .test(input, base?), .exec(input, base?)",
+          "what": "WHATWG URLPattern route matcher for pathname/hostname/etc. globals; ported to Rust in 1.5.",
+          "replaces": [
+            "urlpattern-polyfill",
+            "path-to-regexp",
+            "url-pattern"
+          ],
+          "better": "Global, zero-dependency; 1.5 Rust port; `exec()` returns matched groups under `pathname.groups`.",
+          "worse": "Spec matcher only — not a router (no handlers/middleware); glob patterns follow the URLPattern proposal, not regex routes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#urlpattern",
+          "tags": [
+            "url",
+            "routing",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#urlpattern"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts URLPattern constructor/test/exec"
+            },
+            {
+              "type": "runtime",
+              "note": "new URLPattern({pathname:'/books/:id'}).test('https://x.test/books/42') true; exec pathname.groups {id:'42'}"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#structuredclone-is-up-to-18x-faster",
+              "note": "URLPattern listed among Rust-ported Web APIs"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:AbortController",
+          "api": "new AbortController() + AbortSignal.timeout(ms), AbortSignal.any(signals), AbortSignal.abort(reason?), signal.throwIfAborted()",
+          "what": "AbortController/AbortSignal: `timeout()`, `any()`, `abort()`, `reason`, `throwIfAborted()`; Rust-ported in 1.5.",
+          "replaces": [
+            "node-abort-controller",
+            "abort-controller",
+            "p-timeout"
+          ],
+          "better": "Static `timeout`/`any`/`abort` built in; 1.5 create+abort 2x faster (1.60 µs vs 3.17 µs) and 83 bytes vs 490 bytes.",
+          "worse": "`timeout()` is a wall-clock deadline only; for socket-idle limits fetch has its own `timeout` option (`bun-net`).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#abortcontroller",
+          "tags": [
+            "abort",
+            "async",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#abortcontroller"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#abortsignal"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts AbortController/AbortSignal statics"
+            },
+            {
+              "type": "runtime",
+              "note": "AbortSignal.any/timeout/abort and throwIfAborted functions; any() propagated reason 'why'; timeout → TimeoutError; fetch abort → AbortError"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#structuredclone-is-up-to-18x-faster",
+              "note": "create+abort signal 1.60 µs vs 3.17 µs; 83 bytes vs 490"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:EventTarget",
+          "api": "new EventTarget() / new Event() / new CustomEvent(type, { detail }) — addEventListener, dispatchEvent, removeEventListener, ErrorEvent/MessageEvent/CloseEvent",
+          "what": "EventTarget, Event, CustomEvent, ErrorEvent, MessageEvent, CloseEvent + global `dispatchEvent`; Rust 1.5 port.",
+          "replaces": [
+            "eventemitter3",
+            "node:events EventEmitter for DOM-style events"
+          ],
+          "better": "Standard listener/event API used by WebSocket/Worker/etc.; 1.5 Rust port dispatches an event 2.4x faster (149 ns vs 358 ns).",
+          "worse": "No DOM tree/bubbling (no `document`); Node `EventEmitter` (`node:events`) remains a separate API.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#eventtarget",
+          "tags": [
+            "events",
+            "web",
+            "dom"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#eventtarget"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts EventTarget/Event/CustomEvent/ErrorEvent/MessageEvent/CloseEvent"
+            },
+            {
+              "type": "runtime",
+              "note": "CustomEvent detail; EventTarget.dispatchEvent true and listener got detail; Event prototype composedPath/stopPropagation; global dispatchEvent function"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#structuredclone-is-up-to-18x-faster",
+              "note": "dispatch event 149 ns vs 358 ns (2.4x)"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:Blob",
+          "api": "new Blob(parts?, options?) — .text(), .arrayBuffer(), .bytes(), .json(), .formData(), .slice(), .stream(chunkSize?)",
+          "what": "WHATWG Blob: `text()`, `bytes()`, `json()`, `formData()`, `stream(chunkSize?)`; works in FormData/Response.",
+          "replaces": [
+            "blob-polyfill",
+            "fetch-blob",
+            "node:buffer Blob (older Node)"
+          ],
+          "better": "Async readers incl. `bytes()`/`json()`/`formData()`; `stream(chunkSize?)`; `Bun.file()`/`writer()`/`image()` extensions are in `bun-file-io`.",
+          "worse": "`endings` constructor option ignored; `blob.stream()` lacks BYOB readers; Bun adds file methods not present in browsers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#blob",
+          "tags": [
+            "blob",
+            "file",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#blob"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "overrides.d.ts Blob: bytes, formData, arrayBuffer, image, stream(chunkSize?)"
+            },
+            {
+              "type": "runtime",
+              "note": "new Blob(['hi']).text() 'hi'; bytes() Uint8Array; json(); formData(); stream(16) ok; slice exists"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:File",
+          "api": "new File(bits, name, { type?, lastModified? }) — .name, .lastModified, .text(), .bytes()",
+          "what": "WHATWG File (Blob + `name`, `lastModified`); `lastModified` takes a `Date`; `Bun.file(path)` is path-backed.",
+          "replaces": [
+            "node:buffer File (older Node)",
+            "file metadata wrappers"
+          ],
+          "better": "Standard constructor usable as `fetch`/`FormData` value; `lastModified: new Date(0)` works; `Bun.file()` shares the File interface.",
+          "worse": "No `FileReader` global — read with `.text()`/`.bytes()`/`.arrayBuffer()`; disk features live in `bun-file-io`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#file",
+          "tags": [
+            "file",
+            "blob",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#file"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts File constructor"
+            },
+            {
+              "type": "runtime",
+              "note": "new File(['hello'],'a.txt',{type:'text/plain',lastModified:12345}) → name/size/type/lastModified/text; instanceof Blob; lastModified Date(0) → 0"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:FormData",
+          "api": "new FormData() — append, set, get, getAll, delete, has, entries, keys, values, forEach; Bun toJSON(), length",
+          "what": "WHATWG FormData + Bun `toJSON()` and `length`; accepted as fetch/Request body with automatic multipart boundary.",
+          "replaces": [
+            "form-data",
+            "formdata-node",
+            "undici FormData"
+          ],
+          "better": "Native; `File`/`Blob` values serialize as multipart parts; `toJSON()` gives a plain object; Rust-ported in 1.5.",
+          "worse": "`toJSON()` serializes `File`/`Blob` values as `{}`; `length` and `toJSON()` are Bun extensions not in browsers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#formdata",
+          "tags": [
+            "formdata",
+            "web",
+            "http"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#formdata"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts FormData (toJSON, length)"
+            },
+            {
+              "type": "runtime",
+              "note": "entries s:v and f:Blob; toJSON {a:'1', f:{}}; length 2"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#structuredclone-is-up-to-18x-faster",
+              "note": "FormData listed among Rust-ported Web APIs"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:structuredClone",
+          "api": "structuredClone(value, { transfer?: Transferable[] }?)",
+          "what": "Native deep clone with `{ transfer }`; 1.5 Rust port is up to 18x faster on nested objects (182 ns vs 3.29 µs).",
+          "replaces": [
+            "lodash.cloneDeep",
+            "rfdc",
+            "fast-clone"
+          ],
+          "better": "1.5: nested object 182 ns vs 3.29 µs, 100 objects 13.2 µs vs 197 µs per Bun benchmark; supports transfer and cycles.",
+          "worse": "Throws DataCloneError on functions/symbols; transferring an `ArrayBuffer` detaches the source (length 0); no replacer/reviver hooks.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#structuredclone",
+          "tags": [
+            "clone",
+            "structured-clone",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#structuredclone"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts structuredClone<T>(value, options?: Bun.StructuredSerializeOptions)"
+            },
+            {
+              "type": "runtime",
+              "note": "clone preserved Date/array/cycles; transfer: source ArrayBuffer length 0, clone 4; functions and symbols throw DataCloneError"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#structuredclone-is-up-to-18x-faster"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "streams-encoding",
+      "title": "Streams, text encoding & byte codecs",
+      "when": "Open when piping web streams, building streaming bodies, encoding/decoding text or base64/hex, or choosing direct streams, async generators or TextEncoderStream.",
+      "entries": [
+        {
+          "id": "bun-web-apis:ReadableStream",
+          "api": "new ReadableStream(underlyingSource?, strategy?) — getReader, pipeThrough, pipeTo, tee, values, text, bytes, json, blob",
+          "what": "ReadableStream: `getReader`, `pipeThrough`/`pipeTo`/`tee`, `for await`, Bun `text()`/`bytes()`/`json()`/`blob()`.",
+          "replaces": [
+            "node:stream Readable",
+            "readable-stream",
+            "web-streams-polyfill"
+          ],
+          "better": "Global and async-iterable with terminal consumers `text()/bytes()/json()/blob()`; `ReadableStream.from()`; accepted as fetch/Response bodies.",
+          "worse": "No Node `.pipe()`/events on web streams (use `pipeTo`/`for await`); Node stream interop is manual.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#readablestream",
+          "tags": [
+            "stream",
+            "web",
+            "async"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#readablestream"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/streams"
+            },
+            {
+              "type": "types",
+              "note": "overrides.d.ts BunConsumerConvenienceMethods: text(), bytes(), json(), blob()"
+            },
+            {
+              "type": "runtime",
+              "note": "proto getReader/pipeThrough/pipeTo/tee/values/blob/bytes/json/text; async iterator function; for-await chunks; ReadableStream.from function"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:ReadableStream.direct",
+          "api": "new ReadableStream({ type: \"direct\", pull(controller) { controller.write(chunk); controller.close(); } }, { highWaterMark? })",
+          "what": "Direct stream: `controller.write()` skips the JS queue (bytes or pending promise); `flush(true)`, `close()`.",
+          "replaces": [
+            "node:stream Readable with manual backpressure",
+            "manual pull/push queues"
+          ],
+          "better": "Skips queue management; whole-body destinations call `pull()` once; strings auto-encoded UTF-8; default reader highWaterMark 64 KiB.",
+          "worse": "Bun-specific semantics (browsers don't implement `type: \"direct\"`); JS readers get `Uint8Array` chunks; write returns pending promise.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/streams#direct-readablestream",
+          "tags": [
+            "stream",
+            "backpressure",
+            "bun-extension"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/streams#direct-readablestream"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/streams#handling-backpressure"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts DirectReadableStreamController write/flush/close/end"
+            },
+            {
+              "type": "runtime",
+              "note": "direct stream pull wrote 'hello' + close; for-await yielded 'hello'"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:async-generator-streams",
+          "api": "new Response(async function* () { yield chunk }()) / { [Symbol.asyncIterator]: async function* () {} }",
+          "what": "Async generators and `Symbol.asyncIterator` objects work as Response/Request bodies; `yield` is the controller.",
+          "replaces": [
+            "node:stream Readable.from(asyncIterable)",
+            "manual ReadableStream controller boilerplate"
+          ],
+          "better": "No controller wiring; early consumer exit calls iterator `return()` immediately; backpressure integrated (64 KiB highWaterMark default).",
+          "worse": "Only for Bun body-accepting destinations; generator return value is ignored (only yielded values sent); early exit never calls `throw()`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/streams#async-generator-streams",
+          "tags": [
+            "stream",
+            "async-generator",
+            "response",
+            "bun-extension"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/streams#async-generator-streams"
+            },
+            {
+              "type": "types",
+              "note": "fetch.d.ts BodyInit includes AsyncIterable, AsyncGenerator, () => AsyncGenerator"
+            },
+            {
+              "type": "runtime",
+              "note": "new Response(async function*(){yield 'a'; yield bytes('b')}).text() → 'ab'; {[Symbol.asyncIterator]: ...} yielded controller and ended → 'hello'"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:WritableStream",
+          "api": "new WritableStream(underlyingSink?, strategy?) — getWriter(), close(), abort(), locked; ByteLength/CountQueuingStrategy",
+          "what": "WritableStream: `getWriter`, `close`, `abort`, `locked`; plus ByteLength/CountQueuingStrategy globals.",
+          "replaces": [
+            "node:stream Writable",
+            "web-streams-polyfill"
+          ],
+          "better": "Global web standard; `writer.ready` exposes backpressure; works with `pipeTo` and `TransformStream`; strategy classes available.",
+          "worse": "Separate from Node streams (`node:stream`); converting to/from Node streams needs manual bridging.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#writablestream",
+          "tags": [
+            "stream",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#writablestream"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts WritableStream, ByteLengthQueuingStrategy, CountQueuingStrategy"
+            },
+            {
+              "type": "runtime",
+              "note": "WritableStream/ByteLengthQueuingStrategy/CountQueuingStrategy globals exist and are functions"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:TransformStream",
+          "api": "new TransformStream(transformer?, writableStrategy?, readableStrategy?) — .readable, .writable, readable.pipeThrough(transform)",
+          "what": "`readable`/`writable` pair for `pipeThrough` chains with TextEncoderStream/TextDecoderStream/CompressionStream.",
+          "replaces": [
+            "node:stream Transform",
+            "through2"
+          ],
+          "better": "Composable web streams; `pipeThrough` chains encoding/decoding/compression transforms with built-in backpressure.",
+          "worse": "No Node-style `.pipe()` on web streams (use `pipeTo`/`pipeThrough`); `node:stream` interop is manual.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#transformstream",
+          "tags": [
+            "stream",
+            "transform",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#transformstream"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts TransformStream/TransformStreamDefaultController"
+            },
+            {
+              "type": "runtime",
+              "note": "TransformStream/TransformStreamDefaultController globals exist; TextEncoderStream→TextDecoderStream pipe roundtrip 'hello'"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:TextEncoder",
+          "api": "new TextEncoder() — .encode(str), .encodeInto(str, dest), .encoding; new TextEncoderStream()",
+          "what": "UTF-8 TextEncoder (`encode`, `encodeInto`, `encoding` always `\"utf-8\"`) and `TextEncoderStream` for web streams.",
+          "replaces": [
+            "node:util TextEncoder",
+            "Buffer.from(str, 'utf8')"
+          ],
+          "better": "Global; `encodeInto` writes into existing buffers (`{ read, written }`); `TextEncoderStream` pairs with `TextDecoderStream`/`pipeThrough`.",
+          "worse": "UTF-8 only — constructor ignores non-UTF-8 labels (probed `new TextEncoder(\"latin1\").encoding === \"utf-8\"`); use a codec for other encodings.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#textencoder",
+          "tags": [
+            "encoding",
+            "text",
+            "utf-8",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#textencoder"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#textencoderstream"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts TextEncoder/TextEncoderStream (UTF-8 only)"
+            },
+            {
+              "type": "runtime",
+              "note": "encode('héllo') 6 bytes; encodeInto → {read:3,written:3}; new TextEncoder('latin1').encoding 'utf-8'; TextEncoderStream roundtrip"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:TextDecoder",
+          "api": "new TextDecoder(encoding?, { fatal?, ignoreBOM? }) — .decode(), .encoding; new TextDecoderStream(encoding?, options?)",
+          "what": "TextDecoder for WHATWG encodings (utf-8, utf-16, windows-1252, gbk, shift_jis, big5, …) plus TextDecoderStream.",
+          "replaces": [
+            "node:util TextDecoder",
+            "iconv-lite",
+            "TextDecoder npm"
+          ],
+          "better": "Legacy CJK and single-byte encodings built in; `fatal`/`ignoreBOM` options; `TextDecoderStream` for incremental stream decoding.",
+          "worse": "Labels are WHATWG-normalized (`latin1`/`ascii` → `windows-1252`); unknown labels throw (`Unsupported encoding label ...`).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#textdecoder",
+          "tags": [
+            "encoding",
+            "text",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#textdecoder"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#textdecoderstream"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts TextDecoder/TextDecoderStream"
+            },
+            {
+              "type": "runtime",
+              "note": "decode utf-8 bytes 'hi'; gbk/shift-jis/big5/euc-jp/utf-16le accepted; latin1→windows-1252; nonexistent throws Unsupported encoding label; TextDecoderStream roundtrip"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:atob",
+          "api": "atob(data: string): string, btoa(data: string): string",
+          "what": "Global base64 encode/decode for Latin-1 strings (`atob` decodes, `btoa` encodes); no import needed.",
+          "replaces": [
+            "node:buffer Buffer.from(str, 'base64').toString()",
+            "base-64 npm"
+          ],
+          "better": "Browser-standard globals; handy for tokens and headers without Buffer or imports.",
+          "worse": "String-only Latin-1 API — for binary use `Uint8Array.fromBase64`/`toBase64` or `Buffer`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#atob",
+          "tags": [
+            "base64",
+            "encoding",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#atob"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#btoa"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts declare function atob/btoa"
+            },
+            {
+              "type": "runtime",
+              "note": "atob('aGk=') → 'hi'; btoa('hi') → 'aGk='"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:Uint8Array.fromBase64",
+          "api": "Uint8Array.fromBase64(str), Uint8Array.fromHex(str), u8.toBase64(options?), u8.toHex()",
+          "what": "Base64/hex codecs on `Uint8Array`: `fromBase64`, `toBase64` (`{ omitPadding: true }` works), `fromHex`, `toHex`.",
+          "replaces": [
+            "Buffer.from(x, 'base64')",
+            "base64-js",
+            "hex-encoding npm"
+          ],
+          "better": "Binary-safe and avoids Buffer copies; `toBase64({ omitPadding: true })` and hex helpers built into `Uint8Array`.",
+          "worse": "Base64 and hex only (no base32/base58); static/instance methods are missing on older runtimes.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/web-apis",
+          "tags": [
+            "base64",
+            "hex",
+            "encoding",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis",
+              "note": "table lists Uint8Array toBase64/fromBase64"
+            },
+            {
+              "type": "runtime",
+              "note": "Uint8Array.fromBase64('aGk=').toBase64() → 'aGk='; toHex ff00; fromHex; toBase64({omitPadding:true}) → 'aA'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "bun-deviations",
+      "title": "Globals, timers, console, navigator & missing browser APIs",
+      "when": "Open when checking whether a browser global exists, handling timers (Timeout vs number), navigator/performance/console output, or porting browser code that assumes a DOM.",
+      "entries": [
+        {
+          "id": "bun-web-apis:setTimeout",
+          "api": "setTimeout(handler, ms?, ...args?): Timeout — setInterval, setImmediate, clearTimeout, ref(), unref(), refresh()",
+          "what": "Timers return `Timeout`/`Immediate` with `ref`/`unref`/`refresh`, not numbers; `Number(timeout)` gives the id.",
+          "replaces": [
+            "node:timers setTimeout",
+            "browser numeric timer ids"
+          ],
+          "better": "One API for Node and web code: `unref()` etc. work; `Number(id)` and `clearTimeout(id)` interoperate with numeric code.",
+          "worse": "Return value is an object, not a number, so `typeof id === \"number\"` checks fail; `setImmediate` is Node-only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#settimeout",
+          "tags": [
+            "timers",
+            "globals",
+            "deviation"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#settimeout"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#setimmediate"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts setTimeout(handler, timeout?, ...args): Timer; clearTimeout(id?: number | Timer)"
+            },
+            {
+              "type": "runtime",
+              "note": "setTimeout → '[object Timeout]', Number(t)===1, ref/unref/hasRef functions, clearTimeout(t) ok; setInterval '[object Timeout]'; setImmediate '[object Immediate]'"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:navigator",
+          "api": "navigator.userAgent, navigator.platform, navigator.hardwareConcurrency",
+          "what": "Minimal `navigator`: `userAgent` (`Bun/<version>`), `platform`, `hardwareConcurrency`; no `language`/`locks`.",
+          "replaces": [
+            "ua-parser-js for runtime detection",
+            "os.cpus().length for CPU count"
+          ],
+          "better": "Zero-import runtime identity: `navigator.userAgent === \"Bun/1.5.0\"`, CPU count without `node:os`.",
+          "worse": "Missing `language`, `languages`, `locks`; `platform` reports `MacIntel` on arm64 macOS as probed; `Navigator` class is not a global.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#navigator",
+          "tags": [
+            "navigator",
+            "globals",
+            "deviation"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#navigator",
+              "note": "userAgent, platform, hardwareConcurrency implemented; missing language, languages, locks; Navigator class not global"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts navigator"
+            },
+            {
+              "type": "runtime",
+              "note": "Object.keys(navigator) ['userAgent','platform','hardwareConcurrency']; values Bun/1.5.0, MacIntel, 10; language undefined; typeof Navigator undefined"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:performance",
+          "api": "performance.now() / timeOrigin / mark() / measure() / getEntries*() + PerformanceObserver",
+          "what": "`performance` global: `now()`, User Timing (`mark`, `measure`, `getEntries*`), `toJSON()`, `PerformanceObserver`.",
+          "replaces": [
+            "node:perf_hooks performance",
+            "process.hrtime",
+            "performance-now npm"
+          ],
+          "better": "Global without importing `node:perf_hooks`; `PerformanceObserver` works for `mark`/`measure`; `markResourceTiming()` is a no-op.",
+          "worse": "Never emits `gc`, `dns` or `resource` entries; Node-only `perf_hooks` extras (histograms, `eventLoopUtilization`) need `node:perf_hooks`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#performance",
+          "tags": [
+            "performance",
+            "timing",
+            "globals"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#performance"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#node-perf-hooks"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts performance/PerformanceObserver"
+            },
+            {
+              "type": "runtime",
+              "note": "performance.now() > 0; timeOrigin number; proto has mark/measure/toJSON/markResourceTiming; PerformanceObserver observe mark + mark worked"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:crypto",
+          "api": "crypto.getRandomValues(typedArray), crypto.randomUUID(), crypto.timingSafeEqual(a, b), crypto.subtle",
+          "what": "Web Crypto: `getRandomValues`, `randomUUID`, `subtle`, `timingSafeEqual(a, b)`; SubtleCrypto/CryptoKey exist.",
+          "replaces": [
+            "node:crypto randomBytes/randomUUID/timingSafeEqual"
+          ],
+          "better": "Browser API available globally; `timingSafeEqual` sits on `crypto` and returns boolean (probed true for equal arrays); `subtle` for Web Crypto.",
+          "worse": "Randomness/UUID/timingSafeEqual are on `crypto`; ciphers and HKDF go through `crypto.subtle` (see `bun-crypto` for algorithm coverage).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#crypto",
+          "tags": [
+            "crypto",
+            "web",
+            "globals"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#crypto"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#subtlecrypto-crypto"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts crypto/Crypto/CryptoKey/SubtleCrypto"
+            },
+            {
+              "type": "runtime",
+              "note": "crypto.getRandomValues/randomUUID/timingSafeEqual functions; timingSafeEqual([1,2],[1,2]) true; subtle supports HKDF deriveBits (16 bytes) and AES-GCM encrypt"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:console",
+          "api": "console.log(...) / console.error(...) / console.trace(...) + for await (const line of console)",
+          "what": "`console` global formatted by Bun's own inspector; adds `for await (const line of console)` to read stdin lines.",
+          "replaces": [
+            "node:console",
+            "readline for simple stdin line loops"
+          ],
+          "better": "No import; built-in async iterator reads stdin line-by-line without `node:readline`; Bun.inspect formatting via console.",
+          "worse": "Writes straight to stdout/stderr fds (`process.stdout.write` won't capture); layout differs from `util.inspect`; `console.trace()` → stdout.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/nodejs-compat#console",
+          "tags": [
+            "console",
+            "logging",
+            "globals",
+            "deviation"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#console"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/nodejs-compat#node-console"
+            },
+            {
+              "type": "types",
+              "note": "overrides.d.ts console[Symbol.asyncIterator](): AsyncIterableIterator<string>"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof console[Symbol.asyncIterator] === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:alert",
+          "api": "alert(message), confirm(message), prompt(message, defaultValue?)",
+          "what": "Browser-style `alert`/`confirm`/`prompt` globals intended for interactive CLI scripts.",
+          "replaces": [],
+          "better": "Available as globals for quick interactive scripts; no dependency.",
+          "worse": "CLI-oriented (interactive stdin/stdout), not GUI dialogs; unsuitable for servers — docs describe them as intended for interactive CLIs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/web-apis",
+          "tags": [
+            "cli",
+            "globals",
+            "web"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis",
+              "note": "table: alert/confirm/prompt intended for interactive CLIs"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts declare function alert/confirm/prompt"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof alert/confirm/prompt === 'function'"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:ShadowRealm",
+          "api": "new ShadowRealm() — .evaluate(code), .importValue(specifier, exportName)",
+          "what": "TC39 Stage 3 `ShadowRealm` global for isolated evaluation realms (`evaluate`, `importValue`).",
+          "replaces": [
+            "node:vm createContext (for small isolated evaluations)"
+          ],
+          "better": "Standard Stage 3 API available as a global; `evaluate` works as probed.",
+          "worse": "Stage 3 proposal (status experimental); no Node `vm` host hooks/context options; may change.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/web-apis",
+          "tags": [
+            "realm",
+            "globals",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis",
+              "note": "table: ShadowRealm (Stage 3)"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/globals"
+            },
+            {
+              "type": "types",
+              "note": "globals.d.ts ShadowRealm"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof ShadowRealm 'function'; new ShadowRealm().evaluate is a function"
+            }
+          ]
+        },
+        {
+          "id": "bun-web-apis:globals",
+          "api": "globalThis, self, global, queueMicrotask(fn), reportError(err) — implemented-globals list",
+          "what": "Server-first globals: `self === globalThis`, `global`, `Bun`, `Buffer`, `process`, `console`; no DOM.",
+          "replaces": [
+            "jsdom/browser globals when migrating browser code to server"
+          ],
+          "better": "Documented one-table list of implemented web/Node globals; `reportError`, `queueMicrotask`, `atob`/`btoa` present as globals.",
+          "worse": "Missing: `window`, `document`, `localStorage`, `sessionStorage`, `WebSocketStream`, `ImageData`, `OffscreenCanvas`, `XMLHttpRequest`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/globals",
+          "tags": [
+            "globals",
+            "web",
+            "deviation"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/globals",
+              "note": "implemented-globals table"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/web-apis"
+            },
+            {
+              "type": "runtime",
+              "note": "self === globalThis; typeof global 'object'; window/document/localStorage/sessionStorage/WebSocketStream/ImageData/OffscreenCanvas/FileReader/EventSource/XHR undefined; reportError/queueMicrotask functions"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

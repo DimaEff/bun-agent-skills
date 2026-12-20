@@ -1,0 +1,618 @@
+{
+  "skill": "bun-compile",
+  "checkedAt": "2026-12-20",
+  "summary": {
+    "total": 89,
+    "confirmed": 87,
+    "fixed": 2,
+    "rejected": 0
+  },
+  "entries": [
+    {
+      "id": "bun-compile:cli:bun-compile",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs /docs/compiler/aot#build-an-executable live; bun compile is the experimental AOT alias (bun build --compile --aot); bun compile --help lists the flags.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--no-aot",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs aot#when-to-stay-with-the-jit live; --no-aot is in bun compile --help and builds a JIT executable.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:bun-compile-npm-cli",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs aot#compile-a-cli-from-npm live; probe: bun compile mytool picks node_modules/mytool/cli.js from package.json bin; a local mytool.ts wins; a package without bin compiles a library with a note.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:aot-type-errors",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs aot#type-errors-stop-the-build live; type errors write no executable and exit 1; bun check --aot reports without building.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--aot-harden",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs aot#harden-the-compiled-code live; bun compile --help lists --aot-harden (proof-checks, bounds-checks); probe builds with bounds-checks.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--aot-order",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs aot#order-the-executable-by-a-recorded-start live. Probe on macOS: build succeeds, and running with BUN_AOT_ORDER_OUT prints 'BUN_AOT_ORDER_OUT: nothing is recorded: this build of Bun does not record an order on this system' (exit 0, program runs); docs say recording requires Linux.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--no-compile-runtime",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs aot#share-one-runtime-between-programs live; probe: writes a .aot data file (not an executable), run with `bun --aot-program-file <file>` as the first argument; --trim, --compile-executable-path and Windows flags error with it (on macOS --windows-title reports the Windows-only error first).",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--explain",
+      "verdict": "fixed",
+      "notes": "Fixed api/what/better/evidence: raw said `bun compile --explain` runs without building and listed only 5 report values. Probe: `bun compile --explain` (and bun build --compile --aot --explain=trim) still builds and writes the executable; only `bun check --aot --explain=...` prints the report without building. Accepted values are text, json, guards, guards-json, trim, allocations, forms, statistics (bogus errors listing all 8). compile.explain adds reports to BuildOutput.logs; docs links and max-20-entries claim confirmed. worse unchanged.",
+      "corrected": {
+        "id": "bun-compile:cli:--explain",
+        "api": "bun compile --explain[=json|guards|guards-json|trim|allocations|forms|statistics]",
+        "what": "Report slow-path lines worst first, or json/guards/trim/allocations/forms reports; bun compile still builds.",
+        "replaces": [],
+        "better": "bun check --aot --explain prints it without building; compile.explain adds reports to BuildOutput.logs; max 20 entries, fixes link to docs.",
+        "worse": "Shows what is slow, not what is hot since compiler never runs code; take a profile; report skips code needing no fix.",
+        "since": "1.5.0",
+        "docsUrl": "https://bun.sh/docs/compiler/explain",
+        "tags": [
+          "cli",
+          "aot",
+          "explain",
+          "performance"
+        ],
+        "status": "experimental",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/compiler/explain"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/compiler/explain#other-reports"
+          },
+          {
+            "type": "blog",
+            "url": "https://bun.sh/blog/bun-v1.5#before-you-ship-with-bun-compile"
+          },
+          {
+            "type": "types",
+            "note": "AotReport = text|json|guards|guards-json|trim|allocations|forms|statistics; compile.explain"
+          },
+          {
+            "type": "runtime",
+            "note": "probe: bun compile --explain builds a 53.5 MB binary and prints the report; bun check --aot --explain=trim reports without building; --explain=bogus lists text,json,guards,guards-json,trim,allocations,forms,statistics"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-compile:cli:--compile-in-place",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs aot#cli-usage live; probe: builds a 53.6 MB AOT binary runnable only on the build machine; reads .env by default; bunfig preload not run by default or with --compile-autoload-bunfig alone (ran only with --compile-autoload-bunfig --compile-inspector); [run] preload not run; non-AOT compile runs bunfig preload by default.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--compile-inspector",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs debugging#the-inspector live; probe: without the flag inspector.open leaves url undefined; built-with-flag binary (63.5 MB) opens ws://127.0.0.1:<port>; BUN_INSPECT is honored.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--obfuscate",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs debugging#keep-every-name-out-of-the-executable live; probe: writes fn_obf.map, function names removed from the binary, __dirname is /$bunfs/root.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--no-compile-function-source",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs size#make-it-smaller live; probe: fn.toString() returns 'function ... { [native code] }' with the name kept.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--disallow-code-generation-from-strings",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#turn-off-eval-and-new-function live; probe: with the flag eval/new Function throw EvalError, node:vm still works; =strict also blocks node:vm and Module.prototype._compile; without the flag eval works.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--aot-huge-heap",
+      "verdict": "confirmed",
+      "notes": "Confirmed: --aot-huge-heap accepted by bun compile and runnable; removes the 32 GB per-thread heap limit per docs aot#cli-usage.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--aot",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#ahead-of-time-compilation live; --aot accepted by bun build --compile; bun compile is shorthand.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--aot-allow-code-from-disk",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#a-file-that-isn-t-in-the-executable live; probe: without the flag importing extra.ts fails ERR_MODULE_NOT_FOUND ('it isn't in this executable'); with the flag it loads FROM-DISK (63.8 MB vs 59.5 MB binary).",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--no-script",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs aot#scripts live; probe: package.json \"compile\" script runs instead of compiling unless --no-script is passed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:bun-build-compile",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs /docs/compiler/executables live; `bun build --compile ./cli.ts --outfile mycli` builds a standalone executable running on the bundled Bun JIT.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-targets",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#supported-targets live; docs list 8 targets incl. musl; probe: bun-plan9-x64 errors 'Unsupported target'; bun-types CompileTarget adds baseline-musl variants; segments any order and .exe appended for Windows.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:api-compile-option",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun-types compile?: boolean | CompileTarget | CompileBuildOptions; probe: compile:true writes an entry-point-named artifact in outdir, compile:{outfile} writes api_out and runs; top-level outfile with object compile throws 'outfile goes inside compile'; compile:'bun-darwin-arm64' builds.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--compile-executable-path",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#api-reference live; --compile-executable-path present in bun compile --help.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--compile-exec-argv",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#embedding-runtime-arguments live; probe: --compile-exec-argv=\"--smol --user-agent=MyBot\" shows in process.execArgv; BUN_OPTIONS --preload/--inspect and --unhandled-rejections error unless rebuilt with --compile-inspector or --compile-exec-argv.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--asset",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#embed-assets-files live; probe: --asset embeds under import.meta.dir and files are read-only (EROFS); asset paths resolve relative to the entrypoint directory.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:embed-file-attribute",
+      "verdict": "confirmed",
+      "notes": "Confirmed: probe: `import icon with { type: \"file\" }` embeds at /$bunfs/root/a-<hash>.txt, Bun.embeddedFiles length 1, Bun.isStandaloneExecutable true.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:embed-directories",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#embed-directories live; probe: non-AOT entry ./dist/server/entry.mts gets import.meta.dir /$bunfs/root with client/ at the root; AOT gets /$bunfs/root/server and ../client, and ./index.ts --asset ./a/config.json yields /$bunfs/root/a/config.json (AOT) vs /$bunfs/root/config.json (non-AOT). Minor typo in better: 'prenderred' should be 'prerendered'.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:Bun.embeddedFiles",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun-types Bun.embeddedFiles: ReadonlyArray<Blob>; probe lists embedded files with name/size; excludes bundled JS.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:Bun.isStandaloneExecutable",
+      "verdict": "confirmed",
+      "notes": "Confirmed: bun-types Bun.isStandaloneExecutable: boolean; probe true inside a compiled binary.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:embed-read-files",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#reading-embedded-files-with-bun-file live; probe: Bun.file(icon) and fs reads work; embedded files are read-only.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:content-hash-asset-naming",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#content-hash live; --asset-naming present in help; default names carry a content hash.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--compile-autoload-dotenv",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#automatic-config-loading live; probe: non-AOT default reads .env; AOT default does not; --compile-autoload-dotenv / --no-compile-autoload-dotenv toggle as stated.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--compile-autoload-bunfig",
+      "verdict": "confirmed",
+      "notes": "Confirmed: probe: non-AOT default runs bunfig preload; --no-compile-autoload-bunfig disables; AOT with --compile-autoload-bunfig runs the bunfig preload.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--compile-autoload-tsconfig",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#enabling-config-loading-at-runtime live; flag in bun compile --help; opt-in behavior matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--compile-autoload-package-json",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#enabling-config-loading-at-runtime live; flag in bun compile --help; opt-in behavior matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--windows-hide-console",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#windows-specific-flags live; flag and compile.windows.hideConsole typed; probe: Windows flags error on macOS while cross-compiling ('only available when compiling on Windows').",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--windows-icon",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#windows-specific-flags live; flag in help and compile.windows.icon typed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--windows-title",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#windows-specific-flags live; probe: --windows-title on macOS errors 'Using --windows-title is only available when compiling on Windows'.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--windows-publisher",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#windows-specific-flags live; flag in help and compile.windows.publisher typed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--windows-version",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#windows-specific-flags live; flag in help and compile.windows.version typed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--windows-description",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#windows-specific-flags live; flag in help and compile.windows.description typed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--windows-copyright",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#windows-specific-flags live; flag in help and compile.windows.copyright typed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:code-signing-macos",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#code-signing-on-macos live; codesign invocation matches docs; since 1.2.4 matches blog.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:BUN_BE_BUN",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#act-as-the-bun-cli live; probe: non-AOT executable with BUN_BE_BUN works as the full bun CLI; AOT/trimmed executables error 'BUN_BE_BUN is set, but this executable doesn't include the Bun command line' with exit 70 (quirk: --version still prints 1.5.0 exit 0).",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:runtime-args-bun-options",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#runtime-arguments-via-bun-options live; probe: BUN_OPTIONS=\"--smol\" works; --preload/--inspect error unless built with --compile-inspector; --unhandled-rejections requires rebuilding with --compile-exec-argv=--unhandled-rejections=<mode>.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:unsupported-cli-args",
+      "verdict": "fixed",
+      "notes": "Fixed what/worse and added evidence: docs list --public-path, --target=node and --target=browser as unsupported by --compile, but on 1.5.0 probes all three are accepted by `bun build --compile` / `bun compile` and the binary runs. Only --outdir ('cannot use --compile with --outdir') and --no-bundle ('--compile does not support --no-bundle') are rejected. better/ap/since/status/docsUrl unchanged and confirmed.",
+      "corrected": {
+        "id": "bun-compile:unsupported-cli-args",
+        "api": "bun build --compile (unsupported flags)",
+        "what": "--compile errors on --outdir and --no-bundle only; --public-path, --target=node, --target=browser are accepted.",
+        "replaces": [],
+        "better": "Clear list of incompatibilities; standalone HTML builds allow --target=browser with .html entrypoints; use --outfile.",
+        "worse": "Bun always bundles into the executable; --outdir and --no-bundle unusable; docs' unsupported list is stale for --public-path and --target.",
+        "since": "pre-1.5",
+        "docsUrl": "https://bun.sh/docs/compiler/executables#unsupported-cli-arguments",
+        "tags": [
+          "cli",
+          "compile"
+        ],
+        "status": "stable",
+        "evidence": [
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/compiler/executables#unsupported-cli-arguments"
+          },
+          {
+            "type": "docs",
+            "url": "https://bun.sh/docs/compiler/executables#full-stack-executables"
+          },
+          {
+            "type": "runtime",
+            "note": "probe: --compile with --public-path, --target=node, --target=browser builds and runs; --outdir and --no-bundle rejected"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bun-compile:compile-minification",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#minification live; --minify works with --compile.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-code-splitting",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#code-splitting live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-using-plugins",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#using-plugins live; Bun.build compile object accepts plugins.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:full-stack-executables",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#full-stack-executables live; since 1.2.17; importing HTML in server code bundles client assets into the executable.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-worker",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#worker live; worker entrypoints are included in the compiled executable.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-build-time-constants",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#build-time-constants live; probe: in AOT builds process.env.NODE_ENV/BUN_ENV/platform/arch become production/production/darwin/arm64 even when built with NODE_ENV=development; --development yields development; destructured and Bun.env.NODE_ENV stay runtime; non-AOT compile also replaces direct NODE_ENV.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-bytecode",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs bytecode#with-standalone-executables live; probe: bun compile --no-aot --bytecode builds; --format=esm works; ESM bytecode requires --compile.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-bytecode-order",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#profile-guided-bytecode-layout live; probe: --bytecode-order without --compile --bytecode errors; BUN_BYTECODE_ORDER_OUT writes a 98-byte profile; %p expands to the PID; rebuilding works.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-jit-policy",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs executables#jit-policy live; probe: --compile-jit-policy=8 builds and runs; bun-types has Bun.unsafe.setJITPolicy(scale: number) and compile.jitPolicy.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--trim",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs /docs/compiler/size live; probe: bun compile --trim produces a 19.5 MB executable vs 53.3 MB plain and runs; bun build --compile --trim also builds and runs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compile-trim-api",
+      "verdict": "confirmed",
+      "notes": "Confirmed: probe: Bun.build compile.trim true builds and runs (20.6 MB); {remove:[\"color\"],log:true} builds (20.1 MB) and running throws ERR_FEATURE_REMOVED at the trimmed call; {allow,remove} listing the same name throws TypeError; log:true adds a BuildMessage to logs; runtime:false and functionSource:false require aot:true. Note a Bun 1.5.0 bug: compile.bytecodeOrder errors 'requires bytecode: true' even when bytecode:true is passed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:cli:--trim-locales",
+      "verdict": "confirmed",
+      "notes": "Confirmed: probe: bun compile --trim-locales=en,de builds a 19.5 MB executable and runs; flag in bun compile --help; TrimOptions.locales typed.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:explain-trim",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs size#see-what-the-compiler-found live; probe: --explain=trim prints 'aot: trim: removed the JIT compilers (jit): unused' etc.; bun check --aot --explain=trim reports without building; bun compile --explain=trim still builds.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:trim-blockers",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs size#what-blocks-trim live; eval/new Function, runtime-code, native-code, dynamic-import, external-import and build-option list matches docs.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:trim-removed-feature",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs size#using-a-removed-feature live; probe: calling a trimmed API throws ERR_FEATURE_REMOVED (runtime error code); importing a removed module fails ERR_MODULE_NOT_FOUND.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:trim-feature-names",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs size#feature-names live; TrimFeature names cli, jit, intl, aot, bundler, sqlite... match docs and --explain=trim output.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:debug-stack-traces",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs debugging#stack-traces live; compiled binaries print traces with source file, line and column without source maps.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:debug-external-sourcemap",
+      "verdict": "confirmed",
+      "notes": "Confirmed: probe: bun compile --minify --sourcemap=external writes fn_sm.map and fn_sm.map.js; function names preserved in the map.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:debug-stored-strings",
+      "verdict": "confirmed",
+      "notes": "Confirmed: probe: bun build --aot-stored-strings and --aot-stored-strings-json work as hidden flags on 1.5.0 (128859-byte NUL-joined output; 7014 JSON lines starting {\"type\":\"image\",...}); a missing file exits 2 and a non-executable reports 'the file holds no image'.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:debug-sentry",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs debugging#sentry live; uses --sourcemap=external plus sentry-cli sourcemaps upload.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:crash-reports",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs debugging#crash-reports live; stderr crash report includes the Build ID line.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:debug-profiles",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs debugging#profiles live; probe: --aot-symbols is absent from help but accepted silently; BUN_OPTIONS --cpu-prof and --heap-prof-md work.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-not-supported",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#not-supported live; the not-supported table matches the entry.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-builtins-readonly",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#built-in-objects-are-read-only live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-code-from-strings",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#code-from-strings live; probe: eval/new Function/node:vm run interpreted in AOT executables.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-wasm",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#webassembly live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-loader-hooks",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#loader-hooks-and-the-module-cache live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-packages",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#packages live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-error-messages",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#error-messages live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-language-modules",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#language-and-modules live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-paths",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#paths live; probe: /$bunfs/root virtual paths, AOT /$bunfs/root/server layout.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-embedded-files",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#embedded-files-are-read-only live; probe: writing under import.meta.dir fails with EROFS.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:compat-build-warnings",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compatibility#build-warnings live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:types-aot",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs /docs/compiler/types live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:types-int32",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs types#32-bit-integers live; bun-types@1.5.0 declares int32 (four-byte integer type).",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:troubleshooting-type-error",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/troubleshooting#the-build-stops-at-a-type-error live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:troubleshooting-other-messages",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/troubleshooting#other-messages-from-the-build live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:troubleshooting-silence-warning",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/troubleshooting#silence-a-warning live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:troubleshooting-runtime-errors",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/troubleshooting#errors-when-the-program-runs live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:troubleshooting-slow",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/troubleshooting#the-executable-is-slower-than-bun-run live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:troubleshooting-large",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/troubleshooting#the-executable-is-too-large live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:libraries-packages",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/libraries#packages-that-don-t-work live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:libraries-frameworks",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/libraries#frameworks live.",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:libraries-publish",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/libraries#publish-a-package-with-its-types live; blog bun-build-library live; overlaps bun-build:library (AOT-types publishing angle kept here).",
+      "corrected": null
+    },
+    {
+      "id": "bun-compile:libraries-check-types",
+      "verdict": "confirmed",
+      "notes": "Confirmed: docs compiler/libraries#check-the-published-types live.",
+      "corrected": null
+    }
+  ],
+  "metaIssues": [
+    "related link to bun-tools says '`-library`/`--dts` workflows live in bun-tools' — ownership is wrong: bun-tools owns `bun check`, while bun-build owns `--library`/`--dts` (bun-build:library, bun-build:dts). Reword the `why` to keep only `bun check --aot` and `--explain`.",
+    "guidance item 5 ('inspect decisions with `--explain=trim` (or `bun check --aot --explain=trim`)') should state that `bun compile --explain[=...]` still builds and writes the executable; only `bun check --aot --explain=...` prints the report without building (raw bun-compile:cli:--explain claimed 'runs without building' and was fixed).",
+    "Composition overlap: `bun-compile:libraries-publish` restates the `bun build --library` CLI that `bun-build:library` already owns; keep the AOT-types/.aot.ts publishing angle in bun-compile and point to bun-build for the CLI flag/package.json details.",
+    "Docs page compiler/executables#unsupported-cli-arguments lists --public-path, --target=node and --target=browser as unsupported, but 1.5.0 accepts all three (only --outdir and --no-bundle are rejected); the bun-compile:unsupported-cli-args entry was corrected — do not restate the stale docs list in guidance."
+  ]
+}

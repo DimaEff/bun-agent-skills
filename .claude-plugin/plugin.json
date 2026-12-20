@@ -1,0 +1,42 @@
+{
+  "name": "bun-agent-skills",
+  "version": "1.5.0",
+  "description": "Bun-native agent skills: compact, verified references for Bun APIs, tooling and Node.js compatibility (mirrors the Bun minor line).",
+  "license": "MIT",
+  "keywords": [
+    "bun",
+    "agent-skills",
+    "skills",
+    "claude-code",
+    "codex",
+    "cursor"
+  ],
+  "skills": [
+    "skills/bun-code",
+    "skills/bun-file-io",
+    "skills/bun-shell",
+    "skills/bun-net",
+    "skills/bun-crypto",
+    "skills/bun-workers",
+    "skills/bun-ffi",
+    "skills/bun-web-apis",
+    "skills/bun-http",
+    "skills/bun-sqlite",
+    "skills/bun-sql",
+    "skills/bun-redis",
+    "skills/bun-s3",
+    "skills/bun-backend",
+    "skills/bun-frontend",
+    "skills/bun-ssr",
+    "skills/bun-build",
+    "skills/bun-compile",
+    "skills/bun-tools",
+    "skills/bun-config",
+    "skills/bun-package-manager",
+    "skills/bun-run",
+    "skills/bun-test",
+    "skills/bun-frontend-test",
+    "skills/bun-backend-test",
+    "skills/bun-node-compatibility"
+  ]
+}

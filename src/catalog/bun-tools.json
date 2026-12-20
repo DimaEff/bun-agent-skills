@@ -1,0 +1,2213 @@
+{
+  "skill": "bun-tools",
+  "title": "Bun built-in tools",
+  "summary": "Bun's zero-install developer tools: `bun check` type checker, `bun lint`, `bun fmt`, the REPL, project scaffolding and CLI self-management.",
+  "description": "Bun's built-in developer tooling CLI: `bun check` (TypeScript 7.1 type checker with incremental builds, `--no-follow-imports`, `--aot`, `--check` before run/test/build), `bun lint` (built-in linter with 1,048 rules, ESLint/oxlint config compatibility, `--type-aware`, `--fix`, `--staged`), `bun fmt` (Prettier-compatible formatter, `--check`, `--staged`, sort plugins), `bun repl`, `bun create`, `bun init`, `bun upgrade`, and version/help flags. Use when type checking without installing `typescript`, linting without ESLint/oxlint, formatting without Prettier, finding a lint rule (`--explain`), scaffolding a project (`bun init`, `bun create`), using the REPL, or upgrading Bun.",
+  "guidance": [
+    "Run `bun check` (alias for `tsc --noEmit`) — no `typescript` package needed; add `@types/bun` and `\"types\": [\"bun\"]` for Bun globals.",
+    "If package.json defines a `check`, `lint` or `fmt` script, `bun check`/`lint`/`fmt` runs that script instead; pass `--no-script` to force the built-in tool.",
+    "Enable incremental type checks with `bun check -i` and gitignore `*.tsbuildinfo`; pass `--force` when results are untrusted.",
+    "Use `bun check --no-follow-imports <files>` to check only the files you name, and `bun --check` / `bun test --check` / `bun build --check` to gate execution.",
+    "Use `bun check -p <dir>`, `-b` and `bun check .` in monorepos; referenced projects do not need to be built first.",
+    "Lint with `bun lint` (`--fix`, `--staged`, `--changed`, `--type-aware`); existing `eslint.config.*`, `.eslintrc.*`, `.oxlintrc.json` and `oxlint.config.ts` are read automatically.",
+    "Format with `bun fmt` (writes) or `bun fmt --check` (CI); config comes from prettier/oxfmt config files, `.editorconfig` and bunfig `[fmt]`.",
+    "Discover schema: `bun lint --rules`, `bun lint --explain <rule>`, `bun lint --help --all`, `bun fmt --help --all`; config keys live in bun-config."
+  ],
+  "related": [
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "bunfig.toml `[lint]`/`[fmt]` sections, tsconfig.json options and env vars like `AGENT`."
+    },
+    {
+      "skill": "bun-package-manager",
+      "kind": "see-also",
+      "why": "`bun init`/`bun create` run `bun install`; `bun pm` is a separate command tree."
+    },
+    {
+      "skill": "bun-run",
+      "kind": "see-also",
+      "why": "`bun --check`/`--watch`/`--hot` gate and rerun scripts; `bun repl` shares the `bun run` help output."
+    },
+    {
+      "skill": "bun-build",
+      "kind": "see-also",
+      "why": "`bun build --check` type-checks entrypoints; `bun build --help` documents build flags."
+    },
+    {
+      "skill": "bun-compile",
+      "kind": "see-also",
+      "why": "`bun check --aot` reports errors that `bun compile` would report."
+    }
+  ],
+  "references": [
+    {
+      "slug": "type-check",
+      "title": "bun check type checker",
+      "when": "When type checking TypeScript with `bun check` (the built-in tsc replacement), choosing checker flags, incremental builds, monorepo projects, or gating `bun run`/`bun test`/`bun build` with `--check`.",
+      "entries": [
+        {
+          "id": "bun-tools:bun-check",
+          "api": "bun check",
+          "what": "Built-in TypeScript type checker: same errors as `tsc`, using the nearest tsconfig.json and all cores.",
+          "replaces": [
+            "tsc --noEmit",
+            "typescript + tsc",
+            "typescript-go (tsgo)"
+          ],
+          "better": "No `typescript` package required; checks like TS 7.1; up to 3.7x faster than tsc 7.1 per Bun benchmark; exits 1 on errors, 0 on success.",
+          "worse": "Check-only: never emits JS, `.d.ts` or source maps; behavior follows TS 7.1 semantics (new errors possible, `baseUrl` removed).",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#the-whole-project",
+          "tags": [
+            "typecheck",
+            "typescript",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#the-whole-project"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-check"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help on 1.5.0; bun check exits 1 on type errors"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--typescript-7-1",
+          "api": "bun check (TypeScript 7.1 semantics)",
+          "what": "Uses TypeScript 7.1 semantics regardless of installed `typescript`; `process.versions.typescript` reports it.",
+          "replaces": [
+            "typescript@7.1 tsc",
+            "tsgo"
+          ],
+          "better": "Ships built-in `lib.*.d.ts`, matches tsc on 14,132 configs (1.5.0); default target `es2026`, strict on, default `types` empty.",
+          "worse": "No switch back to TS 5/6 semantics; TS 6/7 removed options such as `baseUrl` now error.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/check#coming-from-typescript-5",
+          "tags": [
+            "typecheck",
+            "typescript",
+            "version"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#coming-from-typescript-5"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-check-targets-typescript-7-1"
+            },
+            {
+              "type": "runtime",
+              "note": "bun -p process.versions.typescript on 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--incremental",
+          "api": "bun check -i",
+          "what": "Saves results to `tsconfig.bun-check.tsbuildinfo`; later runs recheck only files a change affects.",
+          "replaces": [
+            "tsc --incremental",
+            "tsc -b"
+          ],
+          "better": "1.5.0 feature; much faster repeat edits (Bun's Playwright edit-body benchmark 112 ms vs tsc -i 302 ms); `--force` rechecks everything.",
+          "worse": "Off unless `-i`; tsconfig `incremental`/`composite` ignored; skipped with named files, `--aot`, mappers; recursive types may go stale.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/check#incremental-checks",
+          "tags": [
+            "typecheck",
+            "incremental",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#incremental-checks"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#incremental-checks"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: -i, --incremental; -f, --force"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--no-follow-imports",
+          "api": "bun check --no-follow-imports <files...>",
+          "what": "Load the whole project for types, but report only errors in the files you name, not in files they import.",
+          "replaces": [
+            "tsc --noEmit <files> with manual error filtering"
+          ],
+          "better": "1.5.0 feature; ideal for pre-commit or staged-file checks and incremental migrations of large codebases.",
+          "worse": "Each named path must be included or imported by the project; config and whole-program errors are always reported.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/check#some-files-or-directories",
+          "tags": [
+            "typecheck",
+            "files",
+            "pre-commit"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#some-files-or-directories"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-check-no-follow-imports"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: --no-follow-imports"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--files",
+          "api": "bun check <files or directories>",
+          "what": "Check named files/dirs and their imports with the nearest tsconfig; `bun check .` checks all TS files below.",
+          "replaces": [
+            "tsc --noEmit <files>"
+          ],
+          "better": "Finds tsconfig in current/parent dirs; files can be passed alongside `-p`; imports are read with or without `allowJs`.",
+          "worse": "JS errors only appear with `checkJs`; empty runs in CI fail unless files exist.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#some-files-or-directories",
+          "tags": [
+            "typecheck",
+            "files",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#some-files-or-directories"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: bun check src/index.ts; bun check ."
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--project",
+          "api": "bun check -p <path>",
+          "what": "Check another project using the specified tsconfig.json path or its directory.",
+          "replaces": [
+            "tsc -p <path>"
+          ],
+          "better": "Finds the tsconfig in the given directory; accepts compiler options as flags in addition.",
+          "worse": "Referenced projects do not need building first, unlike `tsc -b`; no watch mode.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#another-project",
+          "tags": [
+            "typecheck",
+            "monorepo",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#another-project"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: -p, --project=<val>"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--build",
+          "api": "bun check -b",
+          "what": "Check the projects listed in tsconfig `references` too, like `tsc -b`, without building outputs first.",
+          "replaces": [
+            "tsc -b",
+            "tsc --build"
+          ],
+          "better": "Referenced projects are checked directly from source; can combine with `-p` and compiler option flags.",
+          "worse": "Does not emit anything; referenced projects' incremental state is not shared like tsc's build info.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#monorepos",
+          "tags": [
+            "typecheck",
+            "monorepo",
+            "references"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#monorepos"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: -b, --build"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--without-tsconfig",
+          "api": "bun check (no tsconfig.json)",
+          "what": "No tsconfig: defaults are target ESNext, strict on, `moduleResolution: bundler`, `.ts` imports allowed.",
+          "replaces": [
+            "hand-written minimal tsconfig.json"
+          ],
+          "better": "Works out of the box on ad-hoc projects; `bun init` creates a tsconfig.json for editor parity.",
+          "worse": "Defaults may not match a project's intended JSX, lib or decorator settings; add a tsconfig or flag overrides.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#without-a-tsconfig-json",
+          "tags": [
+            "typecheck",
+            "tsconfig",
+            "defaults"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#without-a-tsconfig-json"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check runs without tsconfig; help mentions nearest tsconfig.json"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--compiler-flags",
+          "api": "bun check --strict --target=es2022 ...",
+          "what": "Pass any tsc compiler option as a flag to override tsconfig; names are case-insensitive, `--name value`.",
+          "replaces": [
+            "tsconfig.json edits for one-off checks"
+          ],
+          "better": "Works overrides on top of tsconfig, including projects checked with `-b`; e.g. `bun check --noUncheckedIndexedAccess`.",
+          "worse": "Option names follow TS 7.1 rules; removed options like `baseUrl` error.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#compiler-options-as-flags",
+          "tags": [
+            "typecheck",
+            "flags",
+            "tsconfig"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#compiler-options-as-flags"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: --strict, --target=<val>, any compiler option as for tsc"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--threads",
+          "api": "bun check --threads <n>",
+          "what": "Limit the number of worker threads used for checking (default one per CPU core).",
+          "replaces": [
+            "tsc (single-threaded)"
+          ],
+          "better": "Uses all cores by default; lower the value to leave CPU for other CI jobs.",
+          "worse": "Lower values slow large projects; no per-file scheduling control.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#run-in-ci",
+          "tags": [
+            "typecheck",
+            "performance",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#run-in-ci"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: --threads 'default one per CPU core'; docs CI example --threads 4"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--output",
+          "api": "bun check --pretty / --no-pretty / --all",
+          "what": "Terminal pretty or one line per error when piped/`--no-pretty`; groups >50 repeated errors unless `--all`.",
+          "replaces": [
+            "tsc --pretty false"
+          ],
+          "better": "One-line output when piped; color off for `AGENT=1`, `CLAUDECODE=1` or `REPL_ID=1` (AI-agent mode); GitHub Actions annotations automatic.",
+          "worse": "Pretty output is not stable for machine parsing; use `--no-pretty` or CI annotations instead.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#output",
+          "tags": [
+            "typecheck",
+            "output",
+            "ci",
+            "ai-agents"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#output"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#ai-agents"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: --pretty=<val>, --no-pretty, --all"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--timing",
+          "api": "bun check --timing",
+          "what": "Print load and check times plus the slowest files to profile type checking.",
+          "replaces": [
+            "tsc --extendedDiagnostics"
+          ],
+          "better": "Points at the slowest files directly; pairs with `--incremental` experiments.",
+          "worse": "Diagnostic output only; no machine-readable profile.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#cli-usage",
+          "tags": [
+            "typecheck",
+            "performance",
+            "diagnostics"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: --timing"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--no-script",
+          "api": "bun check --no-script",
+          "what": "Force the built-in checker even when package.json has a `check` script, which otherwise wins.",
+          "replaces": [],
+          "better": "Escape hatch when an existing `check` script shadows the type checker; inside the check script `bun check` still means the type checker.",
+          "worse": "Script precedence surprises users: `bun check` runs `bun run check` when a `check` script exists.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/runtime/check#if-package-json-has-a-check-script",
+          "tags": [
+            "typecheck",
+            "scripts",
+            "precedence"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#if-package-json-has-a-check-script"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-the-cli"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: --no-script"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#new-in-bun-check"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--before-run",
+          "api": "bun --check / bun test --check / bun build --check",
+          "what": "Type check before running, testing or writing build output; on type errors nothing runs or is written.",
+          "replaces": [
+            "tsc && bun run ...",
+            "tsc && bun test",
+            "tsc && bun build"
+          ],
+          "better": "One-flag gate across run/test/build; `bun --check src/index.ts` works for file entries; `Bun.build({ check: true })` API exists.",
+          "worse": "Not incremental with another command; ignores workers (`new Worker`), computed imports, TS `require()`, spawned processes, preload.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#check-before-you-run-build-or-test",
+          "tags": [
+            "typecheck",
+            "build",
+            "test",
+            "gate"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#check-before-you-run-build-or-test"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#check-for-bun-run-bun-test-and-bun-build"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --help: --check 'Type check before running. Nothing runs if there are type errors. Alone: bun check'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--watch",
+          "api": "bun --watch --check <file>",
+          "what": "Re-run the type check before every restart in watch or hot mode; there is no `bun check --watch`.",
+          "replaces": [
+            "tsc --watch & nodemon"
+          ],
+          "better": "Reuses the watch lifecycle; `--hot --check` also works.",
+          "worse": "No standalone watch command for type checking; use an editor language service or `tsc --watch` for that.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#watch-mode",
+          "tags": [
+            "typecheck",
+            "watch",
+            "dev"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#watch-mode"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help shows no --watch flag; docs state 'There is no bun check --watch.'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--content-mappers",
+          "api": "tsconfig contentMappers",
+          "what": "Check `.vue`/`.svelte` code via tsconfig `contentMappers`; mappers run only for the type check, never by `bun lint` or at runtime.",
+          "replaces": [
+            "vue-tsc",
+            "svelte-check"
+          ],
+          "better": "TS 7.1 feature supported by `bun check`; `--runExternalCode` allows running mapper programs from node_modules.",
+          "worse": "TS18068 without the gate flag; must be typed after `check` on the command line; mappers are never run by linter or at runtime.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/check#vue-svelte-astro-and-other-file-types",
+          "tags": [
+            "typecheck",
+            "vue",
+            "svelte",
+            "tsconfig"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#vue-svelte-astro-and-other-file-types"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help: --runExternalCode with contentMappers"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--aot",
+          "api": "bun check --aot [--explain guards|json|trim] [--define k=v] [--development]",
+          "what": "Also report errors `bun compile` would report (AOT analysis); `--explain` lists code taking slow paths.",
+          "replaces": [
+            "trial `bun compile` runs to find AOT errors"
+          ],
+          "better": "Finds compile-time errors before building a binary; `--explain guards` shows deoptimized code worst first.",
+          "worse": "Experimental; cannot combine with incremental checks; `--define`/`--development` only act together with `--aot`.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/check#bun-compile",
+          "tags": [
+            "typecheck",
+            "aot",
+            "compile",
+            "experimental"
+          ],
+          "status": "experimental",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#bun-compile"
+            },
+            {
+              "type": "runtime",
+              "note": "bun check --help marks --aot '(EXPERIMENTAL)'; lists --explain, --define, --development"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--ci",
+          "api": "bun check (CI)",
+          "what": "CI: cache `*.bun-check.tsbuildinfo`, fail on exit 1; GitHub Actions gets workflow annotations; GitLab and others run it in oven/bun.",
+          "replaces": [
+            "tsc --noEmit in CI pipelines"
+          ],
+          "better": "Parallel by default (`--threads 4` example); GitHub Actions annotations automatic; empty runs fail loudly.",
+          "worse": "Trusts saved tsbuildinfo (forged files hide errors; use `--force` on untrusted code); only GitHub Actions gets annotations, others plain tsc output.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#run-in-ci",
+          "tags": [
+            "typecheck",
+            "ci",
+            "github-actions"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#run-in-ci"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#github-actions"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#gitlab-ci-and-other-providers"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--monorepos",
+          "api": "bun check -p packages/web / bun check -b",
+          "what": "Use `-p <dir>` for one package, `-b` for project references, or `bun check .` when no root tsconfig.json exists.",
+          "replaces": [
+            "tsc -b in monorepo scripts",
+            "turbo typecheck"
+          ],
+          "better": "Workspace script pattern `bun --filter '*' typecheck`; referenced projects need not be built first.",
+          "worse": "No root tsconfig.json: lists tsconfigs below and stops (use `-p` or `bun check .`); a references-only tsconfig is followed like `tsc -b`.",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#monorepos",
+          "tags": [
+            "typecheck",
+            "monorepo",
+            "workspaces"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#monorepos"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#a-tsconfig-json-with-nothing-but-references"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#no-tsconfig-json-at-the-root"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:check--vs-tsc",
+          "api": "bun check (differences from tsc)",
+          "what": "No emit (no JS/`.d.ts`/maps), own tsbuildinfo, parallel-inference edge cases, no language-service plugins.",
+          "replaces": [
+            "tsc --noEmit"
+          ],
+          "better": "Parallel checking without a ceiling; `--incremental` uses `tsconfig.bun-check.tsbuildinfo`; works on network shares and `bundled:///libs`.",
+          "worse": "Use tsc for `.d.ts` emit; parallel inference can differ on nested recursive types; node_modules resolution only (no Yarn PnP).",
+          "since": "1.4.3",
+          "docsUrl": "https://bun.sh/docs/runtime/check#differences-from-tsc",
+          "tags": [
+            "typecheck",
+            "tsc",
+            "compatibility"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/check#differences-from-tsc"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-check-follows-typescript-7-1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "lint",
+      "title": "bun lint",
+      "when": "When linting with `bun lint`: choosing rules, fixing problems, type-aware rules, reading ESLint/oxlint configs, formatting output, linting staged/changed files, or migrating from ESLint/oxlint.",
+      "entries": [
+        {
+          "id": "bun-tools:bun-lint",
+          "api": "bun lint [files, directories or patterns]",
+          "what": "Built-in native JavaScript/TypeScript linter with 1,048 rules; nothing to install or configure.",
+          "replaces": [
+            "eslint",
+            "oxlint",
+            "eslint + @typescript-eslint plugins"
+          ],
+          "better": "Zero install; 1,048 rules (ESLint, typescript-eslint, React, import, unicorn, jsx-a11y, Jest, Vitest); recommended defaults.",
+          "worse": "Not every ESLint JS plugin works; a package.json `lint` script runs instead (use `--no-script`); exit 2 if it can't be parsed.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#run-the-linter",
+          "tags": [
+            "lint",
+            "cli",
+            "eslint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#run-the-linter"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-lint"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint on a clean file prints 'No problems in 1 file' exit 0; bun lint --help on 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--rules",
+          "api": "bun lint --rules",
+          "what": "List every built-in lint rule with its plugin prefix.",
+          "replaces": [
+            "eslint --list-rules",
+            "oxlint --rules"
+          ],
+          "better": "1,048 rules in 1.5.0, e.g. `bun/axios-no-unbounded-requests`, `bun/consistent-directive-prefix`, `bun/fast-check-no-unseeded-random`.",
+          "worse": "Long plain-text list; rules from eslint configs are not included.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#find-a-rule",
+          "tags": [
+            "lint",
+            "rules",
+            "discovery"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#find-a-rule"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --rules on 1.5.0 prints 1,048 rule entries"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--explain",
+          "api": "bun lint --explain <rule>",
+          "what": "Print the documentation of a single lint rule.",
+          "replaces": [
+            "browsing ESLint rule docs online"
+          ],
+          "better": "Works offline from the built-in rule set; e.g. `bun lint --explain prefer-const`.",
+          "worse": "Built-in rules only; no docs for external plugin rules.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#find-a-rule",
+          "tags": [
+            "lint",
+            "rules",
+            "docs"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#find-a-rule"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --explain prefer-const on 1.5.0 prints rule docs"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--rule",
+          "api": "bun lint --rule 'no-console: error'",
+          "what": "Set a rule severity or turn a whole plugin off from the command line, e.g. `--rule 'unicorn/*: off'`.",
+          "replaces": [
+            "eslint --rule",
+            "oxlint -D/-W/-A"
+          ],
+          "better": "Inline options (`--rule 'eqeqeq: [error, smart]'`); wildcard disable `--rule 'plugin/*: off'`; oxlint-style `-A`/`-W`/`-D` also work.",
+          "worse": "Quoting matters in shells; overrides apply only to this run, use bunfig `[lint.rules]` for persistent config.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#rules",
+          "tags": [
+            "lint",
+            "rules",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#rules"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help: --rule=<val>; example bun lint --rule 'no-console: error'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--type-aware",
+          "api": "bun lint --type-aware",
+          "what": "Run the 62 rules needing type info via the in-process `bun check` checker — no typescript package required.",
+          "replaces": [
+            "@typescript-eslint with type-aware parserOptions.project",
+            "tsc + eslint"
+          ],
+          "better": "Reuses the built-in checker; enable via `[lint] typeAware = true`; detects `@typescript-eslint/require-await`, `no-floating-promises`.",
+          "worse": "Slower than syntax-only linting; reads the nearest tsconfig.json (override with `--tsconfig`).",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#type-aware-rules",
+          "tags": [
+            "lint",
+            "typecheck",
+            "typescript"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#type-aware-rules"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#type-aware-rules"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --type-aware t.ts on 1.5.0 reported @typescript-eslint/require-await and no-floating-promises"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--type-check",
+          "api": "bun lint --type-aware --type-check",
+          "what": "With `--type-aware`, also report type errors from the type checker as lint findings.",
+          "replaces": [
+            "eslint + tsc --noEmit in one pass"
+          ],
+          "better": "Single command reports both lint and type errors using the built-in TypeScript 7.1 checker.",
+          "worse": "Requires `--type-aware`; type errors duplicate what `bun check` already reports.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#type-aware-rules",
+          "tags": [
+            "lint",
+            "typecheck",
+            "typescript"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#type-aware-rules"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#type-aware-rules"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help --all lists --type-check 'With --type-aware, report type errors too'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--fix",
+          "api": "bun lint --fix",
+          "what": "Apply safe automatic fixes that preserve behavior and comments.",
+          "replaces": [
+            "eslint --fix",
+            "oxlint --fix"
+          ],
+          "better": "Safe fixes by default; also removes disabled directives that no longer disable anything; `--fix-type` limits fix categories.",
+          "worse": "Safe fixes only — use `--fix-suggestions`/`--fix-dangerously` for behavior changes; `--staged` refuses mixed staged/unstaged files.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#fix-problems",
+          "tags": [
+            "lint",
+            "fix",
+            "autofix"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#fix-problems"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#fix-staged-and-changed"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help: --fix"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--fix-unsafe",
+          "api": "bun lint --fix-suggestions / --fix-dangerously / --fix-dry-run",
+          "what": "Apply suggestion fixes or dangerous behavior-changing fixes; `--fix-dry-run` computes fixes without writing.",
+          "replaces": [
+            "eslint --fix-type suggestion",
+            "manual suggestion application"
+          ],
+          "better": "Graduated opt-in risk levels; `--fix-dry-run` reports fixed code (JSON includes fixed output) without editing files.",
+          "worse": "`--fix-suggestions` may change behavior and `--fix-dangerously` may drop comments; review diffs before committing.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#fixing",
+          "tags": [
+            "lint",
+            "fix",
+            "suggestions"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#fixing"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#fix-staged-and-changed"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help --all lists --fix-suggestions, --fix-dangerously, --fix-dry-run, --fix-type"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--staged",
+          "api": "bun lint --staged",
+          "what": "Lint only files staged in git, reading the staged version of files that also have unstaged edits.",
+          "replaces": [
+            "lint-staged + eslint",
+            "pre-commit eslint hooks"
+          ],
+          "better": "No extra packages for pre-commit hooks; combine with `--fix`; deleted staged files are still linted.",
+          "worse": "If a file has mixed staged/unstaged changes, `--fix` refuses to write and exits 2 instead of corrupting the index.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#git-hooks",
+          "tags": [
+            "lint",
+            "git",
+            "pre-commit"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#git-hooks"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#fix-staged-and-changed"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help: --staged"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--changed",
+          "api": "bun lint --changed[=<ref>]",
+          "what": "Lint only files that differ from a branch or commit (default: the default branch).",
+          "replaces": [
+            "eslint with git diff wrappers",
+            "nx affected lint"
+          ],
+          "better": "Built-in changed-files detection with optional ref; pairs with `--fix` for PR checks.",
+          "worse": "Requires git history and a resolvable default branch; merge-base semantics may include more files than expected.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#git-hooks",
+          "tags": [
+            "lint",
+            "git",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#git-hooks"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help: --changed=<val> 'default: the default branch'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--config",
+          "api": "bun lint -c <file> | eslint.config.* | .eslintrc.* | .oxlintrc.json | oxlint.config.ts",
+          "what": "Auto-reads ESLint/oxlint configs, or loads one with `-c/--config`; `--no-config-lookup` skips discovery.",
+          "replaces": [
+            "eslint config loader",
+            "oxlint config loader"
+          ],
+          "better": "Reads `eslint.config.*`, `.eslintrc.*`, `.oxlintrc.json`, `oxlint.config.ts`; native config is bunfig `[lint]` + `[lint.rules]`.",
+          "worse": "JSON/Markdown rule sets still need an ESLint config; JS-heavy plugins fall back to installed packages; `--doctor` lists removable deps.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#configure-rules",
+          "tags": [
+            "lint",
+            "config",
+            "eslint",
+            "oxlint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#configure-rules"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#use-your-eslint-or-oxlint-config"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help --all lists -c/--config, --no-config-lookup"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--eslint-plugins",
+          "api": "bun lint (ESLint plugins and JS rules)",
+          "what": "Runs native rule equivalents, falling back to installed ESLint plugins; `--doctor` lists removable packages.",
+          "replaces": [
+            "full ESLint runtime for plugin rules"
+          ],
+          "better": "Migration path: replace `eslint .` with `bun lint`; native coverage removes plugin deps; `--add-an-eslint-plugin` docs cover extending.",
+          "worse": "Plugins written against internal ESLint APIs may not work; `bun lint --doctor` flags natively covered packages only.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#add-an-eslint-plugin",
+          "tags": [
+            "lint",
+            "plugins",
+            "eslint"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#add-an-eslint-plugin"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#use-your-eslint-or-oxlint-config"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--ignore",
+          "api": "bun lint --ignore-pattern <glob> --ignore-path <file> --no-ignore",
+          "what": "Ignores `.gitignore` and `.git/info/exclude` plus node_modules; add `--ignore-pattern` or `--ignore-path`.",
+          "replaces": [
+            ".eslintignore",
+            "oxlint --ignore-pattern"
+          ],
+          "better": "Gitignore-aware by default; leading `!` un-ignores; `--no-ignore` disables ignore files for a run.",
+          "worse": "Unlike ESLint there is no separate default .eslintignore unless passed via `--ignore-path`.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#ignore-files",
+          "tags": [
+            "lint",
+            "ignore",
+            "files"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#ignore-files"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help --all lists --ignore-pattern, --ignore-path, --no-ignore"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--output",
+          "api": "bun lint -f json -o report.json --quiet --max-warnings 0",
+          "what": "Pick `-f` format (pretty, json, unix, github, agent, sarif…), `-o` file, `--quiet`, `--max-warnings`.",
+          "replaces": [
+            "eslint --format",
+            "eslint --max-warnings",
+            "eslint -o"
+          ],
+          "better": "Built-in CI formats: GitHub, GitLab, SARIF, `agent`; `--quiet` errors only; `--max-warnings` turns excess warnings into exit 1.",
+          "worse": "Format names and JSON shapes follow ESLint conventions but are not guaranteed identical; `--print-config` is for debugging only.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#output",
+          "tags": [
+            "lint",
+            "output",
+            "ci",
+            "formatters"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#output"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help --all lists -f/--format values, -o/--output-file, --quiet, --max-warnings, --print-config"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--disable-comments",
+          "api": "// eslint-disable-next-line / /* eslint-disable */",
+          "what": "Disable rules inline with ESLint-style comments; unused directives are reported and removed by `--fix`.",
+          "replaces": [
+            "eslint-disable comments",
+            "oxlint-disable comments"
+          ],
+          "better": "Uses familiar `eslint-disable-next-line` and `eslint-disable` comments; unused directives are flagged and auto-fixable.",
+          "worse": "Comments referencing unknown rules are reported; `--no-inline-config` or `--report-unused-disable-directives` control behavior.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#disable-a-rule-in-code",
+          "tags": [
+            "lint",
+            "comments",
+            "suppressions"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#disable-a-rule-in-code"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help --all lists --no-inline-config, --report-unused-disable-directives"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--init",
+          "api": "bun lint --init",
+          "what": "Add a `[lint]` section (with commented `[lint.rules]`) to bunfig.toml for configuring the linter.",
+          "replaces": [
+            "hand-writing eslint.config.js"
+          ],
+          "better": "Creates bunfig.toml if missing; `[lint]` supports `plugins`, `ignorePatterns`, `typeAware`, rule severities and categories.",
+          "worse": "Only writes a starter config; existing bunfig.toml is edited in place without a preview flag.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#cli-usage",
+          "tags": [
+            "lint",
+            "init",
+            "bunfig"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#configure-rules"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#options-in-bunfig-toml"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --init on 1.5.0 printed 'Created bunfig.toml with a [lint] section'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--doctor",
+          "api": "bun lint --doctor",
+          "what": "Show which rules run natively and which ESLint/oxlint packages are no longer needed.",
+          "replaces": [
+            "manual ESLint plugin dependency audit"
+          ],
+          "better": "Speeds migration off ESLint/oxlint by naming removable packages.",
+          "worse": "Advisory report only; it does not uninstall packages.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#migrate-from-eslint-or-oxlint",
+          "tags": [
+            "lint",
+            "migration",
+            "doctor"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#migrate-from-eslint-or-oxlint"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#use-your-eslint-or-oxlint-config"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help: --doctor 'Show which rules run natively and which packages you can remove'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:lint--no-script",
+          "api": "bun lint --no-script",
+          "what": "Force the built-in linter even when package.json defines a `lint` script, which `bun lint` runs by default.",
+          "replaces": [],
+          "better": "Lets projects keep custom lint scripts while still invoking the built-in linter explicitly.",
+          "worse": "Without the flag, an existing `lint` script always wins; an unparseable package.json with a lint script lints nothing and exits 2.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/lint#run-the-linter",
+          "tags": [
+            "lint",
+            "scripts",
+            "precedence"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/lint#run-the-linter"
+            },
+            {
+              "type": "runtime",
+              "note": "bun lint --help: --no-script 'Run the linter even if the project has a lint script'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "format",
+      "title": "bun fmt",
+      "when": "When formatting with `bun fmt`: CI `--check`, Prettier/oxfmt/editorconfig options, sort plugins, stdin, ignore files, formatting staged or changed files, or migrating from Prettier/oxfmt.",
+      "entries": [
+        {
+          "id": "bun-tools:bun-fmt",
+          "api": "bun fmt [files, directories or patterns]",
+          "what": "Built-in Prettier-compatible formatter: rewrites files in place and prints their names; nothing to install.",
+          "replaces": [
+            "prettier",
+            "prettier --write",
+            "oxfmt"
+          ],
+          "better": "Zero install; matches Prettier 3.9.9 on 9,648/9,731 tests; blog reports 2.8x-4.2x faster than oxfmt and 50ms vs 9.8s for 2,615 files.",
+          "worse": "A package.json `fmt` script wins (use `--no-script`); Astro and some languages need Prettier; some flags only in `--help --all`.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#run-the-formatter",
+          "tags": [
+            "format",
+            "prettier",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#run-the-formatter"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-fmt"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt index.ts on 1.5.0: 'Formatted 1 file, 0 unchanged'; bun fmt --help"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--check",
+          "api": "bun fmt --check",
+          "what": "Do not write files; print unformatted file names and exit 1 if any file needs formatting.",
+          "replaces": [
+            "prettier --check",
+            "oxfmt --check"
+          ],
+          "better": "Exit 0 when everything is formatted, 1 when a file needs formatting, 2 on error (e.g. syntax); fast enough for CI gates.",
+          "worse": "Does not list a diff of needed changes; exit code 2 must be distinguished from 1 in scripts.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#check-without-writing",
+          "tags": [
+            "format",
+            "check",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#check-without-writing"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --check index.ts on 1.5.0: '1 file needs formatting. Run bun fmt to fix it.' exit 1"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--write",
+          "api": "bun fmt --write",
+          "what": "Explicitly write formatted files; this is already the default behavior.",
+          "replaces": [
+            "prettier --write"
+          ],
+          "better": "Accepts Prettier's `-w`/`--write` spelling for existing scripts and editor hooks.",
+          "worse": "Undocumented on the bun fmt docs page (only in `bun fmt --help --all`); plain `bun fmt` behaves the same.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#cli-usage",
+          "tags": [
+            "format",
+            "write",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all lists -w, --write 'Write the files. This is the default'"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#run-the-formatter"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--list-different",
+          "api": "bun fmt --list-different",
+          "what": "Print names of files that differ from formatted output without writing them.",
+          "replaces": [
+            "prettier --list-different",
+            "prettier -l"
+          ],
+          "better": "Matches Prettier's `-l` semantics; alias `-l` accepted.",
+          "worse": "Like `--check`, prints only file names; still exits 1 when files need formatting, 0 when none do, and 2 on errors like syntax errors.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#cli-usage",
+          "tags": [
+            "format",
+            "list",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all: -l, --list-different"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--staged",
+          "api": "bun fmt --staged",
+          "what": "Format only files staged in git and re-stage them.",
+          "replaces": [
+            "lint-staged + prettier",
+            "husky + prettier"
+          ],
+          "better": "No extra packages for pre-commit formatting; blog shows `bun lint --staged --fix && bun fmt --staged`.",
+          "worse": "With unstaged edits in a staged file, Bun checks the staged version and writes nothing; if it needs formatting it names the file and exits 2.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#git-hooks",
+          "tags": [
+            "format",
+            "git",
+            "pre-commit"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#git-hooks"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#fix-staged-and-changed"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help: --staged 'Only format files that are staged in git, and stage them again'"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#bun-fmt-staged-and-changed"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--changed",
+          "api": "bun fmt --changed[=<ref>]",
+          "what": "Format only files that differ from a branch or commit (default: the default branch).",
+          "replaces": [
+            "prettier with git diff wrappers"
+          ],
+          "better": "Built-in changed-file detection; e.g. `--changed=origin/dev` for PR workflows.",
+          "worse": "Needs git history; requires an explicit ref for non-default base branches.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#git-hooks",
+          "tags": [
+            "format",
+            "git",
+            "ci"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#git-hooks"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help: --changed=<val> 'default: the default branch'"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#bun-fmt-staged-and-changed"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--stdin",
+          "api": "bun fmt --stdin-filepath file.ts < input",
+          "what": "Format standard input and print the result as if it were the file named by `--stdin-filepath`.",
+          "replaces": [
+            "prettier --stdin-filepath"
+          ],
+          "better": "Uses the path to pick parser and config; `--parser <name>` overrides detection for stdin.",
+          "worse": "Writes formatted code to stdout only; no way to apply fixes back to files.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#standard-input",
+          "tags": [
+            "format",
+            "stdin",
+            "editor"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#standard-input"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help: --stdin-filepath=<val>; --help --all includes --parser"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--config",
+          "api": "bun fmt --config <file> / .prettierrc / .editorconfig / [fmt]",
+          "what": "Reads Prettier and oxfmt config files plus `.editorconfig`; bunfig `[fmt]` options override editorconfig.",
+          "replaces": [
+            ".prettierrc",
+            ".oxfmtrc.json",
+            "prettier config loading"
+          ],
+          "better": "Reads `.prettierrc`, `.oxfmtrc.json`, `.editorconfig`, bunfig `[fmt]`; `[[fmt.overrides]]` per-file; `--no-config`/`--no-editorconfig`.",
+          "worse": "A Prettier config listing language-only plugins hands those files to installed Prettier; `--find-config-path` only reports the path.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#options",
+          "tags": [
+            "format",
+            "config",
+            "bunfig",
+            "prettier"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#options"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#editorconfig"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all lists --config, --no-config, --no-editorconfig, --find-config-path"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--options",
+          "api": "bun fmt --print-width 100 --use-tabs --single-quote --no-semi",
+          "what": "Prettier-style flags: print width (default 80), tab width, `--use-tabs`, quotes, semicolons, trailing commas.",
+          "replaces": [
+            "prettier --print-width / --use-tabs / --single-quote"
+          ],
+          "better": "Same names as Prettier, plus `--quote-props`, `--bracket-same-line`, `--arrow-parens`, `--sort-imports`; bunfig `[fmt]` keys match.",
+          "worse": "OXC-only options such as `--object-wrap`/`--sort-tailwindcss` are extension; `--cache*` flags accepted with no effect.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#options-1",
+          "tags": [
+            "format",
+            "options",
+            "flags"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#options-1"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help lists --print-width default 80; --help --all lists --tab-width, --trailing-comma, --quote-props, --end-of-line etc."
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--sort-imports",
+          "api": "bun fmt --sort-imports",
+          "what": "Sort import statements while formatting.",
+          "replaces": [
+            "@trivago/prettier-plugin-sort-imports",
+            "prettier-plugin-organize-imports"
+          ],
+          "better": "Built-in sorting with no Prettier plugin; also configurable via bunfig `[fmt] sortImports`.",
+          "worse": "Uses Bun's own ordering rules rather than a specific plugin's grouping options.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#sort-imports",
+          "tags": [
+            "format",
+            "imports",
+            "sort"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#sort-imports"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all lists --sort-imports; bun fmt --help --all lists --sort-package-json, --sort-tailwindcss"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#options-in-bunfig-toml"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--sort-tailwindcss",
+          "api": "bun fmt --sort-tailwindcss",
+          "what": "Sort Tailwind CSS class names in markup while formatting.",
+          "replaces": [
+            "prettier-plugin-tailwindcss"
+          ],
+          "better": "Built-in Tailwind class sorting without installing and configuring the Prettier plugin.",
+          "worse": "Requires Tailwind config discovery; only runs when enabled by flag or `[fmt] sortTailwindcss`.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#sort-tailwind-css-classes",
+          "tags": [
+            "format",
+            "tailwind",
+            "css"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#sort-tailwind-css-classes"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all lists --sort-tailwindcss"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#prettier-s-tailwind-package-json-and-svelte-plugins-are-built-in"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--sort-package-json",
+          "api": "bun fmt --sort-package-json",
+          "what": "Sort the keys of package.json into a canonical order while formatting.",
+          "replaces": [
+            "prettier-plugin-packagejson",
+            "sort-package-json"
+          ],
+          "better": "Built-in package.json key sorting with no plugin install.",
+          "worse": "Uses a fixed canonical key order that may differ from community plugin ordering.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#sort-package-json",
+          "tags": [
+            "format",
+            "package.json",
+            "sort"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#sort-package-json"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all lists --sort-package-json"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#prettier-s-tailwind-package-json-and-svelte-plugins-are-built-in"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--jsdoc",
+          "api": "bun fmt --jsdoc",
+          "what": "Format JSDoc comments while formatting code.",
+          "replaces": [
+            "prettier-plugin-jsdoc"
+          ],
+          "better": "Built-in JSDoc formatting without a Prettier plugin.",
+          "worse": "Off unless enabled; some JSDoc tag layouts may differ from community plugin output.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#format-jsdoc-comments",
+          "tags": [
+            "format",
+            "jsdoc",
+            "comments"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#format-jsdoc-comments"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all lists --jsdoc"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#options-in-bunfig-toml"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--svelte",
+          "api": "bun fmt --svelte / --no-svelte",
+          "what": "Enable or disable built-in Svelte formatting; syntax errors warn and leave the block untouched.",
+          "replaces": [
+            "prettier-plugin-svelte"
+          ],
+          "better": "Built-in Svelte support (flag or `[fmt] svelte`); Svelte files format without Prettier plugin install.",
+          "worse": "Warns and leaves blocks that fail to parse; `--no-svelte` hands Svelte files back to Prettier if installed.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#svelte",
+          "tags": [
+            "format",
+            "svelte",
+            "plugins"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#svelte"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all lists --svelte, --no-svelte"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#prettier-s-tailwind-package-json-and-svelte-plugins-are-built-in"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--file-types",
+          "api": "bun fmt (supported languages)",
+          "what": "Formats JS/TS/JSX, CSS/SCSS/Less, HTML, Vue, Svelte, Angular, JSON, YAML, TOML, MD, MDX, GraphQL, Handlebars.",
+          "replaces": [
+            "prettier + many language plugins"
+          ],
+          "better": "Built-in SCSS, Less, Angular, TOML, MDX, Handlebars; embedded script/style blocks and `css`/`html`/`graphql` template literals.",
+          "worse": "Astro is not built in; plugin files listed in Prettier config go to Prettier (`--doctor`); unknown files error unless `--ignore-unknown`.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#files",
+          "tags": [
+            "format",
+            "languages",
+            "files"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#files"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-fmt"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help --all lists --list-files, -u/--ignore-unknown, --allow-unsupported"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#bun-fmt-a-formatter-built-into-bun"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--ignore",
+          "api": "bun fmt --ignore-pattern <glob> / --ignore-path <file>",
+          "what": "Skips node_modules, gitignored files, `*.min.*`, lock files; `--ignore-pattern`/`--ignore-path` add ignores.",
+          "replaces": [
+            ".prettierignore",
+            "prettier --ignore-path"
+          ],
+          "better": "Respects every `.gitignore` plus `.prettierignore` and bunfig `[fmt] ignorePatterns`; `--with-node-modules` re-enables node_modules.",
+          "worse": "`prettier-ignore` comments must be used for per-file regions; ignore pattern syntax follows gitignore/glob conventions.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#ignore-files",
+          "tags": [
+            "format",
+            "ignore",
+            "files"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#ignore-files"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#ignore-code"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--init",
+          "api": "bun fmt --init",
+          "what": "Add a `[fmt]` section (commented `printWidth`, `semi`, etc.) to bunfig.toml.",
+          "replaces": [
+            "hand-writing .prettierrc"
+          ],
+          "better": "Creates bunfig.toml if missing and appends `[fmt]`; `[[fmt.overrides]]` can then target specific files.",
+          "worse": "Writes a commented starter only; existing bunfig.toml is modified in place with no preview.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#cli-usage",
+          "tags": [
+            "format",
+            "init",
+            "bunfig"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --init on 1.5.0 printed 'Created bunfig.toml with a [fmt] section'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--doctor",
+          "api": "bun fmt --doctor",
+          "what": "Show which files Bun formats natively and which Prettier/oxfmt packages can be removed.",
+          "replaces": [
+            "manual Prettier plugin dependency audit"
+          ],
+          "better": "Explains when a language (e.g. Astro) still needs Prettier; speeds migration off Prettier/oxfmt.",
+          "worse": "Report only — doesn't uninstall packages or rewrite config files.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#migrate-from-prettier-or-oxfmt",
+          "tags": [
+            "format",
+            "migration",
+            "doctor"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#migrate-from-prettier-or-oxfmt"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help: --doctor 'Show which files are formatted natively and which packages you can remove'"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:fmt--no-script",
+          "api": "bun fmt --no-script",
+          "what": "Force the built-in formatter even when package.json defines a `fmt` script (which `bun fmt` runs by default).",
+          "replaces": [],
+          "better": "Escape hatch for projects with custom formatting scripts.",
+          "worse": "Without the flag a `fmt` script always wins; an unparseable package.json with a fmt script formats nothing and exits 2.",
+          "since": "1.4.4",
+          "docsUrl": "https://bun.sh/docs/format#run-the-formatter",
+          "tags": [
+            "format",
+            "scripts",
+            "precedence"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/format#run-the-formatter"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-fmt"
+            },
+            {
+              "type": "runtime",
+              "note": "bun fmt --help: --no-script 'Run the formatter even if the project has a fmt script'"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.4.4#testing-bun-fmt"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "cli-utilities",
+      "title": "REPL, scaffolding, upgrade & CLI flags",
+      "when": "When using `bun repl`, `bun create`, `bun init`, `bun upgrade`, or discovering CLI help/version flags.",
+      "entries": [
+        {
+          "id": "bun-tools:bun-repl",
+          "api": "bun repl",
+          "what": "Interactive JavaScript/TypeScript REPL with syntax highlighting, history, tab completion and top-level await.",
+          "replaces": [
+            "node (interactive REPL)",
+            "tsx repl",
+            "ts-node repl"
+          ],
+          "better": "Transpiles TS/JSX on the fly, supports top-level await, persists `require`/`import` declarations, and lets you redeclare `const`/`let`.",
+          "worse": "History is capped at 1,000 entries in `~/.bun_repl_history`; `bun repl --help` prints the `bun run` help instead of REPL flags.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/repl#features",
+          "tags": [
+            "repl",
+            "cli",
+            "typescript"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/repl#features"
+            },
+            {
+              "type": "runtime",
+              "note": "bun repl -p '1+1' printed 2 exit 0 on 1.5.0; bun repl --help prints bun run help"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:repl--commands",
+          "api": ".help .exit .clear .copy .load .save .editor .break .history",
+          "what": "REPL dot commands: copy last result, load/save scripts, multi-line editor, history, clear and exit.",
+          "replaces": [
+            "node REPL's limited dot commands"
+          ],
+          "better": "`.copy 1 + 1`, `.load ./script.ts`, `.save ./session.txt`, `.editor` (Ctrl+D evaluates, Ctrl+C cancels), `.break` abandons input.",
+          "worse": "Commands are not listed in `--help`; discover them with `.help`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/repl#repl-commands",
+          "tags": [
+            "repl",
+            "commands",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/repl#repl-commands"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:repl--special-variables",
+          "api": "_ / _error",
+          "what": "Special REPL variables: `_` holds the last result and `_error` holds the last thrown error.",
+          "replaces": [
+            "node REPL `_` and `_error`"
+          ],
+          "better": "Matches Node's REPL (`_` and `_error`), so existing debugging habits carry over.",
+          "worse": "Single slots overwritten by each evaluation; not available as globals in normal scripts.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/repl#special-variables",
+          "tags": [
+            "repl",
+            "variables",
+            "debugging"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/repl#special-variables"
+            },
+            {
+              "type": "runtime",
+              "note": "Node v20.19.0 REPL probe sets both _ and _error; Bun docs list the same two variables"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:repl--non-interactive",
+          "api": "bun repl -e <code> / -p <expr>",
+          "what": "`-e` evaluates code and `-p` prints an expression with REPL semantics; exits when the event loop drains.",
+          "replaces": [
+            "node -e / node -p"
+          ],
+          "better": "TypeScript and JSX work directly; exits 1 on errors; `bun --interactive` starts a Node.js-compatible REPL like `node --interactive`.",
+          "worse": "`--interactive` is a top-level `bun` flag, not a `bun repl` flag; async work keeps the process alive until the loop drains.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/repl#non-interactive-mode",
+          "tags": [
+            "repl",
+            "eval",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/repl#non-interactive-mode"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --help lists --interactive; bun repl -p '1+1' prints 2"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:bun-create",
+          "api": "bun create <MyComponent.jsx>",
+          "what": "Turn an existing React component into a dev app: writes package.json, installs deps, starts a dev server.",
+          "replaces": [
+            "vite/create-vite scaffolding by hand",
+            "manual React + bundler setup"
+          ],
+          "better": "Detects Tailwind/shadcn; emits `.html`, `.client.tsx`, `.css`, `.build.ts`; flags `--force`, `--no-install`, `--no-git`, `--open`.",
+          "worse": "Existing files are kept unless `--force`; differing existing CSS is skipped with '(already exists, skipping)'.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/templating/create#from-a-react-component",
+          "tags": [
+            "scaffold",
+            "react",
+            "frontend",
+            "create"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/templating/create#from-a-react-component"
+            },
+            {
+              "type": "runtime",
+              "note": "bun create --help on 1.5.0 lists component, template and GitHub forms"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:create--templates",
+          "api": "bun create <template> [<destination>] | <user>/<repo>",
+          "what": "Create a project from an npm template (`create-<template>`), GitHub repo tarball, or local template dir.",
+          "replaces": [
+            "npm create <template>",
+            "npx create-<template>",
+            "degit"
+          ],
+          "better": "Local templates in `~/.bun-create` or `BUN_CREATE_DIR`; then `create-<template>`; GitHub repos git-init, install, dir = repo name.",
+          "worse": "Built-in `react`/`next` only point to react-app/vite, next-app; GitHub templates git-init unless `--no-git`; no overwrite without `--force`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/templating/create#from-npm",
+          "tags": [
+            "scaffold",
+            "templates",
+            "create",
+            "github"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/templating/create#from-npm"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/templating/create#from-github"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/templating/create#from-a-local-template"
+            },
+            {
+              "type": "runtime",
+              "note": "bun create --help lists template, github-org/repo and env vars GITHUB_TOKEN, GITHUB_API_DOMAIN, NPM_CLIENT, BUN_CREATE_DIR"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:create--setup-logic",
+          "api": "\"bun-create\": { preinstall, postinstall, start }",
+          "what": "`bun-create` hooks in package.json: `preinstall`/`postinstall` run in the new project shell; `start` printed.",
+          "replaces": [
+            "custom template post-clone scripts",
+            "degit + manual commands"
+          ],
+          "better": "Run after extraction and git init, before/after `bun install`; a failing hook stops; `bun-create` is stripped from package.json.",
+          "worse": "Hooks are arbitrary shell commands run in the destination folder with your privileges; `--no-install` and `--ignore-scripts` skip them.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/templating/create#setup-logic",
+          "tags": [
+            "scaffold",
+            "create",
+            "hooks"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/templating/create#setup-logic"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:bun-init",
+          "api": "bun init [<folder>]",
+          "what": "Initialize a Bun project: package.json, tsconfig/jsconfig, entry point, README and AI agent rules when detected.",
+          "replaces": [
+            "npm init",
+            "npm init -y",
+            "tsc --init"
+          ],
+          "better": "Blank/React/Library prompts or `-y`; safe to re-run; generates tsconfig and a `typecheck` script (`bun check`); installs @types/bun.",
+          "worse": "Writes CLAUDE.md / .cursor rules when Claude CLI or Cursor is detected (disable: BUN_AGENT_RULE_DISABLED or per-agent env vars); runs bun install.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/templating/init#cli-usage",
+          "tags": [
+            "scaffold",
+            "init",
+            "project"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/templating/init#cli-usage"
+            },
+            {
+              "type": "runtime",
+              "note": "bun init --help on 1.5.0: -y/--yes, -m/--minimal, -r/--react, --react=tailwind, --react=shadcn"
+            },
+            {
+              "type": "runtime",
+              "note": "bun init -y on 1.5.0 in /tmp created no bunfig.toml; docs list agent rule files only when Claude CLI/Cursor is detected"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:init--templates",
+          "api": "bun init -y / -m / -r [--react=tailwind|shadcn]",
+          "what": "Templates: Blank/React/Library prompts, `-y`, `-m/--minimal`, `-r/--react` with `=tailwind` or `=shadcn`.",
+          "replaces": [
+            "create-vite for React projects",
+            "manual @types/bun setup"
+          ],
+          "better": "`--react=tailwind` and `--react=shadcn` presets; `--use-system-ca`, `--use-openssl-ca`, `--use-bundled-ca` accepted for corporate TLS.",
+          "worse": "`-y` skips prompts so template choice is limited to flags; minimal mode skips the full project files.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/templating/init#project-templates",
+          "tags": [
+            "scaffold",
+            "init",
+            "templates",
+            "react"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/templating/init#project-templates"
+            },
+            {
+              "type": "runtime",
+              "note": "bun init --help: --yes, --minimal, --react, --react=tailwind, --react=shadcn"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:init--output-files",
+          "api": "bun init (generated files)",
+          "what": "Writes package.json (`typecheck`), tsconfig, entry, README, agent rules; installs @types/bun and typescript.",
+          "replaces": [
+            "manual tsconfig/package.json boilerplate"
+          ],
+          "better": "Keeps existing entry points (`index.*`, `module`/`main`); agent rules only when Claude Code/Cursor is detected and can be disabled.",
+          "worse": "Unconditional `bun install` during init; README and rule files are generic boilerplate to replace.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/templating/init#output-files",
+          "tags": [
+            "scaffold",
+            "init",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/templating/init#output-files"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:bun-upgrade",
+          "api": "bun upgrade",
+          "what": "Upgrade Bun in place; `--canary` switches to canary builds, `--stable` returns to the latest stable release.",
+          "replaces": [
+            "curl install script re-run",
+            "brew upgrade bun",
+            "scoop update bun"
+          ],
+          "better": "Self-updates the binary; 1.5 no longer needs unzip (or PowerShell); `--canary` / `--stable` switch channels cleanly.",
+          "worse": "Homebrew/Scoop installs should upgrade via that manager; canary builds are untested commits and upload crash reports.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/installation#upgrading",
+          "tags": [
+            "upgrade",
+            "cli",
+            "versions"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/installation#upgrading"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/installation#canary-builds"
+            },
+            {
+              "type": "runtime",
+              "note": "bun upgrade --help on 1.5.0: 'Upgrade Bun'; examples include `bun upgrade --stable`"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:bun--help",
+          "api": "bun --help / bun <command> --help",
+          "what": "List commands and flags, or one command's help; `--help --all` on lint/fmt shows extended flags.",
+          "replaces": [
+            "reading docs to discover CLI flags"
+          ],
+          "better": "Shows all commands and top-level flags (`--check`, `--watch`, `--interactive`); `bun build --help` prints bun-build flags.",
+          "worse": "`bun repl --help` prints `bun run` help; `bun pm <sub> --help` prints the pm overview; many flags appear only in `--help --all`.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs",
+          "tags": [
+            "help",
+            "cli",
+            "discovery"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "bun --help, bun build --help, bun lint --help --all on 1.5.0"
+            }
+          ]
+        },
+        {
+          "id": "bun-tools:bun--revision",
+          "api": "bun --revision / bun --version",
+          "what": "`bun --version` prints the release version; `bun --revision` prints the exact commit including canary tags.",
+          "replaces": [
+            "node --version"
+          ],
+          "better": "Docs recommend verifying an install with `bun --version` and `bun --revision`; revision identifies the exact oven-sh/bun commit.",
+          "worse": "Canary installs show a canary version string (e.g. `1.5.0-canary.1+2af5bdfce`); `Bun.version`/`Bun.revision` globals belong to bun-code.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/installation#overview",
+          "tags": [
+            "version",
+            "revision",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/installation#overview"
+            },
+            {
+              "type": "runtime",
+              "note": "bun --version prints 1.5.0; bun --revision prints 1.5.0-canary.1+2af5bdfce on local binary"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

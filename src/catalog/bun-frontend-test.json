@@ -1,0 +1,1154 @@
+{
+  "skill": "bun-frontend-test",
+  "title": "Frontend and DOM testing with bun test",
+  "summary": "Frontend testing patterns on bun test: built-in jsdom and happy-dom environments, per-file environment comments, Testing Library preloads and jest-dom matchers, and Vitest/Jest migration plus DOM isolation.",
+  "description": "Frontend testing with `bun test`: built-in `jsdom` and `happy-dom` environments (`--environment`, bunfig `[test].environment`, `@vitest-environment`/`@jest-environment` comments and options), shared windows vs `--isolate`/`--isolate=modules`, Testing Library and `@testing-library/jest-dom` preloads, matcher TypeScript declaration merging, fake timers with `waitFor`, DOM snapshots, custom elements and event tests, Svelte plugin preloads, and migration from Jest/Vitest frontend configs. Use when testing React/Vue/Svelte components, configuring jsdom or happy-dom under Bun, wiring Testing Library + jest-dom matchers, debugging missing `document`/`window` globals, fixing `screen` query or preload-order errors, or migrating frontend Jest/Vitest setups to bun test. For core matchers, hooks, mocks and snapshots see bun-test.",
+  "guidance": [
+    "On Bun 1.5 prefer `bunfig.toml [test] environment = \"happy-dom\" | \"jsdom\"` or `bun test --environment=...` over manual GlobalRegistrator preloads; only `node`, `jsdom` and `happy-dom` are supported.",
+    "Override per file with `// @vitest-environment jsdom` anywhere in the file, `/** @jest-environment jsdom */` only as a top docblock, and `// @vitest-environment node` to opt out of DOM.",
+    "Set preloads as an array of files (`happydom.ts` before `testing-library.ts`, or `environment` + matchers preload); if combining in one file, `await import()` Testing Library after `GlobalRegistrator.register()`.",
+    "Extend `expect` with `@testing-library/jest-dom/matchers` in a preload, run `cleanup()` in `afterEach`, and add `TestingLibraryMatchers` declaration merging to `bun:test` for TypeScript.",
+    "Files with the same env/options share one window by default; use `--isolate=modules` (1.5) for speed with fresh windows/modules per file, or `--isolate` when mixed environments share DOM libraries or leak globals.",
+    "With Vitest-style imports there is no `jest` global, so Testing Library `waitFor` won't advance fake timers; pass `shouldAdvanceTime: true` or use real timers.",
+    "`bun test` does not read `vitest.config.ts`; map environment/globals/preload/restoreMocks to bunfig `[test]` and do not expect Vitest browser mode, `bench`, in-source tests or Chai chains.",
+    "A manual `@happy-dom/global-registrator` preload leaks `document` into later files — even `// @vitest-environment node` ones, with or without `--isolate`; the built-in `environment` values switch DOM off for node files correctly."
+  ],
+  "related": [
+    {
+      "skill": "bun-test",
+      "kind": "requires",
+      "why": "Core runner, expect matchers, mocks, fake timers and snapshots used by all frontend test setups."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "bunfig.toml [test] carries environment, preload, globals and mock cleanup options for DOM tests."
+    },
+    {
+      "skill": "bun-frontend",
+      "kind": "see-also",
+      "why": "Frontend app development conventions and React/SSR behavior that component tests exercise."
+    },
+    {
+      "skill": "bun-ssr",
+      "kind": "see-also",
+      "why": "Server-side rendering and hydration tests need node environment vs DOM environment distinctions."
+    }
+  ],
+  "references": [
+    {
+      "slug": "dom-environments",
+      "title": "Built-in jsdom/happy-dom environments, comments, options and DOM realm behavior",
+      "when": "Open when configuring DOM environments via CLI/bunfig or environment comments, passing environment options, debugging shared windows, jsdom realms/timers/errors, DOM snapshots, or TypeScript DOM types.",
+      "entries": [
+        {
+          "id": "bun-frontend-test:environment-flag",
+          "api": "bun test --environment=jsdom|happy-dom|node / bunfig [test].environment",
+          "what": "Built-in DOM environment for all test files: install jsdom or happy-dom as a dev dependency, then select it via CLI or bunfig.",
+          "replaces": [
+            "jest testEnvironment",
+            "vitest environment",
+            "@happy-dom/global-registrator preloads",
+            "jsdom-global"
+          ],
+          "better": "No manual global registration boilerplate; Bun sets Vitest-style window/document/HTMLElement globals and restores them between files.",
+          "worse": "Only node, jsdom and happy-dom are supported; an unsupported or uninstalled environment from bunfig/--environment fails the file.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#test-environments",
+          "tags": [
+            "dom",
+            "environment",
+            "config",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#test-environments"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#jsdom-and-happy-dom-environments",
+              "note": "bun-v1.5: jsdom and happy-dom environments"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: --environment=happy-dom and jsdom runs passed"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:file-comment-vitest",
+          "api": "// @vitest-environment jsdom|happy-dom|node",
+          "what": "Per-file environment comment that overrides the project setting; can appear anywhere in the file.",
+          "replaces": [
+            "vitest @vitest-environment",
+            "jest docblock per-file environment",
+            "per-file preload setup"
+          ],
+          "better": "Keeps mostly-node suites fast while enabling DOM only in component test files; overrides bunfig environment.",
+          "worse": "Files sharing the same env/options share a window by default; use --isolate when mixing environments and DOM libraries.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#test-environments",
+          "tags": [
+            "dom",
+            "environment",
+            "comment",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#test-environments"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/jsdom_env.test.tsx: inline @vitest-environment comment enabled DOM"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:file-comment-jest",
+          "api": "/** @jest-environment jsdom */ at top of file",
+          "what": "Jest-style per-file environment docblock; must be a /** */ comment at the very top and is ignored in // comments.",
+          "replaces": [
+            "jest @jest-environment docblock"
+          ],
+          "better": "Existing Jest component tests keep their environment comments after migration.",
+          "worse": "Only recognized in a top-of-file block comment; // @jest-environment is ignored.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#test-environments",
+          "tags": [
+            "dom",
+            "environment",
+            "comment",
+            "jest",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#test-environments"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#jsdom-and-happy-dom-environments",
+              "note": "bun-v1.5: /** @jest-environment jsdom */ top docblock supported"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:env-node-optout",
+          "api": "// @vitest-environment node",
+          "what": "Run a specific file without a DOM even when the project or CLI enables jsdom/happy-dom.",
+          "replaces": [
+            "jest testEnvironment node override",
+            "separate node project config"
+          ],
+          "better": "Lets pure logic tests avoid DOM overhead in a DOM-configured project.",
+          "worse": "Unsupported custom environments like edge-runtime are not available for opt-out either.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#test-environments",
+          "tags": [
+            "dom",
+            "environment",
+            "comment",
+            "node",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#test-environments"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/node_off.test.ts: node override ran without document"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:environment-options",
+          "api": "@vitest-environment-options / @jest-environment-options { json }",
+          "what": "One line of JSON passed to happy-dom's Window or jsdom's JSDOM constructor; default URL is http://localhost:3000.",
+          "replaces": [
+            "jsdom JSDOM constructor options",
+            "happy-dom Window settings",
+            "vitest environmentOptions"
+          ],
+          "better": "Configure URL, userAgent and other environment options per file without preload hacks.",
+          "worse": "Must be valid one-line JSON in the environment comment; option names are package-specific (jsdom vs happy-dom).",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#options",
+          "tags": [
+            "dom",
+            "environment",
+            "options",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#options"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/options.test.ts: URL option passed to Window/JSDOM"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:env-errors",
+          "api": "Unsupported environment or missing package behavior",
+          "what": "Comment naming an unsupported/uninstalled env warns and runs without DOM; bad bunfig/--environment value fails the file.",
+          "replaces": [
+            "jest missing testEnvironment errors",
+            "vitest missing environment warnings"
+          ],
+          "better": "A typo in a per-file comment only warns; project-wide environment misconfiguration fails loudly.",
+          "worse": "Warning-only per-file failures can silently run tests without document, causing missing-global errors.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#test-environments",
+          "tags": [
+            "dom",
+            "environment",
+            "errors",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#test-environments"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: unsupported comment warning and no-DOM run observed"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:shared-window",
+          "api": "Shared window per env/options by default; fresh window under --isolate / --isolate=modules",
+          "what": "Same env/options files share one window by default; Bun restores globals after each file; node-env files see no document.",
+          "replaces": [
+            "vitest isolate default",
+            "jest separate jsdom per file",
+            "manual cleanup hooks"
+          ],
+          "better": "Cheap DOM startup; modules that read document at import keep the right window.",
+          "worse": "A shared module stays bound to the first window it saw; use --isolate when files in different envs import the same DOM library.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#windows-and-test-files",
+          "tags": [
+            "dom",
+            "isolation",
+            "window",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#windows-and-test-files"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/shared1.test.ts and shared2.test.ts: shared window observed; --isolate creates fresh window"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:jsdom-realm",
+          "api": "jsdom realm behavior: event.composedPath() instanceof Array, require(\"jsdom\"), globalThis.jsdom",
+          "what": "Under --isolate jsdom values use another realm (composedPath() instanceof Array false); require('jsdom') loads a second copy.",
+          "replaces": [
+            "vitest vmThreads/vmForks realm caveats",
+            "jest jsdom realm workarounds"
+          ],
+          "better": "DOM package loads once per process, keeping code compiled across files; --isolate=modules keeps ordinary arrays.",
+          "worse": "Realm checks like instanceof Array differ from element instanceof HTMLElement; window's JSDOM is globalThis.jsdom.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#windows-and-test-files",
+          "tags": [
+            "dom",
+            "jsdom",
+            "realm",
+            "isolation",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#windows-and-test-files"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/edge.test.ts: jsdom realm and globalThis.jsdom behavior observed"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-test-isolate-is-faster",
+              "note": "bun-v1.5: DOM package loaded once per process; realm notes"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:jsdom-timers",
+          "api": "jsdom internal timers stay real under fake timers",
+          "what": "jsdom internal timers (input.select/focus, postMessage, #fragment click) stay real under fake timers.",
+          "replaces": [
+            "jest fake timers jsdom workarounds",
+            "vitest fake timers + jsdom caveats"
+          ],
+          "better": "Explains why jsdom actions finish without advancing fake timers and prevents hangs on internal jsdom timers.",
+          "worse": "Timer counts/flushes may miss jsdom timers under --isolate; don't assert exact counts alongside jsdom actions.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#windows-and-test-files",
+          "tags": [
+            "dom",
+            "jsdom",
+            "timers",
+            "fake-timers",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#windows-and-test-files"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/edge.test.ts: jsdom timers stayed real under fake timers"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:jsdom-errors",
+          "api": "Errors in jsdom event listeners/timers fail tests unless window error listener; reportError dispatches window error event",
+          "what": "jsdom listener/timer errors fail the test unless a window error listener exists; reportError() dispatches a window error event.",
+          "replaces": [
+            "jest jsdom uncaught error handling",
+            "vitest jsdom error listeners",
+            "window.onerror"
+          ],
+          "better": "Matches Vitest/Jest async UI error failures; React 19 component throws even via reportError can be captured by a window listener.",
+          "worse": "Adding a window error listener suppresses jsdom test failure, so assertions on captured errors are required.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#windows-and-test-files",
+          "tags": [
+            "dom",
+            "jsdom",
+            "errors",
+            "events",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#windows-and-test-files"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: event listener error failed test unless window error listener attached"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:jsdom-typed-arrays",
+          "api": "Global ArrayBuffer / Uint8Array come from the jsdom window",
+          "what": "Under jsdom, global typed arrays are the window's; Buffer, TextEncoder and Response.arrayBuffer() values still pass instanceof.",
+          "replaces": [
+            "vitest jsdom realm typed array caveats",
+            "jest jsdom typed array workarounds"
+          ],
+          "better": "Buffer.from(\"a\") instanceof Uint8Array and TextEncoder output instanceof Uint8Array are true, unlike Vitest in some setups.",
+          "worse": "Realm mismatch still exists for direct constructor equality; don't rely on cross-realm prototype identity.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#windows-and-test-files",
+          "tags": [
+            "dom",
+            "jsdom",
+            "typed-arrays",
+            "realm",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#windows-and-test-files"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: Buffer/TextEncoder/Response typed arrays instanceof Uint8Array true under jsdom"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:preload-env-timing",
+          "api": "Preload scripts run in project environment; under --isolate they re-run per file in that file's environment",
+          "what": "Preloads run in the project environment; under --isolate they run again per file inside that file's environment.",
+          "replaces": [
+            "jest setupFiles per test environment",
+            "vitest setupFiles isolation"
+          ],
+          "better": "Allows DOM setup in preloads while adapting to per-file environments under isolation.",
+          "worse": "Without --isolate a preload's DOM globals can leak into node-env files unless restored; under --isolate preload DOM code runs once per file.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#windows-and-test-files",
+          "tags": [
+            "dom",
+            "preload",
+            "isolation",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#windows-and-test-files"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/node_off.test.ts: preload DOM registration did not leak into node file"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:dom-snapshots",
+          "api": "expect(domNode).toMatchSnapshot() prints markup and compares with isEqualNode()",
+          "what": "DOM nodes in snapshots/diffs print as HTML markup and are compared with isEqualNode() instead of string equality.",
+          "replaces": [
+            "jest-dom snapshot formatting",
+            "vitest jsdom snapshot formatting",
+            "pretty-format DOM plugins"
+          ],
+          "better": "Readable HTML snapshots tolerant of attribute/child ordering differences handled by isEqualNode().",
+          "worse": "isEqualNode comparison may consider nodes equal where string snapshots would flag differences; markup format changes can update snapshots.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/snapshots#react-component-snapshots",
+          "tags": [
+            "dom",
+            "snapshots",
+            "react",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/snapshots#react-component-snapshots"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-test",
+              "note": "bun-v1.5: DOM elements compared with isEqualNode(); snapshots print DOM nodes as markup"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/jsdom_env.test.tsx: DOM inline snapshot printed markup"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:ts-dom-types",
+          "api": "/// <reference lib=\"dom\" />",
+          "what": "Triple-slash directive at the top of a test file to load browser type declarations when tsconfig lacks DOM lib.",
+          "replaces": [
+            "@types/jsdom typings",
+            "tsconfig lib DOM"
+          ],
+          "better": "Per-file DOM typing fix without changing global tsconfig for non-DOM code.",
+          "worse": "Duplicating the directive in every file is noisy; adding DOM to tsconfig lib once is usually cleaner.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/dom#typescript-support",
+          "tags": [
+            "dom",
+            "typescript",
+            "types"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#typescript-support"
+            },
+            {
+              "type": "runtime",
+              "note": "docs dom: TypeScript Support directive read"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:happy-dom-preload",
+          "api": "GlobalRegistrator.register() from @happy-dom/global-registrator in a preload",
+          "what": "Alternative to environment config: register happy-dom globals in a preload script loaded via bunfig [test].preload.",
+          "replaces": [
+            "jest testEnvironment jsdom",
+            "jsdom-global",
+            "vitest environment happy-dom"
+          ],
+          "better": "Works with older Bun versions and with happy-dom specific setup; compatible with Testing Library preload guidance.",
+          "worse": "Manual registration can leak globals without --isolate and can't switch per file; built-in environment=happy-dom is simpler on 1.5.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/dom#registering-happy-dom-in-a-preload",
+          "tags": [
+            "dom",
+            "happy-dom",
+            "preload",
+            "setup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#registering-happy-dom-in-a-preload"
+            },
+            {
+              "type": "runtime",
+              "note": "docs dom: registering happy-dom in a preload read"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#jsdom-and-happy-dom-environments",
+              "note": "bun-v1.5 adds built-in happy-dom environment as alternative"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "testing-library",
+      "title": "Testing Library, jest-dom matchers, preloads and component patterns",
+      "when": "Open when setting up @testing-library/react/jest-dom, fixing preload order or screen query errors, typing jest-dom matchers, using fake timers with waitFor, cleaning up DOM, testing custom elements/events, or testing Svelte components.",
+      "entries": [
+        {
+          "id": "bun-frontend-test:testing-library-setup",
+          "api": "Install @testing-library/react @testing-library/dom @testing-library/jest-dom plus happy-dom (or jsdom)",
+          "what": "Recommended package set for Testing Library component tests with Bun and a preload setup file.",
+          "replaces": [
+            "jest + babel-jest + jest-environment-jsdom",
+            "vitest + jsdom + testing-library",
+            "ts-jest"
+          ],
+          "better": "Testing Library works with Bun's runner and built-in DOM environment without Babel or jsdom-global boilerplate.",
+          "worse": "No Bun-specific babel/jest config is generated; you must wire preloads or environment config and matcher types yourself.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/guides/test/testing-library",
+          "tags": [
+            "testing-library",
+            "react",
+            "setup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/guides/test/testing-library"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: render/screen/fireEvent worked with @testing-library/react 16 + happy-dom 21"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:jest-dom-import",
+          "api": "import \"@testing-library/jest-dom\"",
+          "what": "Side-effect import that registers jest-dom matchers such as toBeInTheDocument on expect for the current test file.",
+          "replaces": [
+            "jest setupFilesAfterEnv jest-dom",
+            "vitest setupFiles jest-dom"
+          ],
+          "better": "One-line matcher setup in a component test file, no preload required.",
+          "worse": "Must be imported before matcher assertions; repeating in every file is boilerplate compared to expect.extend in a preload.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/dom#react-testing-library",
+          "tags": [
+            "testing-library",
+            "jest-dom",
+            "matchers"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#react-testing-library"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/react_env.test.tsx: direct import '@testing-library/jest-dom' enabled toBeInTheDocument"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:jest-dom-preload",
+          "api": "expect.extend(matchers) from @testing-library/jest-dom/matchers + afterEach(cleanup) in preload",
+          "what": "Preload script that extends Bun's expect with jest-dom matchers and registers Testing Library cleanup after each test.",
+          "replaces": [
+            "jest setupFilesAfterEnv",
+            "vitest setupFiles",
+            "manual per-file expect.extend"
+          ],
+          "better": "Matchers and cleanup available in every test file without repeating imports; matches Testing Library Jest/Vitest setup patterns.",
+          "worse": "Preload changes are process-wide unless isolated; types still need declaration merging for TypeScript.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/guides/test/testing-library",
+          "tags": [
+            "testing-library",
+            "jest-dom",
+            "preload",
+            "setup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/guides/test/testing-library"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: expect.extend(jest-dom matchers) + cleanup afterEach worked"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:preload-order",
+          "api": "Separate preload files or await import() after GlobalRegistrator.register()",
+          "what": "Combined preload: await import() Testing Library after GlobalRegistrator.register(); static imports run first and screen throws.",
+          "replaces": [
+            "jest setupFiles ordering",
+            "vitest setupFiles ordering",
+            "global test setup"
+          ],
+          "better": "Prevents the common \"screen queries throw\" setup bug when using happy-dom registrator with Testing Library.",
+          "worse": "Ordering hazard applies to manual GlobalRegistrator; built-in environment=happy-dom avoids it while preloads still see globals.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/guides/test/testing-library",
+          "tags": [
+            "testing-library",
+            "preload",
+            "ordering",
+            "setup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/guides/test/testing-library"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: static import before GlobalRegistrator.register broke screen; await import() after register worked"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:matcher-types",
+          "api": "declare module \"bun:test\" { interface Matchers<T> extends TestingLibraryMatchers<...> }",
+          "what": "TypeScript declaration merging to add jest-dom matcher types for expect and asymmetric matchers.",
+          "replaces": [
+            "@types/jest + jest-dom types",
+            "vitest jest-dom type augmentation"
+          ],
+          "better": "Restores typed toBeInTheDocument/toHaveTextContent in editors and bun check without installing Jest types.",
+          "worse": "Needs a d.ts included by tsconfig; AsymmetricMatchers extension is required separately for expect.objectContaining matcher typing.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/guides/test/testing-library",
+          "tags": [
+            "testing-library",
+            "typescript",
+            "types",
+            "jest-dom"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/guides/test/testing-library"
+            },
+            {
+              "type": "runtime",
+              "note": "docs testing-library guide: declaration merging example read"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:react-act-environment",
+          "api": "@testing-library/react sets IS_REACT_ACT_ENVIRONMENT=true after import",
+          "what": "@testing-library/react sets IS_REACT_ACT_ENVIRONMENT=true on import, so render/fireEvent work inside act without manual setup.",
+          "replaces": [
+            "manual global.IS_REACT_ACT_ENVIRONMENT = true",
+            "jest setupFiles react act env"
+          ],
+          "better": "No extra preload line needed; React act warnings are handled by Testing Library's own setup.",
+          "worse": "Not explicitly documented in Bun docs; verified by runtime probe only, so re-check when upgrading Testing Library/React.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/dom#react-testing-library",
+          "tags": [
+            "testing-library",
+            "react",
+            "act",
+            "setup"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#react-testing-library"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: after importing @testing-library/react, globalThis.IS_REACT_ACT_ENVIRONMENT was true"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:fake-timers-waitfor",
+          "api": "vi.useFakeTimers({ shouldAdvanceTime: true }) with Testing Library waitFor/user-event",
+          "what": "With Vitest imports (no jest global), Testing Library waitFor won't advance fake timers; pass shouldAdvanceTime or real timers.",
+          "replaces": [
+            "jest fake timers + waitFor",
+            "advanceTimers: true in Jest/Vitest config"
+          ],
+          "better": "Documents the Vitest-compat behavior change in 1.5 and how to keep user-event/waitFor tests working with fake timers.",
+          "worse": "Advances fake time in real increments, which can make timing assertions less strict; prefer real timers where possible.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dates-times#advance-the-clock-automatically",
+          "tags": [
+            "testing-library",
+            "fake-timers",
+            "vitest",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dates-times#advance-the-clock-automatically"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-test",
+              "note": "bun-v1.5: no jest global, so Testing Library waitFor doesn't advance fake timers; pass shouldAdvanceTime: true"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:dom-cleanup",
+          "api": "afterEach(() => { cleanup(); document.body.innerHTML = \"\"; })",
+          "what": "Reset rendered trees and document body between tests to prevent DOM leakage in large component suites.",
+          "replaces": [
+            "jest RTL auto cleanup",
+            "vitest RTL cleanup",
+            "manual DOM reset"
+          ],
+          "better": "Keeps test order independence and lowers DOM memory use across many component tests.",
+          "worse": "Manual cleanup is redundant if Testing Library auto-cleanup runs, but harmless; double cleanup overhead is small.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/dom#performance-considerations",
+          "tags": [
+            "testing-library",
+            "cleanup",
+            "dom",
+            "performance"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#performance-considerations"
+            },
+            {
+              "type": "runtime",
+              "note": "docs dom: performance considerations cleanup example read"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:global-dom-mocks",
+          "api": "Preload test-setup.ts registering happy-dom + jest-dom + ResizeObserver/matchMedia mocks",
+          "what": "Preload registering happy-dom, jest-dom and ResizeObserver/matchMedia mocks for component libraries across all tests.",
+          "replaces": [
+            "jest setupFiles jsdom mocks",
+            "vitest setupFiles",
+            "matchMedia mock packages"
+          ],
+          "better": "One place to make browser APIs used by UI libraries available across all component tests.",
+          "worse": "Prefer built-in environment config; manual GlobalRegistrator can leak globals across files and double-register with environment.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/test/dom#global-setup",
+          "tags": [
+            "testing-library",
+            "preload",
+            "mocks",
+            "dom"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#global-setup"
+            },
+            {
+              "type": "runtime",
+              "note": "docs dom: global setup preload example read"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:custom-elements",
+          "api": "customElements.define + document.body.innerHTML + querySelector",
+          "what": "Test custom elements/web components by defining the element, rendering markup into document.body and asserting innerHTML/behavior.",
+          "replaces": [
+            "jest jsdom custom elements",
+            "vitest happy-dom custom elements"
+          ],
+          "better": "Full DOM environment supports customElements.define without extra polyfills.",
+          "worse": "Custom element registration is global per window; redefining the same tag in repeated tests throws unless isolated or guarded.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#custom-elements",
+          "tags": [
+            "dom",
+            "custom-elements",
+            "pattern",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#custom-elements"
+            },
+            {
+              "type": "runtime",
+              "note": "docs dom: custom elements example read"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:event-testing",
+          "api": "element.addEventListener + element.click() + assertions",
+          "what": "Test DOM events with addEventListener, element.click() and handler assertions; Testing Library adds fireEvent/userEvent.",
+          "replaces": [
+            "jest jsdom event tests",
+            "vitest happy-dom event tests"
+          ],
+          "better": "DOM environments implement standard event dispatch and click behavior, including jsdom's fragment-link and postMessage timer behavior.",
+          "worse": "Some browser event behaviors are approximate in jsdom/happy-dom; user-event simulations are more realistic for interaction tests.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#event-testing",
+          "tags": [
+            "dom",
+            "events",
+            "pattern",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#event-testing"
+            },
+            {
+              "type": "runtime",
+              "note": "docs dom: event testing example read"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:svelte-testing",
+          "api": "Bun plugin loader for *.svelte + bunfig [test].preload ./svelte-loader.ts",
+          "what": "Plugin onLoad compiles *.svelte via svelte/compiler, loaded through bunfig [test].preload; happy-dom registers per test.",
+          "replaces": [
+            "jest svelte-jester + babel",
+            "vitest vite-plugin-svelte"
+          ],
+          "better": "Imports .svelte components directly in tests using Bun's plugin API; no bundler config or Jest transformer.",
+          "worse": "Requires custom loader plugin and Svelte version matching compiler API; example guide targets Svelte 4 and @testing-library/svelte.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/guides/test/svelte-test",
+          "tags": [
+            "svelte",
+            "testing-library",
+            "preload",
+            "plugins"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/guides/test/svelte-test"
+            },
+            {
+              "type": "runtime",
+              "note": "docs svelte guide: plugin loader + preload example read"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "migration-and-isolation",
+      "title": "Vitest/Jest frontend migration and DOM isolation strategies",
+      "when": "Open when migrating frontend Vitest or Jest configs to bun test, enabling Vitest globals, adding Jest global types, or choosing --isolate/--isolate=modules/--parallel for component suites.",
+      "entries": [
+        {
+          "id": "bun-frontend-test:vitest-config-map",
+          "api": "vitest.config.ts → bunfig.toml [test] mapping",
+          "what": "bun test does not read vitest.config.ts; map environment, globals, preload (setupFiles) and restoreMocks into bunfig.toml [test].",
+          "replaces": [
+            "vitest.config.ts",
+            "vitest workspace config",
+            "vitest defineConfig"
+          ],
+          "better": "Keeps Vitest-style test projects running under bun test without installing Vitest or translating per-option CLI flags.",
+          "worse": "Only bunfig [test] and CLI flags are honored; plugins, aliases and browser-mode config from vitest.config.ts are ignored.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/blog/bun-v1.5#vitest-compatibility",
+          "tags": [
+            "vitest",
+            "config",
+            "migration",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility",
+              "note": "bun-v1.5: does not read vitest.config.ts; move options to bunfig.toml [test]"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe domcfg/: vitest.config.ts with environment was ignored"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:vitest-globals",
+          "api": "--globals=vitest / bunfig [test].globals = \"vitest\"",
+          "what": "Run suites relying on Vitest globals (test, expect, vi, describe) without installing Vitest; every file uses Vitest semantics.",
+          "replaces": [
+            "vitest globals: true",
+            "jest globals injection",
+            "@testing-library/react cleanup via globals"
+          ],
+          "better": "Migrates Vitest frontend suites that don't import test APIs with one setting.",
+          "worse": "All files switch to Vitest semantics: no jest global, reverse afterEach order, 10s hook timeout, Vitest each titles.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/configuration#globals",
+          "tags": [
+            "vitest",
+            "globals",
+            "migration",
+            "config",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/configuration#globals"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#imports-from-vitest-behave-like-vitest",
+              "note": "bun-v1.5: globals = \"vitest\" gives every file Vitest globals"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe globals_vitest.test.ts: globals available with --globals=vitest"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:migrate-from-jest",
+          "api": "Jest → bun test migration for frontend suites",
+          "what": "Jest suites run via bun test: @jest/globals rewritten, globals injected, setupFiles map to preload, config keys to bunfig.",
+          "replaces": [
+            "jest",
+            "babel-jest",
+            "ts-jest",
+            "jest-environment-jsdom",
+            "jest.config.js"
+          ],
+          "better": "Most Jest component tests run unchanged without Babel transforms or Jest packages; matcher compatibility covers most Jest APIs.",
+          "worse": "Jest matchers aren't 100% compatible; unsupported config keys are ignored and must map to bunfig or CLI flags.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/guides/test/migrate-from-jest",
+          "tags": [
+            "jest",
+            "migration",
+            "testing-library",
+            "config"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/guides/test/migrate-from-jest"
+            },
+            {
+              "type": "runtime",
+              "note": "docs migrate-from-jest guide read"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5",
+              "note": "bun-v1.5 checks compatibility against Jest 30.5.2"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:jest-test-globals-types",
+          "api": "/// <reference types=\"bun-types/test-globals\" />",
+          "what": "Triple-slash directive in one file (global.d.ts or preload) for Jest-style global test types; available since Bun 1.2.19.",
+          "replaces": [
+            "@types/jest",
+            "@jest/globals typings"
+          ],
+          "better": "Typed global describe/test/expect in migrated Jest suites while importing from bun:test remains optional.",
+          "worse": "Must be included once in TypeScript compilation; using explicit imports from bun:test is clearer for new code.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/guides/test/migrate-from-jest",
+          "tags": [
+            "typescript",
+            "types",
+            "jest",
+            "migration",
+            "globals"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/guides/test/migrate-from-jest"
+            },
+            {
+              "type": "runtime",
+              "note": "docs migrate-from-jest guide: bun-types/test-globals reference read"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:isolate-modules-dom",
+          "api": "bun test --isolate=modules --parallel (for component suites)",
+          "what": "Fresh modules, mocks, preloads and window per file with one shared global; JIT retained, DOM package loaded once per process.",
+          "replaces": [
+            "jest per-file jsdom isolation",
+            "vitest vmThreads/vmForks",
+            "bun test --isolate full isolation"
+          ],
+          "better": "Large Vitest-style React suites keep JIT code across files; official 1.5 comparison showed major wall/CPU savings vs Vitest pools.",
+          "worse": "globalThis/prototype/env changes are undone rather than isolated; changes to built-in module exports persist across files.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/parallel#isolate-modules",
+          "tags": [
+            "isolation",
+            "dom",
+            "react",
+            "parallel",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/parallel#isolate-modules"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#vitest-compatibility",
+              "note": "bun-v1.5: 320-file jsdom+React+Testing Library suite benchmark with --parallel=16 and --isolate=modules"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/: --isolate=modules run passed"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:isolate-dom-window",
+          "api": "bun test --isolate / --parallel for mixed-environment DOM files",
+          "what": "Fresh global, window and module copy per file; needed when mixed-environment files import the same DOM library.",
+          "replaces": [
+            "vitest isolate true",
+            "jest separate environments per file"
+          ],
+          "better": "Prevents a shared module from staying bound to the first window it saw and avoids cross-environment DOM leakage.",
+          "worse": "Re-evaluates imports per file (slower than default); 1.5 cuts per-file CPU by 35% and loads the DOM package once per process.",
+          "since": "1.4.1",
+          "docsUrl": "https://bun.sh/docs/test/parallel#isolate",
+          "tags": [
+            "isolation",
+            "dom",
+            "window",
+            "parallel"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/parallel#isolate"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#bun-test-isolate-is-faster",
+              "note": "bun-v1.5: --isolate 35% less CPU per file, DOM package loaded once per process"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe: mixed jsdom/node files passed with --isolate"
+            }
+          ]
+        },
+        {
+          "id": "bun-frontend-test:env-selection",
+          "api": "Choose happy-dom vs jsdom for component tests",
+          "what": "Both give Vitest-style DOM globals; happy-dom is leaner/faster, jsdom is traditional with realm/timer/error quirks.",
+          "replaces": [
+            "jest-environment-jsdom",
+            "jest-environment-happy-dom",
+            "vitest environment"
+          ],
+          "better": "Switch by changing environment/comment and installing the other dev dependency; happy-dom can reduce setup and runtime overhead.",
+          "worse": "Behavior differences (jsdom realms/timers/error handling vs happy-dom shared classes) can affect tests; pick one and keep it consistent.",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/test/dom#test-environments",
+          "tags": [
+            "dom",
+            "happy-dom",
+            "jsdom",
+            "migration",
+            "1.5"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/test/dom#test-environments"
+            },
+            {
+              "type": "runtime",
+              "note": "bun test probe dom/: both --environment=jsdom and happy-dom runs passed"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

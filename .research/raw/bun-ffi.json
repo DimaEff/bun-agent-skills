@@ -1,0 +1,927 @@
+{
+  "skill": "bun-ffi",
+  "title": "Native bindings and JavaScriptCore internals",
+  "summary": "Call native libraries with bun:ffi, compile C at runtime with cc, load Node-API .node addons, and inspect the engine with bun:jsc.",
+  "description": "Native interop in Bun: bun:ffi dlopen/linkSymbols/CFunction/JSCallback, FFIType, CString, ptr, read, toArrayBuffer/toBuffer, viewSource and suffix; runtime C compilation with cc and --no-ffi-cc; Node-API .node addons via require()/process.dlopen/libuv and the bundler napi/.node loader; and bun:jsc serialize/deserialize, heap/GC stats, memory estimation, Math.random seed, JIT controls and profiling. Use when binding C/Rust/Zig libraries, passing pointers or callbacks, compiling C with cc, loading .node native addons, checking libuv exports, or measuring/profiling JavaScriptCore memory, GC and JIT behavior.",
+  "guidance": [
+    "bun:ffi is experimental; prefer Node-API .node addons for production native code.",
+    "Use dlopen for shared libraries and linkSymbols/CFunction for raw function pointers; always call close() on Library and JSCallback.",
+    "Declare C types precisely with FFIType strings; buffer_length only works with dlopen/linkSymbols/CFunction args, not cc(), viewSource or JSCallback.",
+    "`cstring` args accept JS strings in dlopen and returns are copied to JS strings; C memory is unmanaged, so free it or register a deallocator.",
+    "Use cc() with a C source file path; disable runtime compilation in untrusted environments with --no-ffi-cc or --no-addons (neither blocks dlopen/linkSymbols/CFunction).",
+    "Load .node addons with require() or process.dlopen; ESM import of .node throws in Bun 1.5 despite a docs example showing it.",
+    "bun:jsc values are engine-specific diagnostics; the serialize format is JSC-only and heapStats() counts need fullGC() before comparisons."
+  ],
+  "related": [
+    {
+      "skill": "bun-node-compatibility",
+      "kind": "requires",
+      "why": "Native addon loading, N-API/libuv coverage, and Node compatibility status."
+    },
+    {
+      "skill": "bun-code",
+      "kind": "see-also",
+      "why": "Bun.gc, Bun.generateHeapSnapshot and runtime utilities complement bun:jsc."
+    },
+    {
+      "skill": "bun-build",
+      "kind": "see-also",
+      "why": "Bundler .node/napi loader handling and bundling native addons."
+    },
+    {
+      "skill": "bun-compile",
+      "kind": "see-also",
+      "why": "Compiled executables and --compile-exec-argv for --no-ffi-cc/--no-addons flags."
+    },
+    {
+      "skill": "bun-run",
+      "kind": "see-also",
+      "why": "CLI flags --no-addons/--no-ffi-cc and Worker execArgv."
+    }
+  ],
+  "references": [
+    {
+      "slug": "ffi-core",
+      "title": "bun:ffi core: dlopen, types, pointers, callbacks",
+      "when": "Open when calling native libraries from JS via bun:ffi: dlopen/linkSymbols/CFunction, FFIType, strings, pointers, callbacks, viewSource or suffix.",
+      "entries": [
+        {
+          "id": "bun-ffi:dlopen",
+          "api": "dlopen(name: string | BunFile | URL, symbols: Record<string, FFIFunction>): Library<Fns>",
+          "what": "Load a native shared library and bind C symbols as typed JS functions; returns { symbols, close }.",
+          "replaces": ["ffi-napi", "koffi", "ref-napi"],
+          "better": "JavaScriptCore implements FFI natively; hot call sites compile to direct native calls; docs claim 2-6x faster than Node FFI via Node-API.",
+          "worse": "Experimental (not production-ready); memory unmanaged; calling a symbol after close() throws TypeError; C ABI/pointer rules apply.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#dlopen-usage-bun-ffi",
+          "tags": ["ffi", "dlopen", "native", "library", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#dlopen-usage-bun-ffi" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: dlopen(name: string | BunFile | URL, symbols): Library<Fns>" },
+            { "type": "runtime", "note": "bun -e: dlopen('./libadd.dylib',{add:{args:['i32','i32'],returns:'i32'}}).symbols.add(10,20) === 30; greet('bun') === 'hello bun'; after close() call throws 'bun:ffi: cannot call ... because its library was closed'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:linkSymbols",
+          "api": "linkSymbols(symbols: Record<string, FFIFunction & { ptr: number | bigint }>): Library<Fns>",
+          "what": "Bind JS callable names to known C function pointers (no dlsym); each needs ptr; returns { symbols, close }.",
+          "replaces": [],
+          "better": "Name and bind arbitrary function addresses yourself; same native call path as dlopen; symbol names can be anything.",
+          "worse": "Invalid ptr crashes the program; types must match the real C signature; missing ptr throws 'Symbol \"x\" is missing a \"ptr\" field'.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#function-pointers",
+          "tags": ["ffi", "linkSymbols", "function-pointer", "native", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#function-pointers" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: linkSymbols<Fns>(symbols: Fns): Library<Fns>" },
+            { "type": "runtime", "note": "bun -e: linkSymbols({plus:{args:['i32','i32'],returns:'i32',ptr:lib.symbols.add.ptr}}).symbols.plus(4,5) === 9; missing ptr throws" }
+          ]
+        },
+        {
+          "id": "bun-ffi:CFunction",
+          "api": "new CFunction({ args, returns, ptr }): Function & { close(): void }",
+          "what": "Callable JS wrapper for a C function pointer (e.g. from N-API); exposes .ptr and .close().",
+          "replaces": [],
+          "better": "Call raw function pointers with the same native JIT path as dlopen; .ptr passes the callback pointer to C; .close() frees it.",
+          "worse": "Experimental; invalid or mismatched ptr can crash; must close() when done; async JS functions are not supported.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#function-pointers",
+          "tags": ["ffi", "CFunction", "function-pointer", "native", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#function-pointers" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: CFunction(fn: FFIFunction & { ptr }): CallableFunction & { close(): void }" },
+            { "type": "runtime", "note": "bun -e: new CFunction({args:['i32','i32'],returns:'i32',ptr}).call(6,7) === 13; typeof result === 'function'; result.ptr === ptr; close() present" }
+          ]
+        },
+        {
+          "id": "bun-ffi:FFIType",
+          "api": "FFIType enum and string aliases: i8/u8/i16/u16/i32/u32/i64/u64/i64_fast/u64_fast/f32/f64/bool/char/ptr/cstring/buffer/function/buffer_length/napi_env/napi_value",
+          "what": "Enum and string aliases for C argument/return types in FFIFunction descriptors (e.g. 'i32', 'f64', 'cstring').",
+          "replaces": [],
+          "better": "Readable string names or enum constants; buffer_length, i64/u64 as bigint, cstring/buffer/function, cc-only napi_env/napi_value.",
+          "worse": "Wrong types crash; napi_env/napi_value only in cc(); buffer_length not in cc()/viewSource/JSCallback; cstring/buffer direction differs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#ffi-types",
+          "tags": ["ffi", "FFIType", "types", "enum", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#ffi-types" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: enum FFIType, FFITypeStringToType, FFIFunction" },
+            { "type": "runtime", "note": "bun -e: FFIType.i32 === 5, FFIType.cstring === 14, FFIType.buffer === 20, FFIType.buffer_length === 21" }
+          ]
+        },
+        {
+          "id": "bun-ffi:buffer_length",
+          "api": "symbols: { fn: { args: ['i32', 'buffer', 'buffer_length'], returns: 'u64' } }",
+          "what": "Pass buffer and byte length as u64/size_t: same TypedArray/DataView for both; ptr and length read at call time.",
+          "replaces": [],
+          "better": "Pointer and length always match even for resizable, growable, or transferred buffers; native speed without a JS byteLength read.",
+          "worse": "Only in dlopen/linkSymbols/CFunction args; throws ERR_INVALID_ARG_TYPE in cc(), viewSource and JSCallback; not a return type.",
+          "since": "1.4.0",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#ffi-types",
+          "tags": ["ffi", "buffer_length", "buffer", "size_t", "1.4"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#ffi-types" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: FFIType.buffer_length / FFITypeStringToType['buffer_length']" },
+            { "type": "runtime", "note": "bun -e: dlopen buflen {args:['buffer','buffer_length'],returns:'u64'} called buflen(buf, buf) => 5n; same descriptor in cc() throws ERR_INVALID_ARG_TYPE" }
+          ]
+        },
+        {
+          "id": "bun-ffi:CString",
+          "api": "CString(ptr: number | bigint | null, byteOffset?: number, byteLength?: number): string",
+          "what": "Read a UTF-8 C string from a pointer (NUL-terminated or known byteLength) and return a plain JS string clone.",
+          "replaces": ["ref-napi readCString"],
+          "better": "1.4 returns a primitive string clone safe after native memory is freed; cstring args in dlopen also accept JS strings directly.",
+          "worse": "No .ptr or .byteLength properties (removed in 1.4); reading invalid/unterminated memory can crash; JS string args are temporary copies.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#strings",
+          "tags": ["ffi", "CString", "string", "pointer", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#strings" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: type CString = string; CStringConstructor with new and call signatures" },
+            { "type": "runtime", "note": "bun -e: new CString(0) === '' && typeof new CString(0) === 'string'; CString(ptr,0,len) reads known length as string" }
+          ]
+        },
+        {
+          "id": "bun-ffi:ptr",
+          "api": "ptr(view: TypedArray | ArrayBufferLike | DataView, byteOffset?: number): number",
+          "what": "Return the numeric memory address of a TypedArray, ArrayBuffer, SharedArrayBuffer, or DataView for C calls.",
+          "replaces": [],
+          "better": "Zero-copy address of existing JS memory; pairs with read.*, CString, toBuffer and function pointer APIs.",
+          "worse": "Valid only while the view is alive and not detached; alignment must match the C type (u64* needs 8-byte alignment); stale pointers crash.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#passing-a-pointer",
+          "tags": ["ffi", "ptr", "pointer", "memory", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#passing-a-pointer" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: ptr(view, byteOffset?): Pointer (branded number)" },
+            { "type": "runtime", "note": "bun -e: typeof ptr(new Uint8Array(8)) === 'number'; nonzero address" }
+          ]
+        },
+        {
+          "id": "bun-ffi:read",
+          "api": "read.u8/i8/u16/i16/u32/i32/u64/i64/f32/f64/ptr/intptr(ptr, byteOffset?): number | bigint",
+          "what": "Read a primitive value from a memory address; u64/i64 return bigint, ptr/intptr return numbers.",
+          "replaces": ["ref-napi"],
+          "better": "Twelve typed readers with optional byteOffset; 64-bit values as bigint avoid precision loss.",
+          "worse": "No bounds checking; misaligned or out-of-range addresses can crash or return garbage; no write helpers.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#reading-pointers",
+          "tags": ["ffi", "read", "pointer", "memory", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#reading-pointers" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: namespace read { u8,i8,u16,i16,u32,i32,f32,u64,i64,f64,ptr,intptr }" },
+            { "type": "runtime", "note": "bun -e: Object.keys(read) has 12 readers; read.u8(ptr(Buffer.from([42]))) === 42; read.u64 returns bigint" }
+          ]
+        },
+        {
+          "id": "bun-ffi:toArrayBuffer",
+          "api": "toArrayBuffer(ptr: number | bigint, byteOffset?: number, byteLength?: number): ArrayBuffer",
+          "what": "ArrayBuffer over native memory at ptr with optional byteOffset/byteLength; docs also show C deallocator args.",
+          "replaces": [],
+          "better": "Zero-copy ArrayBuffer over native memory; optional deallocator callback runs when GC frees the ArrayBuffer.",
+          "worse": "Memory is unmanaged: buffer is invalid if native code frees it early; deallocator may run on the GC thread and must not call JS.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#memory-management",
+          "tags": ["ffi", "toArrayBuffer", "ArrayBuffer", "memory", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#memory-management" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: toArrayBuffer(ptr, byteOffset?, byteLength?): ArrayBuffer" },
+            { "type": "runtime", "note": "bun -e: toArrayBuffer(ptr(buf), 0, 4) instanceof ArrayBuffer; byteLength === 4" }
+          ]
+        },
+        {
+          "id": "bun-ffi:toBuffer",
+          "api": "toBuffer(ptr: number | bigint, byteOffset?: number, byteLength?: number): Buffer",
+          "what": "Buffer view over native memory at ptr with optional byteOffset/byteLength; docs also show C deallocator args.",
+          "replaces": [],
+          "better": "Zero-copy Buffer over C memory; optional deallocator pointer for native ownership tracking.",
+          "worse": "No lifetime management; must keep native memory valid while the Buffer or C pointers use it; GC deallocator thread restrictions apply.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#memory-management",
+          "tags": ["ffi", "toBuffer", "Buffer", "memory", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#memory-management" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: toBuffer(ptr, byteOffset?, byteLength?): Buffer" },
+            { "type": "runtime", "note": "bun -e: toBuffer(ptr(buf), 0, 4) instanceof Buffer; byteLength === 4" }
+          ]
+        },
+        {
+          "id": "bun-ffi:JSCallback",
+          "api": "new JSCallback(fn, { args, returns, threadsafe? }): JSCallback",
+          "what": "Wrap a JS function as a C callback pointer; exposes .ptr, .threadsafe and close() to free the trampoline.",
+          "replaces": ["ffi-napi", "koffi"],
+          "better": "Pass JS callbacks into C with C argument conversion; .ptr passes the raw pointer for speed; .close() frees native memory.",
+          "worse": "Must call close() to free; defaults to JS-thread only; experimental module; C-side argument/return types must match exactly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#callbacks",
+          "tags": ["ffi", "JSCallback", "callback", "function-pointer", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#callbacks" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: class JSCallback { constructor(callback, definition), ptr, threadsafe, close() }" },
+            { "type": "runtime", "note": "bun -e: cb = new JSCallback(fn,{args:['i32'],returns:'bool'}); typeof cb.ptr === 'number'; cb.threadsafe === false; cb.close(); cb.ptr === null" }
+          ]
+        },
+        {
+          "id": "bun-ffi:JSCallback-threadsafe",
+          "api": "new JSCallback(fn, { args, returns, threadsafe: true })",
+          "what": "Callback callable from any native thread; copies C args on the calling thread, runs JS on the JS thread.",
+          "replaces": [],
+          "better": "Lets native worker threads call into JS; argument conversion matches ordinary callbacks (i64/u64/usize as bigint, pointers as numbers).",
+          "worse": "Call is asynchronous for C: return value is unspecified, so treat callback as returning void; adds a cross-thread hop.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#experimental-thread-safe-callbacks",
+          "tags": ["ffi", "JSCallback", "threadsafe", "callback", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#experimental-thread-safe-callbacks" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: FFIFunction.threadsafe?: boolean; JSCallback.threadsafe" },
+            { "type": "runtime", "note": "bun -e: new JSCallback(fn,{args:['i32'],returns:'bool',threadsafe:true}).threadsafe === true" }
+          ]
+        },
+        {
+          "id": "bun-ffi:viewSource",
+          "api": "viewSource(symbols, is_callback?: false): string[]; viewSource(callback, true): string",
+          "what": "Return the generated C wrapper source for an FFI symbol map or callback definition; debugging aid.",
+          "replaces": [],
+          "better": "Inspect generated bindings when an FFI call returns wrong values or crashes; works on symbol maps and callbacks.",
+          "worse": "Debugging output only; generated C is not a stable API; buffer_length not supported in viewSource descriptors.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/ffi/viewSource",
+          "tags": ["ffi", "viewSource", "debugging", "generated-code", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/ffi/viewSource" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: viewSource overloads (symbols -> string[], callback -> string)" },
+            { "type": "runtime", "note": "bun -e: viewSource({add:{args:['i32','i32'],returns:'i32'}}) returns string[] length 1; viewSource({args:['i32'],returns:'bool'}, true) returns string" }
+          ]
+        },
+        {
+          "id": "bun-ffi:suffix",
+          "api": "suffix: string",
+          "what": "Shared-library suffix for this platform: 'dylib' (macOS), 'so' (Linux), 'dll' (Windows); for building names.",
+          "replaces": [],
+          "better": "Avoids hardcoding the platform extension when passing library names to dlopen; plain string constant.",
+          "worse": "Not a cross-compile target option: it reflects the current platform only; OS-specific library prefixes (lib...) still vary.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/ffi#dlopen-usage-bun-ffi",
+          "tags": ["ffi", "suffix", "platform", "library", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/ffi#dlopen-usage-bun-ffi" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: const suffix: string" },
+            { "type": "runtime", "note": "bun -e: suffix === 'dylib' on macOS arm64" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "c-compiler",
+      "title": "Runtime C compiler (cc)",
+      "when": "Open when compiling C source at runtime with bun:ffi cc() or disabling it with --no-ffi-cc.",
+      "entries": [
+        {
+          "id": "bun-ffi:cc",
+          "api": "cc({ source, symbols, library?, include?, flags?, define? }): Library<Fns>",
+          "what": "Compile C source at runtime with TinyCC and bind symbols; source is a path/BunFile/URL, not inline code.",
+          "replaces": ["node-gyp", "tinycc"],
+          "better": "No build step or node-gyp; compile/call C in-process with TinyCC; link libraries, includes, -D; napi_env/napi_value pass JS values.",
+          "worse": "Experimental; no buffer_length; TinyCC C subset; cc cstring args can need ptr(Buffer); disabled by --no-ffi-cc or --no-addons.",
+          "since": "1.2.0",
+          "docsUrl": "https://bun.sh/docs/runtime/c-compiler#usage-cc-in-bun-ffi",
+          "tags": ["ffi", "cc", "c", "tinycc", "napi", "experimental"],
+          "status": "experimental",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/c-compiler#usage-cc-in-bun-ffi" },
+            { "type": "types", "note": "bun-types 1.5.0 ffi.d.ts: cc({ source, library?, include?, symbols, define?, flags? }): Library<Fns>" },
+            { "type": "runtime", "note": "bun -e: cc({source:'./add.c',symbols:{add:{args:['i32','i32'],returns:'i32'}}}).symbols.add(2,3) === 5; inline C string treated as file path and TCC reports file not found" }
+          ]
+        },
+        {
+          "id": "bun-ffi:--no-ffi-cc",
+          "api": "bun --no-ffi-cc <file>",
+          "what": "Disable runtime C compilation: cc() throws ERR_FFI_CC_DISABLED; workers inherit it or set Worker execArgv.",
+          "replaces": [],
+          "better": "Hardens runtime against compiling C; workers inherit; can bake into compiled executables via --compile-exec-argv.",
+          "worse": "Only blocks cc(); does not block bun:ffi dlopen(), linkSymbols() or CFunction(); --no-addons also disables cc().",
+          "since": "1.5.0",
+          "docsUrl": "https://bun.sh/docs/runtime/c-compiler#disabling-cc",
+          "tags": ["ffi", "cc", "security", "flag", "1.5"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/c-compiler#disabling-cc" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/code-generation-from-strings" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.5" },
+            { "type": "runtime", "note": "bun --no-ffi-cc ./test.ts: cc() throws ERR_FFI_CC_DISABLED 'Cannot compile C code because the bun:ffi C compiler is disabled.'" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "native-addons",
+      "title": "Node-API .node addons and loaders",
+      "when": "Open when loading .node native addons, using process.dlopen, checking libuv exports, or using the bundler napi/.node loader.",
+      "entries": [
+        {
+          "id": "bun-ffi:Node-API",
+          "api": "require('./addon.node') (or createRequire(import.meta.url)('./addon.node'))",
+          "what": "Load prebuilt Node-API .node addons; Bun implements Node-API from scratch so most addons work out of the box.",
+          "replaces": [],
+          "better": "Primary stable native-code path: prebuilt N-API addons load without node-gyp rebuild; docs recommend Node-API over experimental bun:ffi.",
+          "worse": "ESM/dynamic import of .node throws TypeError in 1.5 (use require()/process.dlopen); addons calling unexported libuv functions crash.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/node-api",
+          "tags": ["napi", "node-api", "addon", "node-module", "native"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/node-api" },
+            { "type": "runtime", "note": "compiled addon.c with clang -dynamiclib -undefined dynamic_lookup -I node headers; require('./addon.node') and createRequire() return addon.add(2,3) === 5; static and dynamic import throw TypeError 'To load Node-API modules, use require() or process.dlopen instead of import.'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:process.dlopen",
+          "api": "process.dlopen(module: { exports: any }, filename: string): void",
+          "what": "Load a Node-API .node addon into a module's exports; alternative to require() with the same Node signature.",
+          "replaces": ["node:process process.dlopen"],
+          "better": "Drop-in Node signature; caller chooses the module/exports object; works for bundled addons.",
+          "worse": "No module resolution or caching: filename must exist; disabled by --no-addons (ERR_DLOPEN_DISABLED); caller handles path resolution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/node-api",
+          "tags": ["napi", "node-api", "process.dlopen", "addon", "native"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/node-api" },
+            { "type": "runtime", "note": "bun -e: typeof process.dlopen === 'function', length 1; process.dlopen({exports:{}}, './addon.node') populates exports.add(4,5) === 9; with --no-addons throws ERR_DLOPEN_DISABLED" }
+          ]
+        },
+        {
+          "id": "bun-ffi:libuv-functions",
+          "api": "libuv 1.51 exports: uv_default_loop, uv_loop_get_data, uv_now, uv_update_time, uv_async_*, uv_check_*, uv_idle_*, uv_prepare_*, uv_timer_*, uv_handle_*, uv_close, uv_ref/unref, uv_queue_work, uv_cancel, uv_mutex_*, uv_once, uv_err_name, uv_hrtime, uv_cwd, ...",
+          "what": "Bun exports a libuv 1.51 subset so Node-API addons load; 1.5 adds ~47 more functions on Linux/macOS.",
+          "replaces": [],
+          "better": "Addons using listed loop/handle/request/thread/error/system calls load; 1.5 adds uv_async_*, uv_timer_*, uv_queue_work, thread fixes.",
+          "worse": "Calling any other uv_* function crashes with a message naming it (issue #18546); Windows addons get the same subset, not full libuv.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/node-api#libuv-functions",
+          "tags": ["napi", "libuv", "addon", "native", "1.5"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/node-api#libuv-functions" },
+            { "type": "blog", "url": "https://bun.sh/blog/bun-v1.5" }
+          ]
+        },
+        {
+          "id": "bun-ffi:--no-addons",
+          "api": "bun --no-addons <file>",
+          "what": "Disable addons: process.dlopen() fails with ERR_DLOPEN_DISABLED, cc() disabled; Worker execArgv can set it.",
+          "replaces": [],
+          "better": "Blocks .node addon loading and runtime C compilation from the command line; also affects Worker execArgv in some setups.",
+          "worse": "Does not block bun:ffi dlopen(), linkSymbols() or CFunction(); process.dlopen fails even for trusted addons.",
+          "since": "1.3.0",
+          "docsUrl": "https://bun.sh/docs/runtime/c-compiler#disabling-cc",
+          "tags": ["napi", "addon", "security", "flag"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/c-compiler#disabling-cc" },
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/code-generation-from-strings" },
+            { "type": "runtime", "note": "bun --no-addons -e 'process.dlopen({exports:{}}, \"./addon.node\")' throws ERR_DLOPEN_DISABLED 'Cannot load native addon because loading addons is disabled.'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:napi-loader",
+          "api": "bun build ./app.ts --target=bun (with .node import); loader name 'napi'",
+          "what": "'napi' loader is runtime default for .node; bundler emits assets and rewrites imports to __require(asset).",
+          "replaces": [],
+          "better": "Bundled Bun output loads the emitted .node asset via require() with no manual copy config; --loader .node:napi is accepted.",
+          "worse": "Native binary stays a separate asset next to the bundle (not embedded in JS); unbundled runtime ESM import of .node throws in 1.5.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/bundler/loaders#napi",
+          "tags": ["napi", "loader", "bundler", "node-module", "asset"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/bundler/loaders#napi" },
+            { "type": "types", "note": "bun-types 1.5.0 bundler Loader union includes 'napi'" },
+            { "type": "runtime", "note": "bun build ./load.ts --target=bun --outdir=out emits load.js with __require('./addon-<hash>.node') plus addon asset; running out/load.js calls addon.add(2,3) === 5; --loader .node:napi output matches" }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "jsc",
+      "title": "bun:jsc: serialization, heap/GC stats, JIT and profiling",
+      "when": "Open when using bun:jsc for serialize/deserialize, GC/heap stats, memory measurement, random seed, JIT debugging or sampling profiles.",
+      "entries": [
+        {
+          "id": "bun-ffi:jsc-serialize",
+          "api": "serialize(value: any, options?: { binaryType?: 'arraybuffer' } | { binaryType: 'nodebuffer' }): SharedArrayBuffer | Buffer",
+          "what": "Serialize a JS value in JSC structured-clone format; SharedArrayBuffer, or Buffer with binaryType 'nodebuffer'.",
+          "replaces": ["node:v8 serialize"],
+          "better": "Fast native cloning for caching/IPC; binaryType 'nodebuffer' returns a Buffer; pairs with bun:jsc deserialize().",
+          "worse": "JSC-specific binary format not portable across engines or Bun versions; only structured-clone-compatible values.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#serialize-deserialize-in-bun-jsc",
+          "tags": ["jsc", "serialize", "structured-clone", "SharedArrayBuffer", "Buffer"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/utils#serialize-deserialize-in-bun-jsc" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: serialize overloads (arraybuffer, nodebuffer)" },
+            { "type": "runtime", "note": "bun -e: serialize({a:1}) instanceof SharedArrayBuffer; serialize({a:1},{binaryType:'nodebuffer'}) instanceof Buffer (binaryType 'arraybuffer' also returned SharedArrayBuffer)" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-deserialize",
+          "api": "deserialize(value: ArrayBufferLike | TypedArray | Buffer): any",
+          "what": "Restore a value produced by bun:jsc serialize() from a SharedArrayBuffer, TypedArray, ArrayBuffer, or Buffer.",
+          "replaces": ["node:v8 deserialize"],
+          "better": "Round-trips serialize() output; accepts any ArrayBuffer-like or typed array view of the serialized bytes.",
+          "worse": "Reads only bun:jsc format; incompatible with node:v8 or structuredClone bytes; malformed input can throw.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#serialize-deserialize-in-bun-jsc",
+          "tags": ["jsc", "deserialize", "structured-clone", "Buffer"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/utils#serialize-deserialize-in-bun-jsc" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: deserialize(value: ArrayBufferLike | TypedArray | Buffer): any" },
+            { "type": "runtime", "note": "bun -e: deserialize(serialize({a:1,b:[2]})) deep-equals input; Buffer input works" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-heapStats",
+          "api": "heapStats(): HeapStats",
+          "what": "JSC heap stats: heapSize, heapCapacity, objectCount, objectTypeCounts, extraMemorySize, protected counts.",
+          "replaces": [],
+          "better": "Per-object-type live counts (objectTypeCounts) plus sizes; call fullGC() before snapshots to compare leak deltas.",
+          "worse": "Counting walks the whole heap and is slow; metric keys and fields are JSC-version-specific; heavier than heapSize().",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/project/benchmarking#javascript-heap-stats",
+          "tags": ["jsc", "heapStats", "memory", "gc", "benchmark"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/project/benchmarking#javascript-heap-stats" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: HeapStats interface" },
+            { "type": "runtime", "note": "bun -e: Object.keys(heapStats()) includes objectTypeCounts, protectedObjectTypeCounts, heapSize, heapCapacity, extraMemorySize, objectCount, protectedObjectCount, globalObjectCount, protectedGlobalObjectCount, mimalloc" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-heapSize",
+          "api": "heapSize(): number",
+          "what": "Current JavaScriptCore heap size in bytes: survivors of the last GC plus extra memory owned outside the heap.",
+          "replaces": [],
+          "better": "Cheap one-number memory check (heapStats().heapSize without walking object types); call fullGC() for an up-to-date value.",
+          "worse": "Excludes objects allocated since last GC and non-JS process memory; use memoryUsage() for whole-process totals.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/heapSize",
+          "tags": ["jsc", "heapSize", "memory", "gc"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/heapSize" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: heapSize(): number" },
+            { "type": "runtime", "note": "bun -e: typeof heapSize() === 'number'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-memoryUsage",
+          "api": "memoryUsage(): MemoryUsage",
+          "what": "Whole-process memory stats: current, peak, currentCommit, peakCommit, pageFaults; sizes in bytes.",
+          "replaces": [],
+          "better": "Exposes peak/commit/page-fault detail beyond process.memoryUsage(); includes non-JS memory.",
+          "worse": "Platform-specific semantics (mimalloc commit on macOS/Linux, commit charge on Windows); no per-region breakdown.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/memoryUsage",
+          "tags": ["jsc", "memoryUsage", "memory", "rss", "commit"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/memoryUsage" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: MemoryUsage interface" },
+            { "type": "runtime", "note": "bun -e: Object.keys(memoryUsage()) === ['current','peak','currentCommit','peakCommit','pageFaults']" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-fullGC",
+          "api": "fullGC(): number",
+          "what": "Run a synchronous full JSC GC; returns heap size in bytes after collection; sweeping is deferred/lazy.",
+          "replaces": [],
+          "better": "Deterministic full collection for benchmarks/tests; returns post-GC heapSize; does not release WeakRef targets.",
+          "worse": "Stop-the-world; does not release WeakRef targets (call releaseWeakRefs() first) or free memory outside the JS heap.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/fullGC",
+          "tags": ["jsc", "fullGC", "gc", "memory", "benchmark"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/fullGC" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: fullGC(): number" },
+            { "type": "runtime", "note": "bun -e: typeof fullGC() === 'number'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-gcAndSweep",
+          "api": "gcAndSweep(): number",
+          "what": "Run full GC then sweep synchronously, reclaiming unreachable memory; returns heap size in bytes.",
+          "replaces": [],
+          "better": "Guarantees sweep finished before return (fullGC leaves sweep lazy); returns post-collection heapSize.",
+          "worse": "Stop-the-world; does not release WeakRef targets or memory outside the JS heap.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/gcAndSweep",
+          "tags": ["jsc", "gcAndSweep", "gc", "sweep", "memory"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/gcAndSweep" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: gcAndSweep(): number" },
+            { "type": "runtime", "note": "bun -e: typeof gcAndSweep() === 'number'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-edenGC",
+          "api": "edenGC(): number",
+          "what": "Run a young-generation (eden) GC synchronously; returns heap size in bytes after the collection.",
+          "replaces": [],
+          "better": "Much cheaper than fullGC(); useful for minor-collection benchmarks.",
+          "worse": "Only examines objects allocated since the previous collection; cannot free long-lived garbage.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/edenGC",
+          "tags": ["jsc", "edenGC", "gc", "memory"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/edenGC" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: edenGC(): number" },
+            { "type": "runtime", "note": "bun -e: typeof edenGC() === 'number'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-releaseWeakRefs",
+          "api": "releaseWeakRefs(): void",
+          "what": "Release WeakRef targets so the next GC can collect them (spec keeps targets alive until job end).",
+          "replaces": [],
+          "better": "Lets tests/benchmarks observe WeakRef cleanup in the same synchronous job: releaseWeakRefs(); fullGC(); ref.deref() becomes undefined.",
+          "worse": "Only affects WeakRef target liveness within the current job; normal strong references still keep objects alive.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/releaseWeakRefs",
+          "tags": ["jsc", "releaseWeakRefs", "WeakRef", "gc"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/releaseWeakRefs" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: releaseWeakRefs(): void" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-getRandomSeed",
+          "api": "getRandomSeed(): number",
+          "what": "Return the current seed of JavaScriptCore's Math.random() pseudo-random generator (chosen randomly at startup).",
+          "replaces": [],
+          "better": "Inspect/save Math.random state; pair with setRandomSeed() to reproduce sequences in tests and benchmarks.",
+          "worse": "Only describes Math.random(); does not affect node:crypto or Web Crypto; per-global generator state.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/getRandomSeed",
+          "tags": ["jsc", "getRandomSeed", "Math.random", "seed"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/getRandomSeed" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: getRandomSeed(): number" },
+            { "type": "runtime", "note": "bun -e: typeof getRandomSeed() === 'number'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-setRandomSeed",
+          "api": "setRandomSeed(value: number): void",
+          "what": "Reseed JSC's Math.random() generator for the current global; value converted to unsigned 32-bit integer.",
+          "replaces": [],
+          "better": "Makes Math.random() reproducible (same seed gives same sequence) without monkey-patching Math.random.",
+          "worse": "Per-global only: does not affect node:vm contexts, node:crypto or Web Crypto; engine-specific sequence.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/setRandomSeed",
+          "tags": ["jsc", "setRandomSeed", "Math.random", "seed", "deterministic"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/setRandomSeed" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: setRandomSeed(value: number): void" },
+            { "type": "runtime", "note": "bun -e: setRandomSeed(42); a=Math.random(); setRandomSeed(42); Math.random()===a; crypto/Web Crypto unaffected" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-jscDescribe",
+          "api": "jscDescribe(value: any): string",
+          "what": "JSC debug description of a value: representation (Int32/Double/String/Object), address, Structure hidden class.",
+          "replaces": [],
+          "better": "Inspect JSC internal representation and Structure directly from JS when debugging engine behavior.",
+          "worse": "Diagnostic text is unstable across JSC versions; renamed from describe (legacy runtime alias exists but is untyped).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/jscDescribe",
+          "tags": ["jsc", "jscDescribe", "debugging", "Structure"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/jscDescribe" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: jscDescribe(value: any): string" },
+            { "type": "runtime", "note": "bun -e: jscDescribe(1) and jscDescribe({a:1}) return strings ('Int32: 1', 'Object: 0x... Structure ...')" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-jscDescribeArray",
+          "api": "jscDescribeArray(array: any[]): string",
+          "what": "Describe an array's butterfly storage: address, public length, and vector length (allocated slots).",
+          "replaces": [],
+          "better": "See array capacity internals (vector length vs public length) for memory and performance debugging.",
+          "worse": "Unstable diagnostic string; renamed from describeArray (legacy runtime alias exists but is untyped); array-only.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/jscDescribeArray",
+          "tags": ["jsc", "jscDescribeArray", "debugging", "array"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/jscDescribeArray" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: jscDescribeArray(array: any[]): string" },
+            { "type": "runtime", "note": "bun -e: jscDescribeArray([1,2]) returns '<Butterfly: ...; public length: 2; vector length: 2>' string" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-isRope",
+          "api": "isRope(input: string): boolean",
+          "what": "Return true if a string is stored as a rope (concatenation tree) rather than flattened; false for non-strings.",
+          "replaces": [],
+          "better": "Detect rope strings when benchmarking string concatenation/flattening costs in JSC.",
+          "worse": "JSC-internal optimization detail; strings flatten lazily on comparison, charCodeAt, property keys or native calls; engine heuristics vary.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/isRope",
+          "tags": ["jsc", "isRope", "string", "rope", "debugging"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/isRope" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: isRope(input: string): boolean" },
+            { "type": "runtime", "note": "bun -e: s='a'.repeat(100)+'b'.repeat(100); isRope(s)===true; s.charCodeAt(0); isRope(s)===false; isRope(123)===false" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-callerSourceOrigin",
+          "api": "callerSourceOrigin(): string | null",
+          "what": "Return URL of the source file containing the JS code that called this function, or null if no JS caller.",
+          "replaces": [],
+          "better": "Lightweight stack origin without constructing an Error; eval/new Function report their creator file.",
+          "worse": "Tail calls in strict mode/ES modules change caller reporting; returns null when no JS caller is on the stack (e.g. Promise.then callback).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/callerSourceOrigin",
+          "tags": ["jsc", "callerSourceOrigin", "stack", "debugging"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/callerSourceOrigin" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: callerSourceOrigin(): string | null" },
+            { "type": "runtime", "note": "bun -e: callerSourceOrigin() returns file URL string inside a script; null when passed as Promise.then callback" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-estimateShallowMemoryUsageOf",
+          "api": "estimateShallowMemoryUsageOf(value: object | CallableFunction | bigint | symbol | string): number",
+          "what": "Best-effort shallow memory estimate (non-recursive) for object/function/bigint/symbol/string; primitives 0.",
+          "replaces": [],
+          "better": "Quick per-value shallow estimate for leak hunts; includes heap-allocated primitives like bigint/symbol/string.",
+          "worse": "Shallow only (excludes referenced objects); can be wrong for large arrays; use Bun.generateHeapSnapshot for detail.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#estimateshallowmemoryusageof-in-bun-jsc",
+          "tags": ["jsc", "estimateShallowMemoryUsageOf", "memory", "benchmark"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/docs/runtime/utils#estimateshallowmemoryusageof-in-bun-jsc" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: estimateShallowMemoryUsageOf(value): number" },
+            { "type": "runtime", "note": "bun -e: estimateShallowMemoryUsageOf({a:1}) === 32; primitive returns 0" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-bytecodeOrderStats",
+          "api": "bytecodeOrderStats(): BytecodeOrderStats | null",
+          "what": "--compile --bytecode --bytecode-order executables: hot/unknown/cold function counts per thread; null otherwise.",
+          "replaces": [],
+          "better": "Verify bytecode ordering effectiveness: exposes hot/unknown/cold function and byte counts plus region sizes per thread.",
+          "worse": "Returns null in any normal process; counts are per thread (Workers separate) and reloaded functions count again.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/bytecodeOrderStats",
+          "tags": ["jsc", "bytecodeOrderStats", "bytecode", "compile", "startup"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/bytecodeOrderStats" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: bytecodeOrderStats(): BytecodeOrderStats | null" },
+            { "type": "runtime", "note": "bun -e: bytecodeOrderStats() === null outside a --bytecode-order executable" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-totalCompileTime",
+          "api": "totalCompileTime(): number",
+          "what": "Total milliseconds spent JIT-compiling JavaScript in this process across baseline, DFG, and FTL tiers.",
+          "replaces": [],
+          "better": "Quantifies JIT compile overhead for benchmarks when BUN_JSC_reportTotalCompileTimes=1 is set.",
+          "worse": "Returns 0 unless the process started with BUN_JSC_reportTotalCompileTimes=1; process-wide, not per function.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/totalCompileTime",
+          "tags": ["jsc", "totalCompileTime", "jit", "benchmark"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/totalCompileTime" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: totalCompileTime(): number" },
+            { "type": "runtime", "note": "bun -e: totalCompileTime() === 0 without env var; numeric with BUN_JSC_reportTotalCompileTimes=1" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-noFTL",
+          "api": "noFTL(func: Function): void",
+          "what": "Prevent a function from ever compiling in the FTL JIT (highest tier); it can still use baseline and DFG tiers.",
+          "replaces": [],
+          "better": "Check whether a bug or performance difference is specific to FTL-compiled code; only affects future compilations.",
+          "worse": "Call before func gets hot; does nothing for non-functions; debugging knob, not production tuning.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/noFTL",
+          "tags": ["jsc", "noFTL", "jit", "ftl", "debugging"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/noFTL" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: noFTL(func): void" },
+            { "type": "runtime", "note": "bun -e: noFTL(fn) returns undefined and fn still callable" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-noOSRExitFuzzing",
+          "api": "noOSRExitFuzzing(func: Function): void",
+          "what": "Exclude a function from OSR exit fuzzing, the JSC testing mode enabled by BUN_JSC_useOSRExitFuzz=1.",
+          "replaces": [],
+          "better": "Keeps fuzzed OSR exits out of a specific function while testing JSC bailout paths.",
+          "worse": "Has no effect unless the fuzzing env var is enabled; does nothing for non-functions; engine test knob.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/noOSRExitFuzzing",
+          "tags": ["jsc", "noOSRExitFuzzing", "jit", "osr", "debugging"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/noOSRExitFuzzing" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: noOSRExitFuzzing(func): void" },
+            { "type": "runtime", "note": "bun -e: noOSRExitFuzzing(fn) returns undefined" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-optimizeNextInvocation",
+          "api": "optimizeNextInvocation(func: Function): void",
+          "what": "Make JSC compile a function with the DFG JIT on its next call instead of waiting for it to become hot.",
+          "replaces": [],
+          "better": "Force DFG optimization on demand; optimization runs on a background thread, so poll numberOfDFGCompiles() to see when installed.",
+          "worse": "No effect until the function has been called enough times for baseline JIT compilation; non-functions ignored.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/optimizeNextInvocation",
+          "tags": ["jsc", "optimizeNextInvocation", "jit", "dfg"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/optimizeNextInvocation" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: optimizeNextInvocation(func): void" },
+            { "type": "runtime", "note": "bun -e: optimizeNextInvocation(fn) returns undefined" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-numberOfDFGCompiles",
+          "api": "numberOfDFGCompiles(func: Function): number",
+          "what": "Count of optimizations: 1 if DFG/FTL code compiled plus reoptimizations; 0 before JIT; 1000000 if JIT disabled.",
+          "replaces": [],
+          "better": "Detect JIT tier state and reoptimizations in benchmarks without engine flags.",
+          "worse": "Counts include some retries that reoptimizationRetryCount leaves out; returns 1000000 when the JIT is disabled.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/numberOfDFGCompiles",
+          "tags": ["jsc", "numberOfDFGCompiles", "jit", "dfg", "benchmark"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/numberOfDFGCompiles" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: numberOfDFGCompiles(func): number" },
+            { "type": "runtime", "note": "bun -e: numberOfDFGCompiles(fn) === 0 initially; grows after hot calls" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-reoptimizationRetryCount",
+          "api": "reoptimizationRetryCount(func: Function): number",
+          "what": "Times JSC discarded a function's optimized code after compilation assumptions failed, forcing re-optimization.",
+          "replaces": [],
+          "better": "Spots functions that deoptimize repeatedly (e.g. changing input types) during performance tuning.",
+          "worse": "0 for functions not compiled by baseline JIT; excludes some invalidation cases that numberOfDFGCompiles still counts.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/reoptimizationRetryCount",
+          "tags": ["jsc", "reoptimizationRetryCount", "jit", "deopt", "benchmark"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/reoptimizationRetryCount" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: reoptimizationRetryCount(func): number" },
+            { "type": "runtime", "note": "bun -e: typeof reoptimizationRetryCount(fn) === 'number'" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-drainMicrotasks",
+          "api": "drainMicrotasks(): void",
+          "what": "Run all pending microtasks now: promise reactions, queueMicrotask callbacks, and process.nextTick callbacks.",
+          "replaces": [],
+          "better": "Lets synchronous code observe microtask effects immediately without awaiting; useful in tests and sync native bridges.",
+          "worse": "Manually advances the microtask queue outside normal turn boundaries; can change ordering assumptions; no return value.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/drainMicrotasks",
+          "tags": ["jsc", "drainMicrotasks", "microtasks", "async", "testing"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/drainMicrotasks" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: drainMicrotasks(): void" },
+            { "type": "runtime", "note": "bun -e: let resolved=false; Promise.resolve().then(()=>resolved=true); drainMicrotasks(); resolved === true" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-setTimeZone",
+          "api": "setTimeZone(timeZone: string): string",
+          "what": "Set the time zone used by Intl, Date and other date/time APIs; returns the normalized time zone string.",
+          "replaces": [],
+          "better": "Change process time zone at runtime without restarting or setting TZ; returns normalized identifier.",
+          "worse": "Global process-wide change affecting all code; TZ env alternative must be set before startup; runtime also has untyped setTimezone alias.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/setTimeZone",
+          "tags": ["jsc", "setTimeZone", "timezone", "Intl", "Date"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/setTimeZone" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: setTimeZone(timeZone: string): string" },
+            { "type": "runtime", "note": "bun -e: setTimeZone('UTC') returns 'UTC' and changes Intl.DateTimeFormat().resolvedOptions().timeZone; runtime keys also include setTimezone" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-profile",
+          "api": "profile(callback, sampleInterval?: number, ...args): SamplingProfile | Promise<SamplingProfile>",
+          "what": "Run JSC sampling profiler on a call; returns { functions, bytecodes, stackTraces }; awaits async callbacks.",
+          "replaces": ["node:inspector", "v8-profiler-next"],
+          "better": "Per-function CPU profile returned as a JS object including JIT tier names and raw stackTraces; default 1000 microsecond interval.",
+          "worse": "Stops when callback finishes; profiling overhead while active; engine-specific tier labels (LLInt/Baseline/DFG/FTL/AOT).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/profile",
+          "tags": ["jsc", "profile", "sampling", "cpu", "profiler"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/profile" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: profile<T>(callback, sampleInterval?, ...args): SamplingProfile | Promise<SamplingProfile>" },
+            { "type": "runtime", "note": "bun -e: profile(()=>{...}, 1000) returns object with keys ['functions','bytecodes','stackTraces']" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-startSamplingProfiler",
+          "api": "startSamplingProfiler(optionalDirectory?: string, sampleInterval?: number): void",
+          "what": "Start JSC sampling profiler for the rest of the process; optional report dir at exit; interval in microseconds.",
+          "replaces": [],
+          "better": "Whole-process sampling without wrapping a function; writes hot function/bytecode report to an optional directory.",
+          "worse": "Runs until process/worker exit and returns no JS object; use profile() to get a profile value back.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/startSamplingProfiler",
+          "tags": ["jsc", "startSamplingProfiler", "sampling", "profiler", "cpu"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/startSamplingProfiler" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: startSamplingProfiler(optionalDirectory?, sampleInterval?): void" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-startRemoteDebugger",
+          "api": "startRemoteDebugger(host?: string, port?: number): void",
+          "what": "Start JSC remote debugging socket server (host default 127.0.0.1, port 9230); separate from bun --inspect.",
+          "replaces": [],
+          "better": "Exposes JavaScriptCore's debugging protocol server programmatically for debugger tooling.",
+          "worse": "Untested and may not be supported on macOS; throws if the server cannot listen (port in use); separate from Bun's --inspect.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/startRemoteDebugger",
+          "tags": ["jsc", "startRemoteDebugger", "debugger", "socket"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/startRemoteDebugger" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: startRemoteDebugger(host?: string, port?: number): void" }
+          ]
+        },
+        {
+          "id": "bun-ffi:jsc-getProtectedObjects",
+          "api": "getProtectedObjects(): any[]",
+          "what": "Objects native code protected from GC (heapStats().protectedObjectCount); mostly a Bun debugging tool.",
+          "replaces": [],
+          "better": "Inspect native-protected objects when debugging retention/leaks against the protected count.",
+          "worse": "Adds a reference to each object preventing GC; not all returned objects are meant to be observable from JS; not for production.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/reference/bun/jsc/getProtectedObjects",
+          "tags": ["jsc", "getProtectedObjects", "gc", "memory", "debugging"],
+          "status": "stable",
+          "evidence": [
+            { "type": "docs", "url": "https://bun.sh/reference/bun/jsc/getProtectedObjects" },
+            { "type": "types", "note": "bun-types 1.5.0 jsc.d.ts: getProtectedObjects(): any[]" },
+            { "type": "runtime", "note": "bun -e: Array.isArray(getProtectedObjects()) === true" }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "`bun:jsc` runtime exposes legacy aliases describe/describeArray (renamed to jscDescribe/jscDescribeArray in bun-types 1.5.0) and lowercase setTimezone, plus untyped helpers codeCoverageForFile, generateHeapSnapshotForDebugging, noInline, percentAvailableMemoryInUse and samplingProfilerStackTraces; only typed public functions are catalogued.",
+    "`bun:embed` does not exist in Bun 1.5.0 (no module/export); checked and omitted.",
+    "Docs at bundler/loaders#napi say native addons can be directly imported (`import addon from './addon.node'`), but runtime probes in Bun 1.5.0 throw TypeError 'To load Node-API modules, use require() or process.dlopen instead of import.' for static and dynamic import; require(), createRequire(), process.dlopen() and bundled bun build output all work.",
+    "Legacy global `Bun.FFI` object and bun:ffi runtime `native`/`default` exports exist but are undocumented and absent from bun-types 1.5.0; omitted from entries.",
+    "`cc({source})` treats a string as a source file path (TCC error 'file ... not found' for inline C); docs and types describe a path/BunFile/URL.",
+    "Runtime probe: cc() with `args:['cstring']` rejected a JS string argument ('a JavaScript string is not valid here') while dlopen accepted it; cc callers can pass ptr(Buffer) instead. Verifier should re-check.",
+    "`bun:ffi` suffix is the current platform extension (dylib/so/dll), not a cross-compile target flag.",
+    "Local runtime reports `bun --version` = 1.5.0 but `bun --revision` = 1.5.0-canary.1+2af5bdfce; behavior was verified live on this binary."
+  ]
+}

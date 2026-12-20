@@ -1,0 +1,2037 @@
+{
+  "skill": "bun-shell",
+  "title": "Bun Shell, subprocesses, and PTY terminals",
+  "summary": "Shell scripting with the Bun.$ tagged template plus low-level process control via Bun.spawn/Bun.spawnSync, IPC, and Bun.Terminal.",
+  "description": "Shell scripting in Bun with `$` from \"bun\", shell built-ins and syntax (pipes, redirects, globs, env, command substitution, .sh files, `bun exec`), ShellOutput/ShellError handling, spawning child processes with Bun.spawn and Bun.spawnSync (stdio, timeout, AbortSignal, maxBuffer, cgroups, IPC, resourceUsage), Bun.Terminal PTYs, and Bun.which. Use when writing shell commands with Bun.$, running .sh scripts with bun, handling a non-zero exit or ShellError, spawning or killing a child process, wiring stdio streams, using Bun.spawnSync, sending IPC messages, allocating a PTY/terminal, or replacing node:child_process or npm shell helpers like zx and rimraf.",
+  "guidance": [
+    "Import `{ $ }` from \"bun\"; interpolated template values are escaped as single literal arguments. Never build commands by string concatenation; use `${{ raw: \"...\" }}` only for trusted syntax.",
+    "Await `$`...` directly for `{ stdout, stderr, exitCode }` Buffers, or call `.text()/.json()/.lines()/.blob()/.bytes()/.arrayBuffer()` (these also quiet echoing). A non-zero exit throws `$.ShellError` unless you use `.nothrow()` or `$.throws(false)`.",
+    "1.5 breaking change: `A=1 cmd` sets A only for that one command - use `export A=1` to persist; `export A` now exports its current value; unclosed quotes like `echo Don't` are a parse error (also Windows package.json scripts).",
+    "Prefer Bun.spawn/Bun.spawnSync over node:child_process: posix_spawn(3), docs benchmark spawnSync 60% faster than Node. Defaults: spawn stdio [ignore, pipe, inherit] (stderr inherits, so pass stderr: \"pipe\" to read it); spawnSync [ignore, pipe, pipe].",
+    "A child's default env is process.env as it was at launch - pass `process.env` explicitly after runtime mutations. Use timeout/killSignal, signal (AbortSignal), or maxBuffer instead of hand-rolled kill timers.",
+    "For IPC with Node.js children set `serialization: \"json\"`; the default `\"advanced\"` supports structured-clone types only between Bun processes.",
+    "For interactive programs pass `terminal: { cols, rows, data }` or a reusable `new Bun.Terminal(...)` to Bun.spawn; proc.stdin/stdout/stderr are then null and you use proc.terminal. Bun.spawnSync rejects `terminal`.",
+    "Package.json scripts use the system shell by default on POSIX (see bun-run --shell=bun). `bun ./script.sh` runs a .sh file in Bun Shell cross-platform; `bun exec \"...\"` runs a Bun Shell command string."
+  ],
+  "related": [
+    {
+      "skill": "bun-run",
+      "kind": "requires",
+      "why": "Needed to run .sh files, `bun exec`, and package.json scripts with --shell=bun."
+    },
+    {
+      "skill": "bun-file-io",
+      "kind": "see-also",
+      "why": "Bun.file targets are valid shell redirects and Bun.spawn stdin/stdout; FileSink streams."
+    },
+    {
+      "skill": "bun-web-apis",
+      "kind": "see-also",
+      "why": "Response, Blob, ReadableStream and BufferSource values pipe into Bun.$ and Bun.spawn stdin."
+    },
+    {
+      "skill": "bun-node-compatibility",
+      "kind": "see-also",
+      "why": "Bun.spawn replaces node:child_process; --bun forces node-shebang CLIs onto Bun."
+    },
+    {
+      "skill": "bun-config",
+      "kind": "see-also",
+      "why": "bunfig [run] shell/bun/silent set package-script defaults; env file loading lives there."
+    }
+  ],
+  "references": [
+    {
+      "slug": "shell",
+      "title": "Bun.$ shell API, output, errors, and scripts",
+      "when": "Writing shell commands with the $ tagged template: awaiting results, reading stdout, handling errors, setting env/cwd, escaping/expanding args, or running .sh scripts with bun.",
+      "entries": [
+        {
+          "id": "bun-shell:Bun.$",
+          "api": "$`command ${arg}`",
+          "what": "Tagged template that runs a shell command in Bun Shell; interpolated values are escaped as literal arguments.",
+          "replaces": [
+            "zx",
+            "dax",
+            "bnx",
+            "execa",
+            "node:child_process exec"
+          ],
+          "better": "No /bin/sh: cross-platform bash-like syntax via an in-process Rust interpreter; auto-escapes args; JS objects work as redirects/pipes.",
+          "worse": "Not bash: backtick substitution is unsupported (use $(...)) and built-ins are limited; wrap bash -c for full bash features.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#getting-started",
+          "tags": [
+            "shell",
+            "template",
+            "cli"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#getting-started"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: function $(strings: TemplateStringsArray, ...expressions: ShellExpression[]): $.ShellPromise"
+            },
+            {
+              "type": "runtime",
+              "note": "Object.keys($) => Shell,ShellPromise,ShellError,braces,escape; typeof $ === 'function' (name BunShell)"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellOutput",
+          "api": "await $\"...\" -> { stdout, stderr, exitCode }",
+          "what": "Resolved shell result: stdout/stderr Buffers, exitCode, and text()/json()/bytes()/blob()/arrayBuffer() helpers.",
+          "replaces": [
+            "child_process exec callback { stdout, stderr, error }"
+          ],
+          "better": "Buffers by default (no encoding dance), exitCode property, synchronous conversion helpers on the result.",
+          "worse": "Default commands echo output while buffering; call .quiet() or a ShellPromise reader to suppress the echo.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#getting-started",
+          "tags": [
+            "shell",
+            "output"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#getting-started"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: interface ShellOutput { stdout: Buffer; stderr: Buffer; exitCode: number; text/json/arrayBuffer/bytes/blob }"
+            },
+            {
+              "type": "runtime",
+              "note": "Object.keys(await $`echo hello`) => stdout,stderr,exitCode; bytes() instanceof Uint8Array"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellError",
+          "api": "$.ShellError (exitCode, stdout, stderr, text(), json(), bytes(), blob(), arrayBuffer())",
+          "what": "Error thrown on non-zero exit; exposes exitCode, stdout/stderr Buffers, and the ShellOutput reader methods.",
+          "replaces": [
+            "execSync error.status/error.stdout"
+          ],
+          "better": "Typed error carrying full stdout/stderr and exitCode; catch with `err instanceof $.ShellError`.",
+          "worse": "Thrown by default; use .nothrow() or $.throws(false) to get the exitCode without try/catch.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#error-handling",
+          "tags": [
+            "shell",
+            "error"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#error-handling"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: class ShellError extends Error implements ShellOutput"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`sh -c 'echo o; echo e >&2; exit 2'` threw ShellError: exitCode 2, text() 'o\\n', stderr 'e\\n'"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.text",
+          "api": "$\"...\".text(encoding?: BufferEncoding): Promise<string>",
+          "what": "Await stdout decoded as a string (default UTF-8, or e.g. \"base64\"); automatically quiets the command echo.",
+          "replaces": [
+            "execSync(...).toString()",
+            "execa .stdout"
+          ],
+          "better": "One call runs, buffers, decodes and suppresses echo; accepts any BufferEncoding.",
+          "worse": "Returns stdout only; await the ShellPromise itself to get stderr and exitCode together.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#reading-output",
+          "tags": [
+            "shell",
+            "output",
+            "text"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#reading-output"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: text(encoding?: BufferEncoding): Promise<string>"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`echo hello`.text() => 'hello\\n'; .text('base64') returned encoded string"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.json",
+          "api": "$\"...\".json(): Promise<any>",
+          "what": "Parse stdout as JSON; automatically quiets the command echo.",
+          "replaces": [
+            "JSON.parse(execSync(...).toString())"
+          ],
+          "better": "Runs the command and parses its stdout in one awaited call without an intermediate string variable.",
+          "worse": "Reads stdout only; stderr is ignored and invalid JSON rejects with a SyntaxError.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#reading-output-as-json",
+          "tags": [
+            "shell",
+            "output",
+            "json"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#reading-output-as-json"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: json(): Promise<any>"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`echo '{\"a\":1}'`.json() => { a: 1 }"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.lines",
+          "api": "$\"...\".lines(): AsyncIterable<string>",
+          "what": "Iterate stdout line by line as an async iterable; automatically quiets the command echo.",
+          "replaces": [
+            "readline over child_process stdout",
+            "split('\\n') on execSync output"
+          ],
+          "better": "Streams lines as they arrive instead of buffering all output first; works on piped commands.",
+          "worse": "Stdout only; a probe with trailing newline produced a final empty string item.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#reading-output-line-by-line",
+          "tags": [
+            "shell",
+            "output",
+            "stream"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#reading-output-line-by-line"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: lines(): AsyncIterable<string>"
+            },
+            {
+              "type": "runtime",
+              "note": "Array.fromAsync($`printf 'a\\nb\\n'`.lines()) => ['a','b','']"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.blob",
+          "api": "$\"...\".blob(): Promise<Blob>",
+          "what": "Read stdout as a Blob; automatically quiets the command echo.",
+          "replaces": [
+            "new Blob([execSync(...)])"
+          ],
+          "better": "Command output can go straight into fetch bodies, FormData, or Bun.write without copying through a string.",
+          "worse": "Buffers all stdout in memory.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#reading-output-as-a-blob",
+          "tags": [
+            "shell",
+            "output",
+            "blob"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#reading-output-as-a-blob"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: blob(): Promise<Blob>"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`echo hi`.blob() instanceof Blob === true"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.bytes",
+          "api": "$\"...\".bytes(): Promise<Uint8Array> / .arrayBuffer(): Promise<ArrayBuffer>",
+          "what": "Read stdout as a Uint8Array or ArrayBuffer; automatically quiets the command echo.",
+          "replaces": [
+            "new Uint8Array(execSync(...))"
+          ],
+          "better": "Binary output without Buffer-specific APIs; both views available directly.",
+          "worse": "Buffers all stdout in memory; use ShellOutput.stdout (Buffer) when you want a Buffer.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#reading-output",
+          "tags": [
+            "shell",
+            "output",
+            "binary"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "shell.d.ts: bytes(): Promise<Uint8Array>; arrayBuffer(): Promise<ArrayBuffer>"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`echo hi`.bytes() instanceof Uint8Array; .arrayBuffer() instanceof ArrayBuffer"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.quiet",
+          "api": "$\"...\".quiet(isQuiet?: boolean): this",
+          "what": "Suppress echoing a command's output to process stdout while still buffering it (default true).",
+          "replaces": [
+            "stdio piping config",
+            "manual output suppression"
+          ],
+          "better": "Commands echo while buffering by default; .quiet() keeps results inspectable without noise.",
+          "worse": "Per-command only; there is no global $.quiet() in 1.5 (only .quiet(isQuiet) on a ShellPromise).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#getting-started",
+          "tags": [
+            "shell",
+            "output",
+            "quiet"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#getting-started"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: quiet(isQuiet?: boolean): this"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`echo q`.quiet().text() printed q once (no echo); $.quiet undefined"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.nothrow",
+          "api": "$\"...\".nothrow(): this",
+          "what": "Do not throw on non-zero exit; resolves with ShellOutput including the failing exitCode, stdout and stderr.",
+          "replaces": [
+            "execSync try/catch",
+            "manual child_process exit code checks"
+          ],
+          "better": "Returns the failure result directly; chainable before await (probe: exit 2 resolved exitCode 2).",
+          "worse": "Only suppresses exit-code errors; other failures (e.g. spawn errors) can still reject.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#error-handling",
+          "tags": [
+            "shell",
+            "error"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#error-handling"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: nothrow(): this"
+            },
+            {
+              "type": "runtime",
+              "note": "(await $`exit 2`.nothrow()).exitCode === 2"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.throws",
+          "api": "$\"...\".throws(shouldThrow: boolean): this",
+          "what": "Per-command toggle for throwing on non-zero exit (default true); throws(false) is equivalent to nothrow().",
+          "replaces": [
+            "shell option toggling in exec wrappers"
+          ],
+          "better": "Overrides a global $.throws(false) default for a single command (probe: exit 3 resolved with throws(false)).",
+          "worse": "Redundant with .nothrow() unless you need the boolean form; types-only feature in 1.5 docs page.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#error-handling",
+          "tags": [
+            "shell",
+            "error"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "shell.d.ts: throws(shouldThrow: boolean): this"
+            },
+            {
+              "type": "runtime",
+              "note": "(await $`exit 3`.throws(false)).exitCode === 3; .throws(true) threw ShellError exitCode 4"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:$.nothrow",
+          "api": "$.nothrow(): $ / $.throws(shouldThrow: boolean): $",
+          "what": "Global default: $.nothrow() (= $.throws(false)) stops throwing on non-zero exit; $.throws(true) restores throwing.",
+          "replaces": [
+            "wrapping every command in try/catch"
+          ],
+          "better": "Lets a script check exitCode manually on every command without per-command chaining.",
+          "worse": "Process-wide mutable default - every later command stops throwing, so errors must be checked explicitly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#error-handling",
+          "tags": [
+            "shell",
+            "error",
+            "global"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#error-handling"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: function nothrow(): $; function throws(shouldThrow: boolean): $"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:$.env",
+          "api": "$.env(newEnv?: Record<string, string | undefined>): $",
+          "what": "Set default env vars for all commands from the shell ($.env() with no args resets to the original process.env).",
+          "replaces": [
+            "mutating process.env globally"
+          ],
+          "better": "Scoped default environment for Bun.$ without touching process.env; per-command .env() can override.",
+          "worse": "Only affects Bun.$, not Bun.spawn; the object replaces the environment, so include the vars you need (e.g. PATH).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#changing-the-environment-variables",
+          "tags": [
+            "shell",
+            "env"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#changing-the-environment-variables"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: env(newEnv?: Record<string, string | undefined> | NodeJS.Dict<string> | undefined): $"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.env",
+          "api": "$\"...\".env(newEnv: Record<string, string | undefined>): this",
+          "what": "Set environment variables for one command; overrides the global $.env() default for that command.",
+          "replaces": [
+            "cross-env",
+            "FOO=bar prefix hacks"
+          ],
+          "better": "Local override chainable before await; docs show `.env({ ...process.env, FOO: \"bar\" })`.",
+          "worse": "The provided object is the whole environment - spread process.env or PATH is gone (echo built-ins still work).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#changing-the-environment-variables",
+          "tags": [
+            "shell",
+            "env"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#changing-the-environment-variables"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: env(newEnv: Record<string, string | undefined> | NodeJS.Dict<string> | undefined): this"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`echo $FOO`.env({ FOO: 'bar' }).text() => 'bar\\n'"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:$.cwd",
+          "api": "$.cwd(newCwd?: string): $",
+          "what": "Set the default working directory for all commands (pass no arg to reset), returned as the shell instance.",
+          "replaces": [
+            "process.chdir",
+            "cd command at script start"
+          ],
+          "better": "Defaults cwd for all Bun.$ commands without changing the host process cwd; per-command .cwd() overrides.",
+          "worse": "Only affects Bun.$, not Bun.spawn; relative paths in JS code still use process.cwd().",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#changing-the-working-directory",
+          "tags": [
+            "shell",
+            "cwd"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#changing-the-working-directory"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: cwd(newCwd?: string): $"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:ShellPromise.cwd",
+          "api": "$\"...\".cwd(newCwd: string): this",
+          "what": "Run one command in a different working directory.",
+          "replaces": [
+            "cd dir && cmd"
+          ],
+          "better": "Chainable per command without changing process cwd (probe: $`pwd`.cwd('/tmp') => /tmp).",
+          "worse": "Local only; resets for the next command unless $.cwd is also set.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#changing-the-working-directory",
+          "tags": [
+            "shell",
+            "cwd"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#changing-the-working-directory"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: cwd(newCwd: string): this"
+            },
+            {
+              "type": "runtime",
+              "note": "(await $`pwd`.cwd('/tmp').text()).trim() === '/tmp'"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:$.escape",
+          "api": "$.escape(input: string): string",
+          "what": "Run Bun Shell's escaping logic on a string, returning text safe to splice into a shell command.",
+          "replaces": [
+            "shell-escape",
+            "shell-quote"
+          ],
+          "better": "Exposes the exact escaping Bun uses for template interpolation, without spawning anything.",
+          "worse": "Escapes for Bun Shell syntax, not for bash semantics if the text is later handed to bash -c.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#escape-escape-strings",
+          "tags": [
+            "shell",
+            "escape",
+            "security"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#escape-escape-strings"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: function escape(input: string): string"
+            },
+            {
+              "type": "runtime",
+              "note": "$.escape(\"a b'c\") returned quoted/escaped string"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:$.braces",
+          "api": "$.braces(pattern: string): string[]",
+          "what": "Perform bash-like brace expansion on a pattern, e.g. `a.{b,c}` -> ['a.b', 'a.c'].",
+          "replaces": [
+            "brace-expansion",
+            "minimatch.braceExpand"
+          ],
+          "better": "Uses Bun Shell's own brace expander, matching what commands expand.",
+          "worse": "Expansion helper only - returns strings, does not touch the filesystem.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#braces-brace-expansion",
+          "tags": [
+            "shell",
+            "glob",
+            "braces"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#braces-brace-expansion"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: function braces(pattern: string): string[]"
+            },
+            {
+              "type": "runtime",
+              "note": "$.braces('a.{b,c}') => ['a.b','a.c']"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:raw-interpolation",
+          "api": "${{ raw: string }}",
+          "what": "Wrap a value in `{ raw: string }` to skip Bun Shell escaping and splice it in as raw shell syntax.",
+          "replaces": [
+            "eval",
+            "manual quote stripping"
+          ],
+          "better": "Explicit escape hatch for trusted shell fragments when interpolation would quote them (probe: raw \"x y\" split into two args).",
+          "worse": "Bypasses injection protection - never pass user input; only a `{ raw }` object works (no $.raw() function).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#escape-escape-strings",
+          "tags": [
+            "shell",
+            "security",
+            "escape"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#escape-escape-strings"
+            },
+            {
+              "type": "types",
+              "note": "shell.d.ts: ShellExpression includes { raw: string }"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`echo ${{ raw: 'x y' }}`.text() ran raw (probe printed x y); typeof $.raw === 'undefined'"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:builtin-commands",
+          "api": "cd, ls (-l), rm, echo, pwd, bun, cat, touch, mkdir, which, mv, exit, true, false, yes, seq, dirname, basename",
+          "what": "Cross-platform commands implemented inside Bun Shell, in addition to looking up external commands in PATH.",
+          "replaces": [
+            "rimraf",
+            "cross-env",
+            "which package",
+            "mkdirp",
+            "touch CLI"
+          ],
+          "better": "Common POSIX commands work on Windows/macOS/Linux without native binaries; ls supports -l.",
+          "worse": "Only a subset is built in (more planned); other commands still resolve from PATH and may differ per OS.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#builtin-commands",
+          "tags": [
+            "shell",
+            "builtins",
+            "cross-platform"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#builtin-commands"
+            },
+            {
+              "type": "runtime",
+              "note": "Probes ran pwd, echo, exit, true/false, seq, which, dirname/basename without external tools"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:shell-security",
+          "api": "interpolated template values (escaping + no /bin/sh)",
+          "what": "Bun Shell treats every interpolated value as a single literal argument and never invokes /bin/sh by default.",
+          "replaces": [
+            "shell-escape",
+            "manual quoting",
+            "shell-quote"
+          ],
+          "better": "Command injection is blocked by default (`$`ls ${userInput}`` stays one argument); no system shell involved.",
+          "worse": "Explicit `bash -c`/eval hands protection off; flag-like args (argument injection such as --upload-pack=) are still the app's job.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#security-in-the-bun-shell",
+          "tags": [
+            "shell",
+            "security",
+            "injection"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#security-in-the-bun-shell"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#argument-injection"
+            },
+            {
+              "type": "runtime",
+              "note": "Interpolation probe with 'bar123; rm -rf /tmp' printed as one literal value"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:bun-exec",
+          "api": "bun exec \"echo hi\"",
+          "what": "CLI command that executes a Bun Shell script string directly, without writing a temp script file.",
+          "replaces": [
+            "sh -c",
+            "bash -c for bash-like commands"
+          ],
+          "better": "Bun Shell is cross-platform and has built-ins; handy in package.json scripts without a script file.",
+          "worse": "Undocumented in bun.sh docs/blog in 1.5; quote escaping is tricky (use single quotes outside); errors exit 1.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell",
+          "tags": [
+            "shell",
+            "cli",
+            "exec"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "runtime",
+              "note": "bun exec --help: 'Usage: bun exec <script>'; bun exec \"echo from-exec\" printed from-exec; bun exec \"exit 5\" exited 5"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:bun-sh-files",
+          "api": "bun ./script.sh",
+          "what": "Pass a .sh file with the .sh extension to bun and it runs in Bun Shell instead of /bin/sh, on every OS.",
+          "replaces": [
+            "/bin/sh script.sh",
+            "bash script.sh",
+            "shx"
+          ],
+          "better": "Same script works on Windows/macOS/Linux and can use Bun Shell built-ins.",
+          "worse": "Bash subset only: backtick command substitution and other bash features are unsupported; not a full bash replacement.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#sh-file-loader",
+          "tags": [
+            "shell",
+            "sh",
+            "cross-platform"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#sh-file-loader"
+            },
+            {
+              "type": "runtime",
+              "note": "bun ./script.sh and bun run ./script.sh executed a .sh fixture via Bun Shell"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "shell-syntax",
+      "title": "Bun Shell syntax: redirects, pipes, globs, substitution, env",
+      "when": "Using bash-like syntax in $ templates or .sh scripts: piping, redirects to files or JS objects, command substitution, env variables/exports, and globs.",
+      "entries": [
+        {
+          "id": "bun-shell:redirection",
+          "api": "<, >, 1>, 2>, &>, >>, 1>>, 2>>, &>>, 1>&2, 2>&1",
+          "what": "Bash-like redirection operators for stdin, stdout, stderr, appending, and merging stdout/stderr streams.",
+          "replaces": [
+            "shelljs redirects",
+            "manual stdio wiring"
+          ],
+          "better": "All common bash redirect forms work in-process and cross-platform, including 2>&1 and 1>&2.",
+          "worse": "Redirect targets are files or supported JS objects only; no bash process substitution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#redirection",
+          "tags": [
+            "shell",
+            "redirect"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#redirection"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:js-redirect-output",
+          "api": "$\"cmd > ${buffer | typedArray | ArrayBuffer | SharedArrayBuffer | Bun.file}\"",
+          "what": "Redirect command stdout into a Buffer, typed array, ArrayBuffer, SharedArrayBuffer, or Bun.file(path|fd).",
+          "replaces": [
+            "fs.writeFileSync after execSync",
+            "memory-streams"
+          ],
+          "better": "Writes output straight into a preallocated buffer or file target; typed arrays and SharedArrayBuffer supported.",
+          "worse": "Limited to the documented object types; Buffer destination is preallocated, not resized.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#example-redirect-output-to-javascript-objects",
+          "tags": [
+            "shell",
+            "redirect",
+            "interop"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#example-redirect-output-to-javascript-objects"
+            },
+            {
+              "type": "runtime",
+              "note": "Docs list Buffer, Uint8/16/32Array, Int8/16/32Array, Float32/64Array, ArrayBuffer, SharedArrayBuffer, Bun.file(path|fd) as output targets"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:js-redirect-input",
+          "api": "$\"cmd < ${response | Bun.file | buffer | typedArray | ArrayBuffer}\"",
+          "what": "Feed a Response (streamed), Bun.file, Buffer/typed array, ArrayBuffer or SharedArrayBuffer into a command's stdin.",
+          "replaces": [
+            "fs.createReadStream piping",
+            "Readable.from"
+          ],
+          "better": "Streams a Response body into the command; if the body fails, the command throws that error.",
+          "worse": "1.5: redirecting from an already-read Response throws ERR_BODY_ALREADY_USED instead of reading empty.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#example-redirect-input-from-javascript-objects",
+          "tags": [
+            "shell",
+            "redirect",
+            "interop"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#example-redirect-input-from-javascript-objects"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            },
+            {
+              "type": "runtime",
+              "note": "await $`cat < ${new Response('hello')}` works per docs; typed-array/Bun.file inputs documented"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:piping",
+          "api": "cmd1 | cmd2",
+          "what": "Pipe stdout of one command into the next, including JS objects or Response-backed input inside the pipeline.",
+          "replaces": [
+            "shelljs pipe",
+            "child_process manual stream piping"
+          ],
+          "better": "Bash-style | with JS values accepted as inputs; operations run concurrently inside Bun.",
+          "worse": "Only Bun Shell supported constructs; no bash process substitution.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#piping",
+          "tags": [
+            "shell",
+            "pipe"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#piping"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:command-substitution",
+          "api": "$(cmd)",
+          "what": "Insert the output of a nested command into the current command or assign it to a shell variable.",
+          "replaces": [
+            "bash backtick substitution in $ templates"
+          ],
+          "better": "Works inside multi-line scripts and variable assignments (REV=$(git rev-parse HEAD)).",
+          "worse": "Backtick substitution does not work in Bun Shell (it prints literally) - use $(...) exclusively.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#command-substitution",
+          "tags": [
+            "shell",
+            "substitution"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#command-substitution"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: backtick substitution printed literal instead of executing; $(...) form documented"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:env-vars",
+          "api": "FOO=bar cmd, $FOO, export FOO=bar",
+          "what": "Set inline env vars, expand $VAR, and export variables across commands in a script.",
+          "replaces": [
+            "cross-env",
+            "dotenv-cli"
+          ],
+          "better": "Bash-like env syntax with escaped interpolation; export persists for later commands in the script.",
+          "worse": "1.5 breaking: A=1 cmd sets A only for that command (use export A=1 to persist); export A now exports its current value.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#environment-variables",
+          "tags": [
+            "shell",
+            "env",
+            "export"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#environment-variables"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#other-breaking-changes"
+            },
+            {
+              "type": "blog",
+              "url": "https://bun.sh/blog/bun-v1.5#changes-in-bun-apis"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:globs",
+          "api": "*, **, {a,b} patterns",
+          "what": "Bun Shell expands glob patterns natively, including *, ** and brace expansion, without invoking a system shell.",
+          "replaces": [
+            "glob",
+            "fast-glob",
+            "shelljs ls"
+          ],
+          "better": "Cross-platform globbing on Windows too; no bash needed and no extra npm package.",
+          "worse": "Bun Shell glob semantics may differ from bash options; unsupported constructs are not passed through.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/shell#features",
+          "tags": [
+            "shell",
+            "glob",
+            "cross-platform"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/shell#features"
+            },
+            {
+              "type": "runtime",
+              "note": "Features list: 'Globs: Bun Shell supports glob patterns natively, including **, *, and {expansion}'"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "processes",
+      "title": "Subprocesses: Bun.spawn, Bun.spawnSync, IPC, Bun.which",
+      "when": "Spawning child processes, wiring stdio, handling exit codes/signals, timeouts, AbortSignal, maxBuffer, cgroups, IPC, resource usage, or locating executables.",
+      "entries": [
+        {
+          "id": "bun-shell:Bun.spawn",
+          "api": "Bun.spawn(cmds: string[], options?): Subprocess / Bun.spawn({ cmd, ...options })",
+          "what": "Start a subprocess asynchronously via posix_spawn(3); returns a Subprocess with streams, pid, exited, and kill().",
+          "replaces": [
+            "node:child_process spawn",
+            "execa",
+            "tinyexec"
+          ],
+          "better": "Built-in IPC, timeout/killSignal, AbortSignal, maxBuffer, lazy pipes and PTY; bench: spawnSync 60% faster than Node child_process.",
+          "worse": "Default stderr inherits (proc.stderr undefined unless stderr: \"pipe\"); stdin ignored; child env defaults to launch-time process.env.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#spawn-a-process-bun-spawn",
+          "tags": [
+            "process",
+            "spawn",
+            "async"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#spawn-a-process-bun-spawn"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.spawn === 'function'; spawn with stdout pipe read stream; stderr undefined by default"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Bun.spawnSync",
+          "api": "Bun.spawnSync(cmds: string[], options?): SyncSubprocess",
+          "what": "Blocking spawn that returns stdout/stderr Buffers, exitCode, success, signalCode, resourceUsage, and pid.",
+          "replaces": [
+            "node:child_process spawnSync",
+            "node:child_process execSync"
+          ],
+          "better": "Docs benchmark: 60% faster than Node child_process for `echo hi` (888us vs 1.47ms on M1 Max); returns ResourceUsage always.",
+          "worse": "No stdin stream and no kill/exited - use Bun.spawn for interactive or cancellable processes; blocks the event loop.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#blocking-api-bun-spawnsync",
+          "tags": [
+            "process",
+            "spawn",
+            "sync"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#blocking-api-bun-spawnsync"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun.spawnSync(['echo','hi']) => stdout Buffer, stderr Buffer, exitCode 0, success true, pid, resourceUsage"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.stdio",
+          "api": "stdio?: [Writable, Readable, Readable, ...(Readable | \"socket-fd\")[]]",
+          "what": "Set stdin/stdout/stderr and extra fds >= 3 (pipe, inherit, ignore, fd, Bun.file, JS stream); overrides stdin/out/err.",
+          "replaces": [
+            "child_process stdio option"
+          ],
+          "better": "Accepts Response/Request/Blob/ReadableStream and Bun.file directly; extras >= 3 can be \"socket-fd\" (POSIX socketpair, caller-owned fd).",
+          "worse": "Defaults [ignore, pipe, inherit] for spawn and [ignore, pipe, pipe] for spawnSync; ArrayBufferView stdout target not implemented yet.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "stdio"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#reference"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts Spawn.BaseOptions.stdio: readonly default tuple + 'socket-fd' for indices >= 3"
+            },
+            {
+              "type": "runtime",
+              "note": "extra fd probe: stdio fd 3 created, proc.stdio[3] was a number, 'fd3>2' output landed on fd 3"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.stdin",
+          "api": "stdin?: \"pipe\" | \"inherit\" | \"ignore\" | BunFile | ArrayBufferView | number | ReadableStream | Blob | Response | Request",
+          "what": "Provide child stdin: ignore by default; \"pipe\" gives a FileSink; Blob, Response, stream, file or buffer feed data.",
+          "replaces": [
+            "child_process stdin pipe + write"
+          ],
+          "better": "Pass a Blob, Response, ReadableStream or Buffer directly - no manual stream plumbing.",
+          "worse": "Pipe mode returns FileSink (write/flush/end); call end() so the child sees EOF; sync API has no stdin.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#input-stream",
+          "tags": [
+            "process",
+            "stdin"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#input-stream"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts Spawn.Writable union includes ReadableStream | Blob | Response | Request | BunFile | ArrayBufferView | number"
+            },
+            {
+              "type": "runtime",
+              "note": "stdin file/buffer/stream inputs passed to Bun.spawn in probes"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.stdout-stderr",
+          "api": "stdout? / stderr?: \"pipe\" | \"inherit\" | \"ignore\" | null | BunFile | ArrayBufferView | number",
+          "what": "Control child output: \"pipe\" gives a ReadableStream, \"inherit\" copies to parent, \"ignore\" drops, fd or Bun.file writes out.",
+          "replaces": [
+            "child_process stdio streams"
+          ],
+          "better": "Default stdout is pipe; stderr can be piped on demand and streamed as ReadableStream.",
+          "worse": "Spawn default stderr is \"inherit\" (spawnSync pipes both) - pass stderr: \"pipe\" to read error text; ArrayBufferView output not implemented.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#output-streams",
+          "tags": [
+            "process",
+            "stdout",
+            "stderr"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#output-streams"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts Spawn.Readable union; stderr default inherit for spawn, pipe for spawnSync"
+            },
+            {
+              "type": "runtime",
+              "note": "proc.stderr === undefined without stderr:'pipe'; with stderr:'pipe' stream readable"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Subprocess",
+          "api": "Subprocess { pid, stdin, stdout, stderr, stdio, exitCode, signalCode, killed, exited, terminal, kill(), ref(), unref(), send(), disconnect(), resourceUsage() }",
+          "what": "Handle to an async child process: streams, pid, exit state, terminal, IPC methods, resource usage; AsyncDisposable.",
+          "replaces": [
+            "child_process ChildProcess"
+          ],
+          "better": "Promise-based `exited` plus onExit; includes terminal, resourceUsage, and IPC helpers out of the box.",
+          "worse": "No event emitter ('data'/'close' events) - read the streams or await exited instead.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "subprocess"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#reference"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: interface Subprocess extends AsyncDisposable with listed properties/methods"
+            },
+            {
+              "type": "runtime",
+              "note": "Prototype keys observed: connected, disconnect, exitCode, exited, kill, killed, pid, readable, ref, resourceUsage, send, signalCode, stderr, stdin, stdio, stdout, terminal, unref, writable"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Subprocess.exited",
+          "api": "proc.exited: Promise<number> / onExit(subprocess, exitCode, signalCode, error?)",
+          "what": "Await exit via proc.exited (exit code) or onExit callback, which may run before Bun.spawn returns.",
+          "replaces": [
+            "child_process 'close'/'exit' events"
+          ],
+          "better": "Promise and callback forms; onExit also receives the subprocess, signal code, and a waitpid error if any.",
+          "worse": "onExit can fire before Bun.spawn returns, so don't depend on the assignment completing first.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#exit-handling",
+          "tags": [
+            "process",
+            "exit"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#exit-handling"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: readonly exited: Promise<number>; onExit?(subprocess, exitCode, signalCode, error?)"
+            },
+            {
+              "type": "runtime",
+              "note": "await proc.exited resolved 0; onExit callback fired with 0, null"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Subprocess.kill",
+          "api": "proc.kill(exitCode?: number | NodeJS.Signals) + proc.killed + proc.signalCode",
+          "what": "Send a signal (15 or \"SIGTERM\") to the child; killed flags kill() was called, signalCode records the terminating signal.",
+          "replaces": [
+            "child_process kill"
+          ],
+          "better": "Accepts numeric or named signals; when signaled, exitCode becomes null and signalCode is set (probe: SIGTERM).",
+          "worse": "Does not wait for exit; await proc.exited to observe termination. Parameter is named exitCode in types but sends a signal.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#exit-handling",
+          "tags": [
+            "process",
+            "kill",
+            "signal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#exit-handling"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: kill(exitCode?: number | NodeJS.Signals): void; readonly killed: boolean; signalCode: NodeJS.Signals | number | null"
+            },
+            {
+              "type": "runtime",
+              "note": "Killed child: exitCode null, signalCode 'SIGTERM', killed true"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Subprocess.ref",
+          "api": "proc.ref(): void / proc.unref(): void",
+          "what": "Control parent event loop liveness: ref() (default) keeps the parent alive, unref() lets it exit without waiting.",
+          "replaces": [
+            "child_process ref/unref"
+          ],
+          "better": "Matches Node semantics for background/detached children; simple liveness control.",
+          "worse": "unref() only affects parent liveness - the child keeps running independently and may outlive the parent.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "lifetime"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts: ref(): void; unref(): void"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: parent stayed alive until child exit unless unref() was called"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.ipc",
+          "api": "ipc?: (message, subprocess, handle?) => void / serialization?: \"json\" | \"advanced\"",
+          "what": "Open an IPC channel: callback gets messages; child uses process.send/process.on(\"message\"); default serialization \"advanced\".",
+          "replaces": [
+            "child_process fork IPC",
+            "child_process.send"
+          ],
+          "better": "Structured-clone types (Map, etc.) between Bun processes; serialization \"json\" interoperates with Node.js children.",
+          "worse": "Only works with processes that are Bun instances unless you set serialization: \"json\" (Node.js uses a different format).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#inter-process-communication-ipc",
+          "tags": [
+            "process",
+            "ipc"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#inter-process-communication-ipc"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#ipc-between-bun-node-js"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: ipc?(message, subprocess, handle?): void; serialization?: 'json' | 'advanced' (default advanced)"
+            },
+            {
+              "type": "runtime",
+              "note": "Bun parent/child IPC probe passed a Map object intact; process.send undefined without ipc"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Subprocess.send",
+          "api": "proc.send(message): void / proc.disconnect(): void / onDisconnect?(): void",
+          "what": "Send IPC messages to the child, close the channel with disconnect(), and run onDisconnect once it closes.",
+          "replaces": [
+            "child_process send/disconnect",
+            "manual channel-close events"
+          ],
+          "better": "onDisconnect fires once when the channel closes, including child exit or disconnect (probe: onDisconnect fired, onExit 0).",
+          "worse": "After disconnect no further IPC messages are delivered; use onExit/exited to learn why the process ended.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#inter-process-communication-ipc",
+          "tags": [
+            "process",
+            "ipc"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts: send(message: any): void; disconnect(): void; onDisconnect?(): void | Promise<void>"
+            },
+            {
+              "type": "runtime",
+              "note": "IPC parent probe observed 'parent onDisconnect fired' then onExit 0 null"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.timeout",
+          "api": "timeout?: number (ms) / killSignal?: string | number (default \"SIGTERM\")",
+          "what": "Kill the child after timeout ms using killSignal (default SIGTERM); killSignal is also used for AbortSignal and maxBuffer.",
+          "replaces": [
+            "setTimeout(() => child.kill())",
+            "execa timeout option"
+          ],
+          "better": "Built-in timer with signal choice; probe with 100ms timeout killed child with signalCode SIGTERM and exitCode null; SIGKILL works.",
+          "worse": "Whole-process timeout only - idle/inactivity timeouts must be implemented yourself.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#using-timeout-and-killsignal",
+          "tags": [
+            "process",
+            "timeout",
+            "signal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#using-timeout-and-killsignal"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: timeout?: number; killSignal?: string | number (@default 'SIGTERM' (signal 15))"
+            },
+            {
+              "type": "runtime",
+              "note": "timeout:100 killed child in ~100ms: exitCode null, signalCode 'SIGTERM'; killSignal:'SIGKILL' gave signalCode 'SIGKILL'"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.signal",
+          "api": "signal?: AbortSignal",
+          "what": "Kill the child with killSignal (default SIGTERM) when the AbortSignal aborts; pre-aborted throws AbortError without spawning.",
+          "replaces": [
+            "manual AbortController wiring with child_process"
+          ],
+          "better": "Propagate request/operation cancellation directly with fetch-style AbortSignal; no process created if already aborted.",
+          "worse": "Pre-aborted signal throws synchronously instead of returning a Subprocess (code ABORT_ERR).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#using-abortsignal",
+          "tags": [
+            "process",
+            "abort",
+            "signal"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#using-abortsignal"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: signal?: AbortSignal docs: pre-aborted throws AbortError synchronously; abort kills with killSignal"
+            },
+            {
+              "type": "runtime",
+              "note": "Aborting controller produced signalCode 'SIGTERM'; pre-aborted threw AbortError code ABORT_ERR"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.maxBuffer",
+          "api": "maxBuffer?: number (bytes)",
+          "what": "Kill the child with killSignal (default SIGTERM) when output exceeds maxBuffer bytes; default no limit; aimed at spawnSync.",
+          "replaces": [
+            "manual stream byte counting and kill"
+          ],
+          "better": "Protects against runaway output without manual counters; spawnSync sets exitedDueToMaxBuffer (probe true with exitCode null).",
+          "worse": "Can exceed the limit by one read: probe with maxBuffer 100 read 65636 bytes; docs note the overrun comes from a single read.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#using-maxbuffer",
+          "tags": [
+            "process",
+            "buffer",
+            "limit"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#using-maxbuffer"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: maxBuffer?: number (@default undefined (no limit))"
+            },
+            {
+              "type": "runtime",
+              "note": "spawnSync with maxBuffer:100 and 65KB output: stdout length 65636, exitCode null, exitedDueToMaxBuffer true"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SyncSubprocess",
+          "api": "SyncSubprocess { stdout, stderr, exitCode, success, signalCode?, resourceUsage, pid, exitedDueToTimeout?, exitedDueToMaxBuffer? }",
+          "what": "Bun.spawnSync result: stdout/stderr Buffers, exitCode (null if signaled), success, signalCode, resourceUsage, pid, timeout flags.",
+          "replaces": [
+            "child_process spawnSync result"
+          ],
+          "better": "success boolean and ResourceUsage always included; exitCode is null when killed by a signal (probe: SIGTERM).",
+          "worse": "No stdin property, kill(), or exited promise; blocks the event loop until the child exits.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#blocking-api-bun-spawnsync",
+          "tags": [
+            "process",
+            "sync",
+            "result"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#blocking-api-bun-spawnsync"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: interface SyncSubprocess fields; exitCode: number | null // null if a signal ended the process"
+            },
+            {
+              "type": "runtime",
+              "note": "successful sync result: exitCode 0, success true; killed: exitCode null, success false, signalCode 'SIGTERM'"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Subprocess.resourceUsage",
+          "api": "proc.resourceUsage(): ResourceUsage | undefined",
+          "what": "Usage after exit: cpuTime (bigint us user/system/total), maxRSS, context switches, messages, ops, shmSize, signals, swaps.",
+          "replaces": [
+            "process.resourceUsage (self only)",
+            "native getrusage addon"
+          ],
+          "better": "Works for child processes without native addons; SyncSubprocess always includes resourceUsage.",
+          "worse": "Async Subprocess returns undefined until the process exits (probe: undefined before, populated after); field details vary by OS.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#resource-usage",
+          "tags": [
+            "process",
+            "usage",
+            "metrics"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#resource-usage"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts ResourceUsage { contextSwitches, cpuTime, maxRSS, messages, ops, shmSize, signalCount, swapCount }"
+            },
+            {
+              "type": "runtime",
+              "note": "Before exit resourceUsage undefined; after exit maxRSS > 0 and cpuTime.user is bigint"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.cwd-env",
+          "api": "cwd?: string (default process.cwd()) / env?: Record<string, string | undefined> (default launch-time process.env)",
+          "what": "Set the child's working directory and environment; PATH in env is used to resolve the executable.",
+          "replaces": [
+            "child_process cwd/env options"
+          ],
+          "better": "Same semantics as Node; cwd defaults to process.cwd(), env to the environment at Bun launch.",
+          "worse": "Runtime mutations to process.env after launch are NOT reflected in the default env - pass process.env explicitly.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "cwd",
+            "env"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts: cwd?: string; env?: Record<string, string | undefined> (defaults to process.env as it was when Bun launched)"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: changing process.env at runtime did not affect child default env; passing env did"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.detached",
+          "api": "detached?: boolean (default false)",
+          "what": "Run child in its own process group/session (POSIX setsid; Windows DETACHED_PROCESS) so it can outlive the parent.",
+          "replaces": [
+            "child_process detached",
+            "nohup-style spawning"
+          ],
+          "better": "Cross-platform detachment built into Bun.spawn without shell wrappers.",
+          "worse": "Pipes may keep the parent alive - pass stdio: [\"ignore\",\"ignore\",\"ignore\"] to avoid; types-only (not in docs Reference table).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "detached"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts BaseOptions.detached: POSIX calls setsid(); Windows sets DETACHED_PROCESS; @default false"
+            },
+            {
+              "type": "runtime",
+              "note": "Spawn probe with detached:true succeeded and child ran independently"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.uid-gid",
+          "api": "uid?: number / gid?: number",
+          "what": "Set the child's user or group identity (POSIX setuid(2)/setgid(2)); Windows spawn fails with ENOTSUP.",
+          "replaces": [
+            "child_process uid/gid options"
+          ],
+          "better": "Same drop-privilege semantics as Node on POSIX.",
+          "worse": "POSIX only; on Windows the spawn fails with ENOTSUP. Types-only (not in docs Reference table).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "posix",
+            "privileges"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts: uid?: number; gid?: number - POSIX only, Windows fails with ENOTSUP"
+            },
+            {
+              "type": "runtime",
+              "note": "Spawn probe with uid/gid options succeeded on macOS"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.lazy",
+          "api": "lazy?: boolean (default false)",
+          "what": "Delay reading the stdout/stderr pipes until those properties are accessed; reading begins on first access.",
+          "replaces": [
+            "manual backpressure management for unread pipes"
+          ],
+          "better": "Avoids draining/buffering output for children whose output you may never read (Bun.spawn only).",
+          "worse": "Types-only (not in docs Reference table); spawnSync does not support it; no reading until stdout/stderr is accessed.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "performance",
+            "lazy"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts SpawnOptions.lazy?: boolean (@default false) - pipes don't auto-start reading until stdout/stderr accessed"
+            },
+            {
+              "type": "runtime",
+              "note": "Spawn probe with lazy:true resolved output after accessing stdout"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.argv0",
+          "api": "argv0?: string (default cmds[0])",
+          "what": "Set the argv[0] executable name the child sees; use to wrap another application or simulate a symlink.",
+          "replaces": [
+            "child_process argv0"
+          ],
+          "better": "Matches Node; probe: child shell saw $0 as the custom name (custom-name).",
+          "worse": "Display/name only - it does not change which binary Bun executes; types-only (not in docs Reference table).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "argv0"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts: argv0?: string (default cmds[0])"
+            },
+            {
+              "type": "runtime",
+              "note": "Spawn probe with argv0 'custom-name': child echoed $0 as custom-name"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.windowsHide",
+          "api": "windowsHide?: boolean / windowsVerbatimArguments?: boolean",
+          "what": "Windows-only: hide the child's console window, and disable quoting/escaping of arguments for the child command line.",
+          "replaces": [
+            "child_process windowsHide/windowsVerbatimArguments"
+          ],
+          "better": "Same flags as Node for Windows parity.",
+          "worse": "No effect on POSIX; verbatim arguments make you responsible for quoting correctly. Types-only in docs (Reference omits them).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "windows"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts: windowsHide?: boolean; windowsVerbatimArguments?: boolean"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.cgroup",
+          "api": "cgroup?: string | number (Linux only; cgroup directory path or open directory fd)",
+          "what": "Join the child to an existing cgroup v1/v2 directory (path or fd) before exec so CPU/memory/pids limits cover it and descendants.",
+          "replaces": [
+            "systemd-run --scope",
+            "manual /proc/<pid>/cgroup writes"
+          ],
+          "better": "Limits apply from the first instruction to every descendant; one cgroup can be shared by many spawns.",
+          "worse": "Linux only (ignored elsewhere; on Linux spawn fails if it cannot join); Bun does not create or configure the cgroup.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#resource-limits-with-cgroups-linux",
+          "tags": [
+            "process",
+            "linux",
+            "cgroup",
+            "limits"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#resource-limits-with-cgroups-linux"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: cgroup?: string | number; joins before exec; cgroup v1 and v2; ignored on other platforms"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Subprocess.stdio",
+          "api": "proc.stdio / stdio: [..., \"socket-fd\"] for indices >= 3",
+          "what": "Access extra stdio entries by index (proc.stdio[3] is an fd); indices >= 3 accept \"socket-fd\" (POSIX socketpair, caller-owned fd).",
+          "replaces": [
+            "child_process stdio array + native socketpair code"
+          ],
+          "better": "Pass socket fds beyond stdio without native addons; Bun creates the pipe/socketpair for you.",
+          "worse": "\"socket-fd\" is POSIX only (Windows behaves like \"pipe\"); parent owns and must close the fd; types-only in docs.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reference",
+          "tags": [
+            "process",
+            "stdio",
+            "fd"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "types",
+              "note": "bun.d.ts BaseOptions.stdio: at indices >= 3, 'socket-fd' (POSIX only) creates a socketpair; parent fd owned by caller"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: stdio entry at index 3 produced number fd via proc.stdio[3]; child wrote 'fd3>2' to fd 3"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Bun.which",
+          "api": "Bun.which(command: string, options?: { PATH?: string; cwd?: string }): string | null",
+          "what": "Find an executable in PATH (or a custom PATH/cwd), returning its full path or null when not found.",
+          "replaces": [
+            "which",
+            "which npm package",
+            "execSync('which ...')"
+          ],
+          "better": "Built-in with no process spawn; supports custom PATH and cwd for relative commands.",
+          "worse": "Searches PATH (or cwd for relative paths) only - shell built-ins and aliases are not found.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/utils#bun-which",
+          "tags": [
+            "process",
+            "executable",
+            "which"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/utils#bun-which"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: function which(command: string, options?: { PATH?: string; cwd?: string }): string | null"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: found bun path, missing => null, PATH '/bin:/usr/bin' found /bin/sh, relative ./mytool with cwd resolved"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "terminal",
+      "title": "PTY terminals (Bun.Terminal)",
+      "when": "Running interactive or TTY-aware programs, driving a terminal with write/resize/raw mode, termios flags, or spawning with a reusable PTY.",
+      "entries": [
+        {
+          "id": "bun-shell:Bun.Terminal",
+          "api": "new Bun.Terminal(options?: TerminalOptions)",
+          "what": "Create a PTY (openpty on Linux/macOS, ConPTY on Windows); AsyncDisposable; reusable across Bun.spawn calls or as terminal.",
+          "replaces": [
+            "node-pty",
+            "pty.js",
+            "script command"
+          ],
+          "better": "Built into Bun with no native module; reusable terminal and structured terminal option on Bun.spawn.",
+          "worse": "Windows differences: no termios, ConPTY re-encodes output, close can delay on Windows before 11 24H2.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-pty-support",
+          "tags": [
+            "terminal",
+            "pty",
+            "tty"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#terminal-pty-support"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: class Terminal / constructor(options?: TerminalOptions); Terminal implements AsyncDisposable"
+            },
+            {
+              "type": "runtime",
+              "note": "typeof Bun.Terminal === 'function'; new Bun.Terminal({cols,rows}) worked with await using"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:SpawnOptions.terminal",
+          "api": "terminal?: TerminalOptions | Terminal",
+          "what": "Attach a PTY to a Bun.spawn child: stdin/stdout/stderr connect to it, child sees isTTY=true, proc streams are null.",
+          "replaces": [
+            "node-pty spawn",
+            "script -q"
+          ],
+          "better": "One option makes a child a TTY program; pass options inline or a reusable Bun.Terminal instance.",
+          "worse": "Bun.spawn only - Bun.spawnSync throws TypeError; use proc.terminal (proc.stdin/stdout/stderr return null).",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-pty-support",
+          "tags": [
+            "terminal",
+            "pty",
+            "spawn"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#terminal-pty-support"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts SpawnOptions.terminal?: TerminalOptions | Terminal // Bun.spawn only (spawnSync throws)"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: proc.terminal === terminal; proc.stdin/stdout/stderr null; child saw /dev/ttys... and isTTY; spawnSync with terminal threw TypeError"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:TerminalOptions",
+          "api": "{ cols?, rows?, name?, data?(terminal, data), exit?(terminal, exitCode, signal), drain?(terminal) }",
+          "what": "PTY options: cols (80), rows (24), name (\"xterm-256color\"; not TERM), data output callback, exit and drain callbacks.",
+          "replaces": [
+            "node-pty options"
+          ],
+          "better": "Sensible defaults; exit reports PTY lifecycle and drain signals the terminal is ready for more input.",
+          "worse": "name does not set TERM (pass env TERM to spawn); exit code is PTY status 0=EOF/1=error, not the child exit code - use proc.exited.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-options",
+          "tags": [
+            "terminal",
+            "pty",
+            "options"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#terminal-options"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts TerminalOptions { cols?: number; rows?: number; name?: string; data?; exit?; drain? }"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: default cols 80, rows 24, name xterm-256color; drain fired after writes; exit callback code 0 signal null"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Terminal.write",
+          "api": "terminal.write(data: string | BufferSource): number",
+          "what": "Write input to the terminal; returns bytes accepted, buffering when full and firing drain when ready for more.",
+          "replaces": [
+            "pty.write",
+            "process.stdin.write on pty"
+          ],
+          "better": "Accepts string or binary BufferSource synchronously and returns accepted byte count (probe: \"echo $TERM\\r\" returned 11).",
+          "worse": "May accept fewer bytes than requested (respect the return value / wait for drain); output arrives via the data callback.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-methods",
+          "tags": [
+            "terminal",
+            "pty",
+            "input"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#terminal-methods"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: write(data: string | BufferSource): number"
+            },
+            {
+              "type": "runtime",
+              "note": "terminal.write('echo $TERM\\r') returned 11; child output arrived via data callback"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Terminal.resize",
+          "api": "terminal.resize(cols: number, rows: number): void",
+          "what": "Resize the PTY window so the child sees a new terminal size and SIGWINCH.",
+          "replaces": [
+            "pty.resize",
+            "ioctl(TIOCSWINSZ) native addon"
+          ],
+          "better": "Updates child terminal size from JS without native code or external stty.",
+          "worse": "On Windows ConPTY, SIGWINCH is reliable only while the child reads stdin in raw mode.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-methods",
+          "tags": [
+            "terminal",
+            "pty",
+            "resize"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#terminal-methods"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#platform-differences"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: resize(cols: number, rows: number): void"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Terminal.setRawMode",
+          "api": "terminal.setRawMode(enabled: boolean): void",
+          "what": "Enable or disable raw mode on the PTY (disables line buffering and echo).",
+          "replaces": [
+            "stty raw",
+            "node-pty setRawMode"
+          ],
+          "better": "No external stty command; toggled directly on the terminal object.",
+          "worse": "Windows: records the flag but has no effect on the child - the child controls its own console mode.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-methods",
+          "tags": [
+            "terminal",
+            "pty",
+            "raw"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#terminal-methods"
+            },
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#platform-differences"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: setRawMode(enabled: boolean): void"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Terminal.flags",
+          "api": "terminal.inputFlags / outputFlags / localFlags / controlFlags",
+          "what": "Read or write the PTY termios c_iflag/c_oflag/c_lflag/c_cflag values from JavaScript.",
+          "replaces": [
+            "stty -a / stty raw",
+            "tcgetattr/tcsetattr native code"
+          ],
+          "better": "Inspect or adjust terminal modes without spawning stty or writing native bindings.",
+          "worse": "Windows: flags always read 0 and setting them is a no-op; docs list them only under platform differences.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#platform-differences",
+          "tags": [
+            "terminal",
+            "pty",
+            "termios"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#platform-differences"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts Terminal: controlFlags, inputFlags, localFlags, outputFlags"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Terminal.ref",
+          "api": "terminal.ref(): void / terminal.unref(): void",
+          "what": "Keep the event loop alive while the terminal is open (ref), or allow the process to exit (unref).",
+          "replaces": [
+            "node-pty ref/unref"
+          ],
+          "better": "Same liveness semantics as Subprocess.ref/unref.",
+          "worse": "Does not close the terminal or kill attached children; pair with close() for teardown.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#terminal-methods",
+          "tags": [
+            "terminal",
+            "pty",
+            "lifetime"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#terminal-methods"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: ref(): void; unref(): void"
+            }
+          ]
+        },
+        {
+          "id": "bun-shell:Terminal.close",
+          "api": "terminal.close(): void / terminal.closed: boolean (await using)",
+          "what": "Close the PTY; closed reports whether it is closed, and `await using` closes automatically.",
+          "replaces": [
+            "pty.kill",
+            "node-pty dispose"
+          ],
+          "better": "Works with await using; for a reusable Terminal the exit callback fires on close(), and later writes throw 'Terminal is closed'.",
+          "worse": "Does not guarantee terminating an attached running child (Windows before 11 24H2 close can block); use proc.exited for child exit.",
+          "since": "pre-1.5",
+          "docsUrl": "https://bun.sh/docs/runtime/child-process#reusable-terminal",
+          "tags": [
+            "terminal",
+            "pty",
+            "close"
+          ],
+          "status": "stable",
+          "evidence": [
+            {
+              "type": "docs",
+              "url": "https://bun.sh/docs/runtime/child-process#reusable-terminal"
+            },
+            {
+              "type": "types",
+              "note": "bun.d.ts: close(): void; readonly closed: boolean"
+            },
+            {
+              "type": "runtime",
+              "note": "Probe: after close(), closed === true; exit callback code 0 signal null; write on closed terminal error 'Terminal is closed'"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Checked and absent in 1.5.0: $.preferLocal (undefined), global $.quiet (only ShellPromise.quiet(isQuiet) exists), and a $.raw() function (only the `${{ raw: string }}` interpolation object exists).",
+    "ShellPromise.stdin: declared in bun-types shell.d.ts as `get stdin(): WritableStream`, but `'stdin' in $\"...\"` is false at runtime in 1.5.0, so it is not usable and has no entry.",
+    "ShellPromise.run(): present on the prototype at runtime but undocumented and absent from bun-types; not included as an entry.",
+    "SpawnOptions.autoKill: no such option in bun-types or docs in 1.5.0 (only timeout/killSignal, signal, maxBuffer); not included.",
+    "`bun exec` exists in 1.5.0 (`bun --help` prints `Usage: bun exec <script>`) and works at runtime, but has no bun.sh docs or blog page in 1.5; its entry points docsUrl at the Bun Shell docs page.",
+    "Options detached, uid, gid, lazy, onDisconnect, argv0, windowsHide/windowsVerbatimArguments, and stdio \"socket-fd\" exist in bun-types and/or at runtime, but the docs Reference OptionsObject table omits several of them; their docsUrl points at the child-process #reference anchor."
+  ]
+}
