@@ -12,34 +12,34 @@ better or worse, and where the docs are*.
   line; `patch` is our own content/CLI counter. `1.5.x` targets Bun 1.5.*.
 - **Composable**: skills link to each other with `requires` / `see-also`; the
   CLI auto-installs `requires` dependencies.
-- **Published on GitHub Packages** as `@dimaef/bun-agent-skills` (the CLI binary stays `bun-agent-skills`).
+- **Published on GitHub Packages** as `@dimaeff/bun-agent-skills` (the CLI binary stays `bun-agent-skills`).
 - **Zero runtime dependencies, Bun-native**: the CLI and generator run on Bun
   built-ins, are type-checked with `bun check` and tested with `bun test`.
 
 ## Install
 
-Published to **GitHub Packages** as `@dimaef/bun-agent-skills`. GitHub's npm
+Published to **GitHub Packages** as `@dimaeff/bun-agent-skills`. GitHub's npm
 registry requires authentication even for public packages, so first add a
 token (classic PAT with `read:packages`, or `${{ secrets.GITHUB_TOKEN }}` in
 Actions) to your `~/.npmrc` or project `.npmrc`:
 
 ```ini
-@dimaef:registry=https://npm.pkg.github.com
+@dimaeff:registry=https://npm.pkg.github.com
 //npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
 ```
 
 ```sh
 # interactive picker: choose a pack, tweak skills, pick target + scope
-bunx @dimaef/bun-agent-skills
+bunx @dimaeff/bun-agent-skills
 
 # or non-interactive
-bunx @dimaef/bun-agent-skills add --pack backend --yes
-bunx @dimaef/bun-agent-skills add bun-http bun-sql bun-test
-bunx @dimaef/bun-agent-skills add --pack all -a claude      # Claude Code only
-bunx @dimaef/bun-agent-skills add bun-ffi -g                # global (~/.claude/skills, ~/.agents/skills)
+bunx @dimaeff/bun-agent-skills add --pack backend --yes
+bunx @dimaeff/bun-agent-skills add bun-http bun-sql bun-test
+bunx @dimaeff/bun-agent-skills add --pack all -a claude      # Claude Code only
+bunx @dimaeff/bun-agent-skills add bun-ffi -g                # global (~/.claude/skills, ~/.agents/skills)
 ```
 
-Or install the CLI itself: `bun add -g @dimaef/bun-agent-skills` (the binary is
+Or install the CLI itself: `bun add -g @dimaeff/bun-agent-skills` (the binary is
 still `bun-agent-skills`). Publishing is automated: pushing a `v*` tag runs
 `.github/workflows/publish.yml` (see below).
 

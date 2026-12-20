@@ -17,12 +17,12 @@ import { multiSelect, singleSelect, type Choice } from "./picker.ts";
 const HELP = `bun-agent-skills — Bun-native agent skills (version mirrors the Bun minor line)
 
 Usage:
-  bunx @dimaef/bun-agent-skills                 Interactive picker (TTY only)
-  bunx @dimaef/bun-agent-skills add [skills..]  Install skills (and/or --pack <name>)
-  bunx @dimaef/bun-agent-skills list            Show available skills, packs and what is installed
-  bunx @dimaef/bun-agent-skills remove [skills..] Uninstall installed skills
-  bunx @dimaef/bun-agent-skills update [skills..] Re-install installed skills from this package
-  (after \`bun add -g @dimaef/bun-agent-skills\` the binary is \`bun-agent-skills\`)
+  bunx @dimaeff/bun-agent-skills                 Interactive picker (TTY only)
+  bunx @dimaeff/bun-agent-skills add [skills..]  Install skills (and/or --pack <name>)
+  bunx @dimaeff/bun-agent-skills list            Show available skills, packs and what is installed
+  bunx @dimaeff/bun-agent-skills remove [skills..] Uninstall installed skills
+  bunx @dimaeff/bun-agent-skills update [skills..] Re-install installed skills from this package
+  (after \`bun add -g @dimaeff/bun-agent-skills\` the binary is \`bun-agent-skills\`)
 
 Options for add/remove/update/list:
   --pack <name>        Pack: ${PACK_IDS.join(" | ")} (repeatable, comma-separated)

@@ -1,5 +1,5 @@
 {
-  "name": "@dimaef/bun-agent-skills",
+  "name": "@dimaeff/bun-agent-skills",
   "version": "1.5.0",
   "description": "Agent skills for writing Bun-native code: compact, verified references generated from a structured catalog of Bun APIs (line 1.5).",
   "repository": {
